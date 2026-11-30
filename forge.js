@@ -3,7 +3,7 @@ import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitVal
 import { createByteFactory } from './byte-model.js?v=7';
 
 import { socketFace } from './world/forge-finishes.js?v=2';
-import { buildInductionForge } from './world/induction-forge.js?v=3';
+import { buildInductionForge } from './world/induction-forge.js?v=4';
 
 export function createForge({ scene, box, solids, state=createForgeState(), remainingBits, onChange, notify, canStore=()=>true, onCollect=()=>{}, onPlace=()=>{} }) {
   const pickups=[],bytePickups=[],cells=[],deposited=[];
