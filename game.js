@@ -8,7 +8,7 @@ import { createScanStore, resetDailyFindings } from './skills/explorer-scan.js';
 import { createScanInteraction } from './skills/scan-interaction.js';
 import { installCheatMenu } from './dev/cheat-menu.js';
 import { BUILD_MATERIALS } from './catalog/index.js';
-import { LOCATIONS } from './locations/index.js?v=4';
+import { LOCATIONS } from './locations/index.js?v=5';
 import { createSimpleArchEffect } from './world/simple-arch.js';
 import { buildIslandTerrain } from './world/island-terrain.js?v=2';
 import { createForgeState } from './forge-state.js?v=5';
@@ -23,7 +23,7 @@ import { createForge } from './forge.js?v=25';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
 import { createFollowState, followCamera } from './follow-camera.js?v=2';
-import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=7';
+import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=8';
 const $=s=>document.querySelector(s), scene=new THREE.Scene();scene.background=new THREE.Color('#c9dfda');scene.fog=new THREE.Fog('#c9dfda',35,85);
 const renderer=new THREE.WebGLRenderer({canvas:$('#world'),antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,140);scene.add(new THREE.HemisphereLight(0xf6ffe6,0x788974,2.5));const sun=new THREE.DirectionalLight(0xffeed0,3);sun.position.set(-10,25,10);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22});sun.shadow.normalBias=.03;scene.add(sun);
@@ -476,11 +476,15 @@ function travel(){
   goToIsland(route.to, labReady?'Процессор работает. Северный портал открыт.':['Ты вернулся на первый остров.','Черепаха ждёт у разобранного компьютера.','Процессор остановлен. Поговори с Ремонтиком.','Кузница ждёт! Собери 8 сине-серых битов и подойди к верстаку.','Станция кодирования и три арки ждут тебя.','✦ Дверь открыта. Добро пожаловать в Сад открытий!'][route.to]);
   return true;
 }
+function positionPlayerAtArrival(defaultZ){
+  const arrival=LOCATIONS[stage.index].arrival;
+  player.position.set(stage.center+(arrival?.x ?? 0),0,arrival?.z ?? defaultZ);
+  yaw=arrival?.yaw ?? 0;
+}
 function goToIsland(index, message){
   enterIsland(stages[index]);followState=createFollowState();
-  const arrival = LOCATIONS[index].arrival;
-  player.position.set(stage.center+(arrival?.x ?? 0),0,arrival?.z ?? (index===0?2:stage.locationId==='island.data-forge'?4:3));
-  Object.assign(physics,createPhysicsState());Object.keys(keys).forEach(k=>keys[k]=false);jumpRequested=false;selected=stage.repair?.axe?2:0;yaw=arrival?.yaw ?? 0;
+  positionPlayerAtArrival(index===0?2:3);
+  Object.assign(physics,createPhysicsState());Object.keys(keys).forEach(k=>keys[k]=false);jumpRequested=false;selected=stage.repair?.axe?2:0;
   sun.position.set(stage.center-10,25,10);sun.target.position.set(stage.center,0,0);sun.target.updateMatrixWorld();
   refreshMission();announceLocation(message);
 }
@@ -726,8 +730,8 @@ $('#restart-confirm').onclick=e=>{
   stage.placed.length=0;
   stage.pickups.forEach(m=>island.remove(m));stage.pickups.length=0;stage.ghosts.forEach(m=>m.visible=true);
   stage.inventory.fill(0);stage.built.clear();stage.unlocked=false;stage.collected.clear();spawnPickups(stage);
-  player.position.set(stage.center,0,stage.index===0?6:3);Object.assign(physics,createPhysicsState());jumpRequested=false;
-  yaw=0;pitch=.23;select(0);update();announceLocation('Текущий остров начат заново.');
+  positionPlayerAtArrival(stage.index===0?6:3);Object.assign(physics,createPhysicsState());jumpRequested=false;
+  pitch=.23;select(0);update();announceLocation('Текущий остров начат заново.');
 };
 enterIsland(stages[0]);
 refreshMission();
