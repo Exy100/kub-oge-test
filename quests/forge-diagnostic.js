@@ -14,9 +14,9 @@ export function openDiagnostic(dialog, state, index, pause, changed) {
       <div class="diagnostic-track" aria-hidden="true">${tasks.map((_, i)=>`<i class="${i<step?'passed':i===step?'current':''}"></i>`).join('')}</div>
       <h3 tabindex="-1">${done ? 'Диагностика завершена' : task.text}</h3>
       ${done ? `<p>${forgeBrief(state)}</p><button type="button" class="field-primary">Вернуться в кузницу</button>` :
-        `<p>Перетащи карточку в гнездо или выбери её и нажми на гнездо.</p>
+        `<p>Перетащи карточку на поле «Ответ» или выбери карточку и нажми «Ответ».</p>
         <div class="diagnostic-choices">${task.choices.map((choice,i)=>`<button type="button" draggable="true" aria-pressed="false" data-choice="${i}">${choice}</button>`).join('')}</div>
-        <button type="button" class="diagnostic-socket">Гнездо ответа</button><p class="diagnostic-feedback" role="status"></p>`}
+        <button type="button" class="diagnostic-socket">Ответ</button><p class="diagnostic-feedback" role="status"></p>`}
     </section>`;
     if(dialog.open)body.querySelector('h3').focus();
     if (done) {

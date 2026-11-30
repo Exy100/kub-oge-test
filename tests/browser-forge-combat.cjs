@@ -45,7 +45,7 @@ const { chromium } = require('playwright');
       if(i<19)await page.waitForTimeout(260);
     }
     await page.keyboard.press('KeyE');
-    const socket=dialog.locator('.diagnostic-socket');
+    const socket=dialog.getByRole('button',{name:'Ответ',exact:true});
     assert(await socket.isVisible());
     const bounds=await socket.boundingBox();
     assert(bounds.x>=0 && bounds.x+bounds.width<=390,'socket fits narrow viewport');
