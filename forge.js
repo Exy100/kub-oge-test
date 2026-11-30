@@ -1,7 +1,7 @@
 import { createForgeBugs } from './quests/forge-bugs.js';
 import * as THREE from './vendor/three.module.js';
 import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue, forgeBrief } from './forge-state.js?v=7';
-import { createShlak } from './world/shlak.js';
+import { createShlak } from './world/shlak.js?v=4';
 import { talkToShlak } from './quests/forge-smith.js?v=2';
 import { FORGE_GOLD } from './catalog/blocker.js';
 import { createByteFactory } from './byte-model.js?v=7';
@@ -9,6 +9,14 @@ import { createByteFactory } from './byte-model.js?v=7';
 import { buildForgeWorkFloor } from './world/forge-floor.js?v=2';
 import { socketFace } from './world/forge-finishes.js?v=2';
 import { buildInductionForge } from './world/induction-forge.js?v=4';
+
+const forgeMetal = {
+  graphite: 0x303e48,
+  gunmetal: 0x435969,
+  blueSteel: 0x58758a,
+  petrol: 0x2b666d,
+  patina: 0x71b4b6,
+};
 
 export function createForge({ scene, box, solids, player, camera, unitGeometry, onHit, dialog, pause, state=createForgeState(), remainingBits, onChange, notify, canStore=()=>true, onCollect=()=>{}, onPlace=()=>{} }) {
   const pickups=[],bytePickups=[],cells=[],deposited=[];
@@ -26,7 +34,7 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
   }
   const digits=[textureMaterial('0'),textureMaterial('1')],bytes=createByteFactory();
   const emptyMaterial=new THREE.MeshStandardMaterial({map:socketFace(),roughness:.82});
-  const padMaterial=new THREE.MeshStandardMaterial({color:0xa99ab5,emissive:0x604970,emissiveIntensity:.15,roughness:.65});
+  const padMaterial=new THREE.MeshStandardMaterial({color:forgeMetal.blueSteel,emissive:0x247d80,emissiveIntensity:.15,roughness:.65});
   // The forge stays a workshop; the destination is now a separate ceremonial arch.
   box(76,2,-3,.6,4,6.5,0x819092,true);box(84,2,-3,.6,4,6.5,0x819092,true);
   box(80,2,-6,8.6,4,.6,0x819092,true);
@@ -40,27 +48,27 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
   const nearSmith=p=>Math.hypot(p.x-smith.root.position.x,p.z-smith.root.position.z)<2.05 && p.y<2 && p.x>76.4;
   const setFloorIndicators=buildForgeWorkFloor(scene);
   const machine=buildInductionForge(scene,box,emptyMaterial,bytes);
-  box(82.5,.45,-2,1.25,.9,1.6,0x7e6d82,true);box(82.5,.96,-2,1.35,.12,1.7,0xc9b88e,true);
-  // Faceted pillars, warm inlays, a crown crystal and a translucent locked gate.
+  box(82.5,.45,-2,1.25,.9,1.6,forgeMetal.graphite,true);box(82.5,.96,-2,1.35,.12,1.7,forgeMetal.blueSteel,true);
+  // Faceted pillars, patinated inlays, a crown crystal and a translucent locked gate.
   for(const side of [-1,1]){
     const x=86+side*1.3;
-    box(x,.16,-4,.9,.32,1,0x8a7994,true);
-    for(let level=0;level<5;level++)box(x,.58+level*.46,-4,.61,.45,.67,level%2?0xc7bfae:0xb3a8b7,true);
-    box(x,2.87,-4,.85,.3,.86,0xd1b879,true);
-    for(let i=0;i<4;i++)box(x, .8+i*.48,-3.65,.13,.13,.025,0xd9bf86);
+    box(x,.16,-4,.9,.32,1,forgeMetal.graphite,true);
+    for(let level=0;level<5;level++)box(x,.58+level*.46,-4,.61,.45,.67,level%2?forgeMetal.blueSteel:forgeMetal.gunmetal,true);
+    box(x,2.87,-4,.85,.3,.86,forgeMetal.petrol,true);
+    for(let i=0;i<4;i++)box(x, .8+i*.48,-3.65,.13,.13,.025,forgeMetal.patina);
   }
-  box(86,3.12,-4,3.35,.4,.75,0x8b769e,true);
-  box(86,3.35,-4,2.5,.13,.55,0xd8bd80);
-  const crown=new THREE.Mesh(new THREE.OctahedronGeometry(.25),new THREE.MeshStandardMaterial({color:0xbea1da,emissive:0x6a437b,emissiveIntensity:.3,metalness:.25,roughness:.3}));crown.position.set(86,3.75,-4);scene.add(crown);
-  const door=box(86,1.5,-4,1.95,2.9,.13,new THREE.MeshStandardMaterial({color:0x8b729e,transparent:true,opacity:.46,roughness:.5}),true);
-  const gateway=new THREE.Mesh(new THREE.PlaneGeometry(1.95,2.9),new THREE.MeshBasicMaterial({color:0xe6c4fd,side:THREE.DoubleSide,transparent:true,opacity:.4,depthWrite:false}));gateway.position.set(86,1.5,-4);gateway.visible=false;scene.add(gateway);
+  box(86,3.12,-4,3.35,.4,.75,forgeMetal.graphite,true);
+  box(86,3.35,-4,2.5,.13,.55,forgeMetal.petrol);
+  const crown=new THREE.Mesh(new THREE.OctahedronGeometry(.25),new THREE.MeshStandardMaterial({color:0x77c9d5,emissive:0x298791,emissiveIntensity:.3,metalness:.25,roughness:.3}));crown.position.set(86,3.75,-4);scene.add(crown);
+  const door=box(86,1.5,-4,1.95,2.9,.13,new THREE.MeshStandardMaterial({color:0x334f64,transparent:true,opacity:.46,roughness:.5}),true);
+  const gateway=new THREE.Mesh(new THREE.PlaneGeometry(1.95,2.9),new THREE.MeshBasicMaterial({color:0x6fdce0,side:THREE.DoubleSide,transparent:true,opacity:.4,depthWrite:false}));gateway.position.set(86,1.5,-4);gateway.visible=false;scene.add(gateway);
   // Raised 2x2 offering platform beside the arch, with four individually targetable sockets.
-  box(88,.12,-1.5,2.05,.24,2.05,0x89798d,true);
-  box(88,.3,-1.5,1.9,.14,1.9,0xd0bf96,true);
+  box(88,.12,-1.5,2.05,.24,2.05,forgeMetal.graphite,true);
+  box(88,.3,-1.5,1.9,.14,1.9,forgeMetal.petrol,true);
   for(let i=0;i<4;i++){
     const x=88+(i%2? .43:-.43),z=-1.5+(i<2?-.43:.43);
     const pad=box(x,.42,z,.74,.12,.74,padMaterial);pad.userData.cell=i;cells.push(pad);
-    const rim=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(.76,.13,.76)),new THREE.LineBasicMaterial({color:0xf2ddb2}));rim.position.copy(pad.position);scene.add(rim);
+    const rim=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(.76,.13,.76)),new THREE.LineBasicMaterial({color:forgeMetal.patina}));rim.position.copy(pad.position);scene.add(rim);
   }
   const bitPositions = [[76,2],[78,2],[80,2],[82,2],[84,2],[76,4],[80,4],[84,4]];
   function spawnBits(seeds = state.crafted < 4 ? bitPositions.keys() : []) {
