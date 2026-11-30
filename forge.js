@@ -1,8 +1,8 @@
 import { createForgeBugs } from './quests/forge-bugs.js';
 import * as THREE from './vendor/three.module.js';
 import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue, forgeBrief } from './forge-state.js?v=7';
-import { createShlak } from './world/shlak.js?v=4';
-import { talkToShlak } from './quests/forge-smith.js?v=2';
+import { createRobokuznets } from './world/robokuznets.js?v=4';
+import { talkToRobokuznets } from './quests/forge-smith.js?v=3';
 import { FORGE_GOLD } from './catalog/blocker.js';
 import { createByteFactory } from './byte-model.js?v=7';
 
@@ -42,7 +42,7 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
   box(80,4.1,-5.63,8.7,.45,1.54,0x526671,true);
   box(80,4.1,.11,8.7,.32,.58,0x526671,true);
   for(const x of [76.19,83.81])box(x,4.1,-2.51,1.08,.38,4.7,0x526671,true);
-  const smith=createShlak(scene,77.55,-.75);
+  const smith=createRobokuznets(scene,77.55,-.75);
   const smithBody=box(77.55,1.05,-.75,1.54,2.1,.85,0,true);
   smithBody.visible=false;
   const nearSmith=p=>Math.hypot(p.x-smith.root.position.x,p.z-smith.root.position.z)<2.05 && p.y<2 && p.x>76.4;
@@ -126,7 +126,7 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
     interact(position){
       if(enemies.interact())return true;
       if(!nearSmith(position))return false;
-      talkToShlak(dialog,state,pause);return true;
+      talkToRobokuznets(dialog,state,pause);return true;
     },
     collect(ray,position,remove=false){
       const hits=ray.intersectObjects([...pickups,...bytePickups,...cells,...machine.targets],true).filter(hit=>hit.point.distanceTo(position)<5);
@@ -149,7 +149,7 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
         const alreadyRewarded=state.rewardEarned;
         if(!insertByte(state,i)){notify('Сначала забери готовый байт с подставки у верстака.');return false}
         showDeposit(i);onPlace();refresh();
-        notify(state.cells.every(Boolean)?(alreadyRewarded?'':'Шлак вручает Блокиратор и '+FORGE_GOLD+' золотых. ')+forgeBrief(state):`Байт установлен · ${state.cells.filter(Boolean).length} из 4`);return true;
+        notify(state.cells.every(Boolean)?(alreadyRewarded?'':'Робокузнец вручает Блокиратор и '+FORGE_GOLD+' золотых. ')+forgeBrief(state):`Байт установлен · ${state.cells.filter(Boolean).length} из 4`);return true;
       }
       return false;
     },
@@ -160,7 +160,7 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
       prompt.hidden=!active||(!bugHint && !atSmith && (!building||!near(position)));bag.hidden=!active;
       if(!prompt.hidden){
         const filled=state.slots.filter(Boolean).length;
-        const hint=bugHint || (atSmith?'E · Поговорить со Шлаком':machine.busy()?'Идёт сборка байта':filled===8?'ЛКМ по зелёной кнопке · запустить катушки':state.crafted===4?'Четыре байта готовы':`ЛКМ по гнезду · вставить бит (${filled}/8) · ПКМ — забрать`);
+        const hint=bugHint || (atSmith?'E · Поговорить с Робокузнецом':machine.busy()?'Идёт сборка байта':filled===8?'ЛКМ по зелёной кнопке · запустить катушки':state.crafted===4?'Четыре байта готовы':`ЛКМ по гнезду · вставить бит (${filled}/8) · ПКМ — забрать`);
         if(prompt.textContent!==hint)prompt.textContent=hint;
       }
       if(!active)return;
