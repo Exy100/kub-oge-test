@@ -18,7 +18,7 @@ export function openDiagnostic(dialog, state, index, pause, changed) {
         <div class="diagnostic-choices">${task.choices.map((choice,i)=>`<button type="button" draggable="true" aria-pressed="false" data-choice="${i}">${choice}</button>`).join('')}</div>
         <button type="button" class="diagnostic-socket">Гнездо ответа</button><p class="diagnostic-feedback" role="status"></p>`}
     </section>`;
-    body.querySelector('h3').focus();
+    if(dialog.open)body.querySelector('h3').focus();
     if (done) {
       body.querySelector('button').onclick = () => dialog.close();
       return;
@@ -70,4 +70,5 @@ export function openDiagnostic(dialog, state, index, pause, changed) {
   pause();
   render();
   dialog.showModal();
+  body.querySelector('h3').focus();
 }

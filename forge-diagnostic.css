@@ -34,6 +34,10 @@
 .diagnostic-socket.over { border-color:var(--contact); background:#314a46; }
 .forge-diagnostic .diagnostic-feedback { margin:.65rem 0 0; color:#ffdbab; }
 .forge-diagnostic button:focus-visible { outline:3px solid #fff5ad; outline-offset:3px; }
+#workshop-dialog:has(.forge-diagnostic) .paths-heading {
+  align-items:center;
+  margin-bottom:12px;
+}
 #workshop-dialog:has(.forge-diagnostic) .paths-heading h2 {
   margin:0; font-size:clamp(1.2rem,4vw,1.65rem);
 }
