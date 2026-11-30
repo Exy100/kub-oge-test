@@ -1,4 +1,4 @@
-import { itemStack } from './catalog/index.js?v=4';
+import { itemStack } from './catalog/index.js?v=5';
 
 import { STAFF_ID, WEAPON_KIT } from './catalog/pulse-staff.js';
 

@@ -1,0 +1,103 @@
+import * as THREE from '../vendor/three.module.js';
+import { paintedPart } from './painted-part.js';
+
+const basalt=0x554953, light=0x71616a, dark=0x403941, copper=0xb46e45, brass=0xd79b65;
+
+// Three offset octagonal courses give each piece its own fracture planes.
+function stone({band,face},x,y,z,w,h,d,color,lean=0) {
+  const outline=[[-.36,-.5],[.33,-.5],[.5,-.30],[.5,.24],[.30,.5],[-.31,.5],[-.5,.28],[-.5,-.32]];
+  function rim(level,scale,shift){
+    return outline.map(([a,b])=>[x+(a*scale+shift)*w,y+level*h+a*lean,z+b*scale*d]);
+  }
+  const base=rim(-.5,.76,-.02), belly=rim(-.22,1,0), crown=rim(.32,.93,.015), top=rim(.5,.69,0);
+  band(base,belly,color);band(belly,crown,color);band(crown,top,color);
+  face(top,color);face(base.reverse(),color);
+}
+
+export function createShlak(parent,x,z){
+  const root=new THREE.Group(), torso=new THREE.Group(), head=new THREE.Group();
+  root.name='Шлак';root.position.set(x,0,z);root.rotation.y=.33;
+  parent.add(root);root.add(torso);torso.add(head);head.position.set(0,2.21,.035);
+  const matte=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.91,side:THREE.DoubleSide});
+  const metal=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.42,metalness:.42,side:THREE.DoubleSide});
+  const ember=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
+  paintedPart(root,'shlak-legs',matte,p=>{
+    for(const s of [-1,1]){
+      stone(p,s*.32,.14,.10,.51,.31,.67,dark);
+      for(let i=-1;i<=1;i++)stone(p,s*.32+i*.14,.115,.355,.154,.205,.24,basalt);
+      stone(p,s*.32,.44,0,.41,.5,.48,basalt,s*.06);
+      stone(p,s*.265,.79,-.012,.48,.52,.50,light,-s*.10);
+    }
+    stone(p,0,.96,-.015,.74,.38,.51,dark);
+  });
+  paintedPart(torso,'shlak-basalt',matte,p=>{
+    stone(p,0,1.42,-.07,1.08,.92,.60,dark);
+    for(const s of [-1,1]){
+      stone(p,s*.21,1.16,.155,.45,.27,.34,basalt,s*.05);
+      stone(p,s*.29,1.39,.14,.57,.27,.39,basalt,s*.09);
+      stone(p,s*.32,1.68,.12,.71,.46,.56,light,s*.09);
+      stone(p,s*.70,1.84,-.022,.54,.53,.59,basalt,-s*.12);
+      stone(p,s*.82,1.53,.01,.34,.39,.39,dark,s*.07);
+      stone(p,s*.80,1.26,.16,.39,.42,.46,basalt,-s*.08);
+    }
+    stone(p,0,1.57,.32,.17,.56,.14,dark);
+  });
+  paintedPart(head,'shlak-head',matte,p=>stone(p,0,0,0,.66,.57,.56,basalt,-.035));
+  paintedPart(head,'shlak-smile',ember,({block})=>{
+    for(const s of [-1,1])block(s*.142,.055,.276,.062,.11,.020,0xffbc42);
+    block(0,-.095,.278,.16,.037,.023,0xffa92c);
+    for(const s of [-1,1])block(s*.087,-.07,.277,.045,.055,.021,0xffa92c);
+  });
+  paintedPart(torso,'shlak-hot-joints',ember,p=>{
+    stone(p,0,1.96,0,.39,.18,.37,0xe78127);
+    for(const s of [-1,1]){
+      stone(p,s*.59,1.83,.035,.31,.32,.44,0xff971e);
+      stone(p,s*.82,1.405,.055,.295,.12,.33,0xffa329);
+      stone(p,s*.32,.612,.04,.36,.14,.41,0xffae32);
+      p.block(s*.31,1.70,.392,.18,.012,.012,0xffac41,.003,s*.22);
+      p.block(s*.425,1.71,.387,.067,.008,.014,0xffb049,.002,-s*.21);
+    }
+  });
+  // Hands and tool share the torso transform. Both grips lie on the same shaft.
+  const tool=new THREE.Group();tool.name='shlak-sledge';torso.add(tool);
+  tool.position.set(0,.93,.39);tool.rotation.z=-.085;
+  paintedPart(tool,'shlak-haft',matte,({block})=>{
+    block(.045,0,0,2.44,.105,.108,0xad7346);
+    for(const x of [-.79,.76,1.16]){
+      block(x,0,0,.27,.12,.13,0x634238);
+      for(const dx of [-.085,0,.085])block(x+dx,0,0,.023,.13,.14,0x885b45,.006,-.16);
+    }
+  });
+  paintedPart(tool,'shlak-forged-steel',metal,p=>{
+    p.block(-1.22,0,0,.33,.49,.33,0x505864,.06);
+    for(const s of [-1,1])p.block(-1.22,s*.235,0,.39,.14,.38,0x939ba3,.045);
+    p.block(-1.00,0,0,.11,.16,.15,copper);
+    // Stamped anvil on the broad cheek.
+    p.block(-1.22,.018,.171,.12,.025,.012,dark);
+    p.block(-1.22,-.008,.171,.047,.038,.012,dark);
+    p.block(-1.22,-.033,.171,.09,.015,.014,dark);
+  });
+  paintedPart(tool,'shlak-grip',matte,p=>{
+    for(const s of [-1,1]){
+      stone(p,s*.76,.076,-.025,.30,.25,.31,basalt);
+      for(let i=-1;i<=1;i++)stone(p,s*.76+i*.084,-.013,.071,.088,.176,.135,light);
+      stone(p,s*.615,.052,.026,.124,.135,.168,basalt,s*.025);
+    }
+  });
+  paintedPart(torso,'shlak-cuffs',metal,p=>{
+    for(const s of [-1,1]){
+      stone(p,s*.78,1.125,.225,.415,.18,.43,copper);
+      for(let i=-1;i<=1;i++)p.block(s*.78+i*.095,1.12,.433,.034,.034,.022,brass,.007);
+    }
+  });
+  const sign=paintedPart(root,'shlak-quest-mark',ember,({block})=>{
+    block(0,2.80,.02,.08,.19,.07,0xffc545);
+    block(0,2.64,.02,.074,.07,.07,0xffc545);
+  });
+  return {root,update(time,reduced,showMark){
+    const phase=reduced?0:Math.sin(time*1.55);
+    torso.position.y=.012*phase;
+    head.rotation.z=-.045+phase*.023;
+    sign.visible=showMark;sign.position.y=phase*.032;
+  }};
+}

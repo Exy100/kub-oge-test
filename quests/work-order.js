@@ -7,7 +7,7 @@ export function renderWorkOrder(dialog, order) {
     <h3></h3><div class="work-order-letter"></div>
     <section class="work-order-task"><h4>Задача</h4><p></p></section>
     <aside class="work-order-memo"><h4>Памятка</h4><p></p></aside>
-    <footer><div><h4>Награда за ремонт</h4><p></p></div><button type="button"></button></footer>
+    <footer><div><h4></h4><p></p></div><button type="button"></button></footer>
   </article>`;
   body.querySelector('strong').textContent = order.sender;
   body.querySelector('h3').textContent = order.title;
@@ -21,6 +21,7 @@ export function renderWorkOrder(dialog, order) {
   const memo = body.querySelector('.work-order-memo');
   if (order.memo) memo.querySelector('p').textContent = order.memo;
   else memo.remove();
+  body.querySelector('footer h4').textContent = order.rewardTitle ?? 'Награда за ремонт';
   body.querySelector('footer p').textContent = order.reward;
   const action = body.querySelector('footer button');
   action.textContent = order.action;

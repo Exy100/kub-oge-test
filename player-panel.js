@@ -1,3 +1,4 @@
+import { BLOCKER_ID } from './catalog/blocker.js';
 import { STAFF_ID } from './catalog/pulse-staff.js';
 import { createInventoryWindows } from './inventory-window.js?v=8';
 import { createLiveNavigator } from './navigator-live.js?v=11';
@@ -233,11 +234,12 @@ export function createPlayerPanel({ onOpen, mission, notify, camera, blocked, ba
   const lockedStrike=strike.onclick, lockedTitle=strike.title, lockedLabel=strike.getAttribute('aria-label');
   return {
     setStrike(action,weapon){
+      const blocker=weapon===BLOCKER_ID;
       const wand=weapon==='wand', staff=weapon===STAFF_ID;
       strike.onclick=action || lockedStrike;
-      strike.querySelector('svg path').setAttribute('d',staff?paths.pulseStaff:wand?paths.wandStrike:action?paths.fist:paths.sword);
-      strike.querySelector('span').textContent=staff?'Посох':wand?'Жезл':action?'Кулак':'Удар';
-      strike.title=staff?'Выстрел посохом · 1 или ЛКМ':wand?'Удар жезлом сбора · 1 или ЛКМ':action?'Удар кулаком по ближайшему багу · 1 или ЛКМ':lockedTitle;
+      strike.querySelector('svg path').setAttribute('d',staff?paths.pulseStaff:blocker?paths.sword:wand?paths.wandStrike:action?paths.fist:paths.sword);
+      strike.querySelector('span').textContent=staff?'Посох':blocker?'Блокиратор':wand?'Жезл':action?'Кулак':'Удар';
+      strike.title=staff?'Выстрел посохом · 1 или ЛКМ':blocker?'Удар Блокиратором · 1 или ЛКМ':wand?'Удар жезлом сбора · 1 или ЛКМ':action?'Удар кулаком по ближайшему багу · 1 или ЛКМ':lockedTitle;
       strike.setAttribute('aria-disabled',String(!action));
       strike.setAttribute('aria-label',action?strike.title:lockedLabel);
       strike.querySelector('small').hidden=!!action;
