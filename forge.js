@@ -1,7 +1,8 @@
+import { createForgeBugs } from './quests/forge-bugs.js';
 import * as THREE from './vendor/three.module.js';
-import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue } from './forge-state.js?v=6';
+import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue, forgeBrief } from './forge-state.js?v=7';
 import { createShlak } from './world/shlak.js';
-import { talkToShlak } from './quests/forge-smith.js';
+import { talkToShlak } from './quests/forge-smith.js?v=2';
 import { FORGE_GOLD } from './catalog/blocker.js';
 import { createByteFactory } from './byte-model.js?v=7';
 
@@ -9,7 +10,7 @@ import { buildForgeWorkFloor } from './world/forge-floor.js?v=2';
 import { socketFace } from './world/forge-finishes.js?v=2';
 import { buildInductionForge } from './world/induction-forge.js?v=4';
 
-export function createForge({ scene, box, solids, dialog, pause, state=createForgeState(), remainingBits, onChange, notify, canStore=()=>true, onCollect=()=>{}, onPlace=()=>{} }) {
+export function createForge({ scene, box, solids, player, camera, unitGeometry, onHit, dialog, pause, state=createForgeState(), remainingBits, onChange, notify, canStore=()=>true, onCollect=()=>{}, onPlace=()=>{} }) {
   const pickups=[],bytePickups=[],cells=[],deposited=[];
   const prompt=document.querySelector('#forge-prompt');
   const bag=document.querySelector('#forge-bag');
@@ -108,12 +109,14 @@ export function createForge({ scene, box, solids, dialog, pause, state=createFor
     scene.add(model);
     deposited.push(model);
   }
+  const enemies=createForgeBugs({scene,geometry:unitGeometry,player,camera,state,dialog,pause,notify,onHit,changed:refresh});
   spawnBits(remainingBits);
   for (let i = 0; i < state.pendingBytes; i++) spawnByte();
   state.cells.forEach((filled,i) => { if (filled) showDeposit(i); });
   refresh();
-  return {state,pickups,bytePickups,cells,deposited,cameraObstacles:[gateway],
+  return {attack:enemies.attack,pulseHit:enemies.pulseHit,shoveVelocity:enemies.shoveVelocity,state,pickups,bytePickups,cells,deposited,cameraObstacles:[gateway],
     interact(position){
+      if(enemies.interact())return true;
       if(!nearSmith(position))return false;
       talkToShlak(dialog,state,pause);return true;
     },
@@ -138,16 +141,18 @@ export function createForge({ scene, box, solids, dialog, pause, state=createFor
         const alreadyRewarded=state.rewardEarned;
         if(!insertByte(state,i)){notify('Сначала забери готовый байт с подставки у верстака.');return false}
         showDeposit(i);onPlace();refresh();
-        notify(state.unlocked?(alreadyRewarded?'Врата снова открыты.':'Шлак: «Врата открыты! Держи Блокиратор и '+FORGE_GOLD+' золотых».'):`Байт установлен · ${state.cells.filter(Boolean).length} из 4`);return true;
+        notify(state.cells.every(Boolean)?(alreadyRewarded?'':'Шлак вручает Блокиратор и '+FORGE_GOLD+' золотых. ')+forgeBrief(state):`Байт установлен · ${state.cells.filter(Boolean).length} из 4`);return true;
       }
       return false;
     },
-    update(position,time,active,building=true,reduced=false){
+    update(position,time,active,building=true,reduced=false,dt=0){
+      if(active)enemies.update(dt,reduced);
+      const bugHint=active && enemies.prompt();
       const atSmith=nearSmith(position);
-      prompt.hidden=!active||(!atSmith && (!building||!near(position)));bag.hidden=!active;
+      prompt.hidden=!active||(!bugHint && !atSmith && (!building||!near(position)));bag.hidden=!active;
       if(!prompt.hidden){
         const filled=state.slots.filter(Boolean).length;
-        const hint=atSmith?'E · Поговорить со Шлаком':machine.busy()?'Идёт сборка байта':filled===8?'ЛКМ по зелёной кнопке · запустить катушки':state.crafted===4?'Четыре байта готовы':`ЛКМ по гнезду · вставить бит (${filled}/8) · ПКМ — забрать`;
+        const hint=bugHint || (atSmith?'E · Поговорить со Шлаком':machine.busy()?'Идёт сборка байта':filled===8?'ЛКМ по зелёной кнопке · запустить катушки':state.crafted===4?'Четыре байта готовы':`ЛКМ по гнезду · вставить бит (${filled}/8) · ПКМ — забрать`);
         if(prompt.textContent!==hint)prompt.textContent=hint;
       }
       if(!active)return;
@@ -175,7 +180,7 @@ export function createForge({ scene, box, solids, dialog, pause, state=createFor
     reset(){
       machine.stop();
       [...pickups,...bytePickups,...deposited].forEach(m=>scene.remove(m));pickups.length=bytePickups.length=deposited.length=0;
-      Object.assign(state,createForgeState(),{rewardEarned:state.rewardEarned});spawnBits();refresh();
+      Object.assign(state,createForgeState(),{rewardEarned:state.rewardEarned});enemies.reset();spawnBits();refresh();
     },
   };
 }

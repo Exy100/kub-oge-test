@@ -38,6 +38,16 @@ window.storyTest={
  playerState(){return {coins:playerAccount.coins,kits:bag.loadouts,mode:panel.isBattle(),third}},
  forgeSnapshot(){return {bits:forgeState.bits,slots:forgeState.slots.filter(Boolean).length,bytes:forgeState.bytes,pending:forgeState.pendingBytes,crafted:forgeState.crafted,inserted:forgeState.cells.filter(Boolean).length,unlocked:forgeState.unlocked,pickups:forge?.pickups.length??stages.find(s=>s.locationId==='island.data-forge').remainingBits?.length??8}},
  forgeReward(){return {coins:playerAccount.coins,blockers:bag.items().filter(i=>i.id===BLOCKER_ID).map(i=>i.quantity)}},
+ approachForgeBug(i){
+   const g=island.getObjectByName('forge-bug-'+i);
+   player.position.set(g.position.x,0,g.position.z+.65);
+   yaw=player.rotation.y=0;
+ },
+ strikeForgeBug(i){
+   this.approachForgeBug(i);
+   forge.attack(true,BLOCKER_DAMAGE);
+   return forgeState.bugs[i].hp;
+ },
  nextGate(){player.position.set(stage.index===4?40:86,0,stage.index===4?-1:-3)},
  operate(slot,mouse=0){
    const target=slot===8?island.getObjectByName('forge-start'):island.children.find(m=>m.userData.forgeSlot===slot);
@@ -196,11 +206,32 @@ for(let batch=0;batch<4;batch++){
    assert(JSON.stringify(still)===JSON.stringify(stillLater),'byte remains still with reduced motion');
  }
  await page.evaluate(()=>window.storyTest.collectBytes());f=await page.evaluate(()=>window.storyTest.forgeSnapshot());assert(f.bytes===1&&f.pending===0,'byte collected into bag');
- await page.evaluate(i=>window.storyTest.offerByte(i),batch);f=await page.evaluate(()=>window.storyTest.forgeSnapshot());assert(f.inserted===batch+1&&f.bytes===0&&f.unlocked===(batch===3),'four physical offerings unlock arch');
+ await page.evaluate(i=>window.storyTest.offerByte(i),batch);f=await page.evaluate(()=>window.storyTest.forgeSnapshot());assert(f.inserted===batch+1&&f.bytes===0&&!f.unlocked,'bytes alone leave the arch closed');
  const reward=await page.evaluate(()=>storyTest.forgeReward());
  assert(reward.coins===initialGold+(batch===3?50:0) && String(reward.blockers)===(batch===3?'1':''),'four offerings award one blocker and 50 gold');
 }
 assert((await page.evaluate(()=>window.storyTest.forgeSnapshot())).pickups===0,'no extra bits after fourth byte');
+await page.evaluate(()=>storyTest.nextGate());await page.keyboard.press('e');
+assert((await page.evaluate(()=>storyTest.snapshot())).index===3,'cannot travel after the byte quest alone');
+for (const [i,answers] of [['16 бит','5 байтов','13 бит'],['24 бита','3 байта','ОЗУ → ПЗУ']].entries()){
+  await page.waitForFunction(i=>storyTest.strikeForgeBug(i)===0,i,{polling:280});
+  await page.evaluate(i=>storyTest.approachForgeBug(i),i);await page.keyboard.press('e');
+  const socket=smithDialog.getByRole('button',{name:'Гнездо ответа'});
+  if(i===0){
+    await smithDialog.getByRole('button',{name:'8 бит',exact:true}).dragTo(socket);
+    assert((await smithDialog.getByRole('status').innerText()).includes('Попробуй ещё раз'),'wrong answer offers a hint');
+  }
+  for(const [step,answer] of answers.entries()){
+    assert(!(await page.evaluate(()=>storyTest.forgeSnapshot())).unlocked,'all six answers required');
+    await smithDialog.getByRole('button',{name:answer,exact:true}).dragTo(socket);
+    if(step===0){
+      await page.keyboard.press('Escape');await page.keyboard.press('e');
+      assert((await smithDialog.innerText()).includes('Задача 2 из 3'),'diagnostic resumes');
+    }
+  }
+  await smithDialog.getByRole('button',{name:'Вернуться в кузницу'}).click();
+}
+assert((await page.evaluate(()=>storyTest.forgeSnapshot())).unlocked,'bytes and both diagnostics unlock arch');
 await page.evaluate(()=>window.storyTest.viewArch());await page.waitForTimeout(200);await page.screenshot({path:'/tmp/kub-byte-arch.png'});
 await page.evaluate(()=>storyTest.nextGate());await page.keyboard.press('e');
 assert((await page.evaluate(()=>storyTest.snapshot())).pickups===21,'three arches have three sets of materials');

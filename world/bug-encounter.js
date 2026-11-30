@@ -1,4 +1,4 @@
-import {createBugPatrol} from './bug-patrol.js';
+import {createBugPatrol} from './bug-patrol.js?v=2';
 
 const hopSeconds=.24, shoveSeconds=.22;
 
@@ -19,8 +19,8 @@ function landing(start,yaw,clear){
   return best;
 }
 
-export function createBugEncounter(index,{g,walk,pose},center,clear=()=>true){
-  const green=index===1, patrol=createBugPatrol(index);
+export function createBugEncounter(index,{g,walk,pose},center,clear=()=>true,trail){
+  const green=index===1, patrol=createBugPatrol(index,trail);
   let distance=0,clock=0,ready=true,hold=0,duration=0,bearing=0,impact=false;
   let hop=null,shove=null,bracing=false;
   // Retrace each clear landing segment before joining the patrol. A second
