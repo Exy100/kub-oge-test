@@ -32,7 +32,7 @@ function mapFacets(mesh){
 }
 
 function forgeFinish(name,repeat,roughness,metalness=0){
-  const map=new THREE.TextureLoader().load(new URL('../assets/shlak/'+name+'.png',import.meta.url).href);
+  const map=new THREE.TextureLoader().load(new URL('../assets/robokuznets/'+name+'.png',import.meta.url).href);
   map.colorSpace=THREE.SRGBColorSpace;
   map.wrapS=map.wrapT=THREE.RepeatWrapping;
   map.repeat.setScalar(repeat);map.anisotropy=4;
@@ -41,7 +41,7 @@ function forgeFinish(name,repeat,roughness,metalness=0){
 
 function goggles(head,metal,leather){
   // Fit the strap to the same sloping facets as the forehead.
-  paintedPart(head,'shlak-goggle-strap',leather,({band,block})=>{
+  paintedPart(head,'robokuznets-goggle-strap',leather,({band,block})=>{
     function rim(level,thickness){
       const t=(level+.22)/.54;
       return stoneRim(0,0,0,.66,.57,.56,-.035,level,1-.07*t+thickness,.015*t);
@@ -58,11 +58,11 @@ function goggles(head,metal,leather){
   });
   const frame=new THREE.Group();head.add(frame);
   frame.position.set(0,.225,.299);frame.rotation.x=-.50;
-  paintedPart(frame,'shlak-goggle-padding',leather,({block})=>{
+  paintedPart(frame,'robokuznets-goggle-padding',leather,({block})=>{
     for(const s of [-1,1])block(s*.142,0,-.046,.195,.138,.035,0x644536,.012);
   });
   const glass=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.24,metalness:.18,side:THREE.DoubleSide});
-  paintedPart(frame,'shlak-brass-goggles',metal,({block})=>{
+  paintedPart(frame,'robokuznets-brass-goggles',metal,({block})=>{
     block(0,-.014,0,.12,.039,.051,0xbc8846,.01);
     for(const s of [-1,1]){
       block(s*.142,0,0,.216,.158,.087,0xe1ab58,.024);
@@ -70,7 +70,7 @@ function goggles(head,metal,leather){
       block(s*.278,-.025,.012,.023,.028,.018,0xefc982,.006);
     }
   });
-  paintedPart(frame,'shlak-smoked-lenses',glass,({block,face})=>{
+  paintedPart(frame,'robokuznets-smoked-lenses',glass,({block,face})=>{
     for(const s of [-1,1]){
       const x=s*.142;
       block(x,0,.046,.168,.113,.020,0x354955,.01);
@@ -80,16 +80,16 @@ function goggles(head,metal,leather){
   });
 }
 
-export function createShlak(parent,x,z){
+export function createRobokuznets(parent,x,z){
   const root=new THREE.Group(), torso=new THREE.Group(), head=new THREE.Group();
-  root.name='Шлак';root.position.set(x,0,z);root.rotation.y=.33;
+  root.name='Робокузнец';root.position.set(x,0,z);root.rotation.y=.33;
   parent.add(root);root.add(torso);torso.add(head);head.position.set(0,2.21,.035);
   const matte=forgeFinish('basalt',2.3,.91);
   const wood=forgeFinish('ash',2,.8);
   const leather=forgeFinish('leather',4,.78);
   const metal=forgeFinish('forged-metal',3,.42,.39);
   const ember=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
-  paintedPart(root,'shlak-legs',matte,p=>{
+  paintedPart(root,'robokuznets-legs',matte,p=>{
     for(const s of [-1,1]){
       stone(p,s*.32,.14,.10,.51,.31,.67,dark);
       for(let i=-1;i<=1;i++)stone(p,s*.32+i*.14,.115,.355,.154,.205,.24,basalt);
@@ -98,7 +98,7 @@ export function createShlak(parent,x,z){
     }
     stone(p,0,.96,-.015,.74,.38,.51,dark);
   });
-  paintedPart(torso,'shlak-basalt',matte,p=>{
+  paintedPart(torso,'robokuznets-basalt',matte,p=>{
     stone(p,0,1.42,-.07,1.08,.92,.60,dark);
     for(const s of [-1,1]){
       stone(p,s*.21,1.16,.155,.45,.27,.34,basalt,s*.05);
@@ -110,14 +110,14 @@ export function createShlak(parent,x,z){
     }
     stone(p,0,1.57,.32,.17,.56,.14,dark);
   });
-  paintedPart(head,'shlak-head',matte,p=>stone(p,0,0,0,.66,.57,.56,basalt,-.035));
+  paintedPart(head,'robokuznets-head',matte,p=>stone(p,0,0,0,.66,.57,.56,basalt,-.035));
   goggles(head,metal,leather);
-  paintedPart(head,'shlak-smile',ember,({block})=>{
+  paintedPart(head,'robokuznets-smile',ember,({block})=>{
     for(const s of [-1,1])block(s*.142,.055,.276,.062,.11,.020,0xffbc42);
     block(0,-.095,.278,.16,.037,.023,0xffa92c);
     for(const s of [-1,1])block(s*.087,-.07,.277,.045,.055,.021,0xffa92c);
   });
-  paintedPart(torso,'shlak-hot-joints',ember,p=>{
+  paintedPart(torso,'robokuznets-hot-joints',ember,p=>{
     stone(p,0,1.96,0,.39,.18,.37,0xe78127);
     for(const s of [-1,1]){
       stone(p,s*.59,1.83,.035,.31,.32,.44,0xff971e);
@@ -126,18 +126,18 @@ export function createShlak(parent,x,z){
     }
   });
   // Hands and tool share the torso transform. Both grips lie on the same shaft.
-  const tool=new THREE.Group();tool.name='shlak-sledge';torso.add(tool);
+  const tool=new THREE.Group();tool.name='robokuznets-sledge';torso.add(tool);
   tool.position.set(0,.93,.39);tool.rotation.z=-.085;
-  paintedPart(tool,'shlak-haft',wood,({block})=>{
+  paintedPart(tool,'robokuznets-haft',wood,({block})=>{
     block(.045,0,0,2.44,.105,.108,0xad7346);
   });
-  paintedPart(tool,'shlak-leather-wraps',leather,({block})=>{
+  paintedPart(tool,'robokuznets-leather-wraps',leather,({block})=>{
     for(const x of [-.79,.76,1.16]){
       block(x,0,0,.27,.12,.13,0x634238);
       for(const dx of [-.085,0,.085])block(x+dx,0,0,.023,.13,.14,0x885b45,.006,-.16);
     }
   });
-  paintedPart(tool,'shlak-forged-steel',metal,p=>{
+  paintedPart(tool,'robokuznets-forged-steel',metal,p=>{
     p.block(-1.22,0,0,.33,.49,.33,0x505864,.06);
     for(const s of [-1,1])p.block(-1.22,s*.235,0,.39,.14,.38,0x939ba3,.045);
     p.block(-1.00,0,0,.11,.16,.15,copper);
@@ -146,20 +146,20 @@ export function createShlak(parent,x,z){
     p.block(-1.22,-.008,.171,.047,.038,.012,dark);
     p.block(-1.22,-.033,.171,.09,.015,.014,dark);
   });
-  paintedPart(tool,'shlak-grip',matte,p=>{
+  paintedPart(tool,'robokuznets-grip',matte,p=>{
     for(const s of [-1,1]){
       stone(p,s*.76,.076,-.025,.30,.25,.31,basalt);
       for(let i=-1;i<=1;i++)stone(p,s*.76+i*.084,-.013,.071,.088,.176,.135,light);
       stone(p,s*.615,.052,.026,.124,.135,.168,basalt,s*.025);
     }
   });
-  paintedPart(torso,'shlak-cuffs',metal,p=>{
+  paintedPart(torso,'robokuznets-cuffs',metal,p=>{
     for(const s of [-1,1]){
       stone(p,s*.78,1.125,.225,.415,.18,.43,copper);
       for(let i=-1;i<=1;i++)p.block(s*.78+i*.095,1.12,.433,.034,.034,.022,brass,.007);
     }
   });
-  const sign=paintedPart(root,'shlak-quest-mark',ember,({block})=>{
+  const sign=paintedPart(root,'robokuznets-quest-mark',ember,({block})=>{
     block(0,2.80,.02,.08,.19,.07,0xffc545);
     block(0,2.64,.02,.074,.07,.07,0xffc545);
   });

@@ -20,7 +20,7 @@ import { createPlayerPanel } from './player-panel.js?v=44';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=5';
-import { createForge } from './forge.js?v=31';
+import { createForge } from './forge.js?v=32';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
 import { createFollowState, followCamera } from './follow-camera.js?v=2';
@@ -420,7 +420,7 @@ function refreshMission(){
   $('#quest-title').textContent=quest.title;
   $('#quest-action').textContent=quest.action;
   $('.progress-label > span').textContent=quest.goal;
-  $('.tip').textContent=stage.locationId==='island.data-forge'?'Поговори со Шлаком у верстака (E). За четыре байта у арки — Блокиратор и 50 золотых. '+quest.tip:quest.tip;
+  $('.tip').textContent=stage.locationId==='island.data-forge'?'Поговори с Робокузнецом у верстака (E). За четыре байта у арки — Блокиратор и 50 золотых. '+quest.tip:quest.tip;
   document.body.classList.toggle('forge-mode',!stage.arches.length);
   document.body.classList.toggle('processor-lab',!!processorLab);
   refreshSkillSlot();
@@ -428,7 +428,7 @@ function refreshMission(){
   controlStrip.querySelector('.forge-hint').hidden=stage.locationId!=='island.data-forge';
   const interact=controlStrip.querySelector('.interact-hint');
   interact.hidden=stage.arches.length>0 && !workshop;
-  interact.lastElementChild.textContent=workshop?'Черепаха / детали / портал':processorLab?'Ремонтик / портал':stage.locationId==='island.data-forge'?'Шлак / диагностика / портал':'Вернуться через портал';
+  interact.lastElementChild.textContent=workshop?'Черепаха / детали / портал':processorLab?'Ремонтик / портал':stage.locationId==='island.data-forge'?'Робокузнец / диагностика / портал':'Вернуться через портал';
   select(selected);update();
 }
 function update(){
@@ -692,7 +692,7 @@ function restartWarning(){
   if(stage.locationId==='island.discovery-garden')return 'Вы вернётесь к началу сада. Прогресс других островов сохранится.';
   if(stage.locationId==='island.data-forge'){
     if(forgeState.bugs.some(b=>b.hits) || forgeState.smithAnswers || forgeState.crafted || forgeState.bits || forgeState.slots.some(Boolean))
-      return 'Баги снова выйдут на патруль. Диагностика, заказ Шлака, биты и байты будут сброшены. Полученная награда останется у тебя. Врата придётся открыть заново.';
+      return 'Баги снова выйдут на патруль. Диагностика, заказ Робокузнеца, биты и байты будут сброшены. Полученная награда останется у тебя. Врата придётся открыть заново.';
   }else if(stage.placed.length || stage.inventory.some(Boolean) || stage.unlocked){
     return 'Постройки и собранные на этом острове материалы будут сброшены. Чтобы открыть портал, нужно будет заново выполнить задание острова.';
   }
