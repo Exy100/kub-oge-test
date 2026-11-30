@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { buildForgeSlabs } from './forge-floor.js';
+import { buildForgeSlabs } from './forge-floor.js?v=2';
 import { boardMaterial } from './board-material.js';
 import { createTreeRenderer } from './trees.js';
 
@@ -48,8 +48,10 @@ export function buildIslandTerrain(location, index, root, geo, box, solids, came
     [[32,0],[48,1]].forEach(([x,z])=>box(x,.35,z,1.2,.7,1,0xa9ada0,true));
   } else {
     const center = location.center;
-    box(center,-1.6,0,23,2.5,21,center===80?0x6e7b86:0x9c967b);
-    box(center,-3.4,0,20,1.5,18,0x727e80);box(center,-4.7,0,15,1.2,14,0x8c9690);
+    const widthScale = location.widthScale ?? 1;
+    const width = 23 * widthScale;
+    box(center,-1.6,0,width,2.5,21,center===80?0x6e7b86:0x9c967b);
+    box(center,-3.4,0,20*widthScale,1.5,18,0x727e80);box(center,-4.7,0,15*widthScale,1.2,14,0x8c9690);
     if (location.scanSurface === 'board') {
       const board = box(center,-.17,0,23,.36,21,boardMaterial());
       board.castShadow = false;
@@ -58,7 +60,7 @@ export function buildIslandTerrain(location, index, root, geo, box, solids, came
       return;
     }
     if (location.id === 'island.data-forge') {
-      buildForgeSlabs(root,geo,center);
+      buildForgeSlabs(root,geo,center,width,21);
       location.trees.forEach(renderTree);
       return;
     }

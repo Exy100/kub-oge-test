@@ -9,10 +9,10 @@ import { createScanStore, resetDailyFindings } from './skills/explorer-scan.js';
 import { createScanInteraction } from './skills/scan-interaction.js';
 import { installCheatMenu } from './dev/cheat-menu.js';
 import { BUILD_MATERIALS } from './catalog/index.js';
-import { LOCATIONS } from './locations/index.js?v=5';
+import { LOCATIONS } from './locations/index.js?v=7';
 import { createSimpleArchEffect } from './world/simple-arch.js';
-import { buildIslandTerrain } from './world/island-terrain.js?v=2';
-import { createForgeState } from './forge-state.js?v=6';
+import { buildIslandTerrain } from './world/island-terrain.js?v=3';
+import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=7';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=8';
 import { equipGatheringWand } from './gathering-wand.js?v=26';
@@ -20,11 +20,11 @@ import { createPlayerPanel } from './player-panel.js?v=44';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=5';
-import { createForge } from './forge.js?v=26';
+import { createForge } from './forge.js?v=27';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
 import { createFollowState, followCamera } from './follow-camera.js?v=2';
-import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=8';
+import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=9';
 const $=s=>document.querySelector(s), scene=new THREE.Scene();scene.background=new THREE.Color('#c9dfda');scene.fog=new THREE.Fog('#c9dfda',35,85);
 const renderer=new THREE.WebGLRenderer({canvas:$('#world'),antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,140);scene.add(new THREE.HemisphereLight(0xf6ffe6,0x788974,2.5));const sun=new THREE.DirectionalLight(0xffeed0,3);sun.position.set(-10,25,10);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22});sun.shadow.normalBias=.03;scene.add(sun);
@@ -335,7 +335,7 @@ function enterIsland(next) {
     cameraObstacles.push(returnGlow);
   }
   if (stage.locationId === 'island.data-forge') {
-    forge = createForge({scene:island, box, solids, state:forgeState, dialog:fieldDialog, pause:pauseForScanMenu, remainingBits:stage.remainingBits,
+    forge = createForge({scene:island, player,camera,unitGeometry:geo,onHit:()=>character.react(), box, solids, state:forgeState, dialog:fieldDialog, pause:pauseForScanMenu, remainingBits:stage.remainingBits,
       canStore:hasBagRoom, onCollect, onPlace:playPlacement, notify, onChange:update});
     cameraObstacles.push(...forge.cameraObstacles);
   }
@@ -355,16 +355,16 @@ function refreshStrike(){
     bag.equip('battle','weapon',null);
   }
   const weapon=bag.loadouts.battle.weapon;
-  panel.setStrike(weapon || workshop?battleStrike:null,weapon);
+  panel.setStrike(weapon || workshop || forge?battleStrike:null,weapon);
 }
 function battleStrike(){
   if(!panel.isBattle() || modalOpen())return;
   if(['wand',BLOCKER_ID].includes(bag.loadouts.battle.weapon)){
     const damage=bag.loadouts.battle.weapon===BLOCKER_ID ? BLOCKER_DAMAGE : undefined;
-    gathering.strike(()=>workshop?.attack(true,damage));
+    gathering.strike(()=>(workshop ?? forge)?.attack(true,damage));
   }else if(bag.loadouts.battle.weapon===STAFF_ID){
     gathering.fire(releaseStaffPulse);
-  }else workshop?.attack();
+  }else (workshop ?? forge)?.attack();
 }
 function releaseStaffPulse(){
   const origin=player.position.clone();
@@ -376,7 +376,7 @@ function releaseStaffPulse(){
     caster.far=STAFF_ATTACK.range;
     const obstacle=caster.intersectObjects(solids,false)[0];
     if(obstacle)caster.far=obstacle.distance;
-    const distance=workshop?.pulseHit(caster,applyDamage)??caster.far;
+    const distance=(workshop ?? forge)?.pulseHit(caster,applyDamage)??caster.far;
     return caster.ray.at(distance,new THREE.Vector3());
   }
   playStaffLaunch();
@@ -389,6 +389,7 @@ function releaseStaffPulse(){
 function currentQuestBrief() {
   const complete = stage.locationId === 'island.data-forge' ? forgeState.unlocked : stage.unlocked;
   if (complete) return 'Пройди через открытый портал на следующий остров.';
+  if(stage.locationId==='island.data-forge')return forgeBrief(forgeState);
   if(processorLab && stage.metRemontik)return 'Собери букву Б из кубов на стенде справа от процессора.';
   if(stage.repair)return repairBrief(stage);
   if(signalStation && stage.sentWood)return 'Построй три арки из песчаника, дерева и камня.';
@@ -427,7 +428,7 @@ function refreshMission(){
   controlStrip.querySelector('.forge-hint').hidden=stage.locationId!=='island.data-forge';
   const interact=controlStrip.querySelector('.interact-hint');
   interact.hidden=stage.arches.length>0 && !workshop;
-  interact.lastElementChild.textContent=workshop?'Черепаха / детали / портал':processorLab?'Ремонтик / портал':stage.locationId==='island.data-forge'?'Шлак / портал':'Вернуться через портал';
+  interact.lastElementChild.textContent=workshop?'Черепаха / детали / портал':processorLab?'Ремонтик / портал':stage.locationId==='island.data-forge'?'Шлак / диагностика / портал':'Вернуться через портал';
   select(selected);update();
 }
 function update(){
@@ -441,11 +442,12 @@ function update(){
     if(building)$('.tip').textContent='В режиме сборки ударь ЛКМ по стволу. Клавиша 3 — дерево, ЛКМ по контуру — поставить блок.';
   }
   if(stage.repair && stage.repair.met && !stage.repair.axe)$('.tip').textContent='L — режим боя. 1 или ЛКМ — удар вблизи. E — детали и верстак.';
-  if(stage.repair || signalStation || processorLab)$('#quest-action').textContent=currentQuestBrief();
+  if(stage.repair || signalStation || processorLab || stage.locationId==='island.data-forge')$('#quest-action').textContent=currentQuestBrief();
   const repairing=stage.repair && !stage.repair.axe;
   const n=repairing?stage.repair.parts.filter(p=>p==='installed').length:stage.arches.length?stage.built.size:forgeState.cells.filter(Boolean).length;
   const total=repairing?pcParts.length:stage.arches.length?stage.targets.length:4;
   if(processorLab)$('#count').textContent=stage.unlocked?'Работает':'Остановлен';
+  else if(stage.locationId==='island.data-forge')$('#count').textContent=`Байты ${n}/4 · Баги ${repairedBugs(forgeState)}/2`;
   else if(repairing)$('#count').textContent=`Установлено ${n}/${total}`;
   else if(stage.repair && !hasArchWood(stage))$('#count').textContent=`${stage.inventory[2]+stage.built.size} / ${total}`;
   else $('#count').textContent=`${n} / ${total}`;
@@ -469,7 +471,7 @@ function nearbyRoute(){
   if(processorLab)routes.push({...processorLab.exitArch,to:stage.index+1,ready:stage.unlocked,label:'Перейти в Кузницу байтов',locked:currentQuestBrief()});
   if(workshop)routes.push({x:stage.center,z:-6,to:stage.index+1,ready:stage.unlocked,label:'Перейти в лабораторию процессора',locked:stage.repair.axe?'Заверши деревянную арку.':'Помоги черепахе починить компьютер.'});
   if(stage.locationId==='island.three-arches')routes.push({x:40,z:-2,to:stage.index+1,ready:stage.unlocked,label:'Перейти в Сад открытий',locked:stage.sentWood?'Собери все три арки, чтобы открыть путь в сад.':'Включи на пульте указатель к дереву.'});
-  if(stage.locationId==='island.data-forge')routes.push({x:86,z:-4,to:stage.index+1,ready:forgeState.unlocked,label:'Перейти на Остров трёх арок',locked:'Выложи четыре байта на площадку у арки.'});
+  if(stage.locationId==='island.data-forge')routes.push({x:86,z:-4,to:stage.index+1,ready:forgeState.unlocked,label:'Перейти на Остров трёх арок',locked:forgeBrief(forgeState)});
   return routes.find(route=>Math.hypot(player.position.x-route.x,player.position.z-route.z)<1.8);
 }
 function travel(){
@@ -607,7 +609,7 @@ addEventListener('keydown',e=>{
   if(e.code==='Space'&&!keys.Space)jumpRequested=true;
   keys[e.code]=true;
   if(/^Digit[1-6]$/.test(e.code)){
-    if(panel.isBattle() && (workshop || bag.loadouts.battle.weapon) && e.code==='Digit1'){
+    if(panel.isBattle() && (workshop || forge || bag.loadouts.battle.weapon) && e.code==='Digit1'){
       e.preventDefault();
       if(!e.repeat)battleStrike();
     }
@@ -623,7 +625,7 @@ addEventListener('keyup',e=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden)scanner?.cancel()});
 addEventListener('blur',()=>{processorLab?.wall.cancel();scanner?.cancel();resetBackPress();dragging=false;panel.input.clear();Object.keys(keys).forEach(k=>keys[k]=false);jumpRequested=false});
 function act(button){
-  if(panel.isBattle() && (workshop || bag.loadouts.battle.weapon) && button===0){battleStrike();return}
+  if(panel.isBattle() && (workshop || forge || bag.loadouts.battle.weapon) && button===0){battleStrike();return}
   if(panel.isBattle()){notify('Для строительства нажми L / Д или C + V.');return}
   if (button===0 && scanner?.interact('collect')) return;
   ray.setFromCamera(new THREE.Vector2(),camera);
@@ -672,7 +674,7 @@ function act(button){
   }
   if(button!==0 || workshop)return;
   const point=new THREE.Vector3();
-  if(!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),point)||point.distanceTo(player.position)>=6||Math.abs(point.x-stage.center)>=10||Math.abs(point.z)>=9)return;
+  if(!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),point)||point.distanceTo(player.position)>=6||Math.abs(point.x-stage.center)>=stage.walkHalfWidth||Math.abs(point.z)>=9)return;
   const x=Math.round(point.x),z=Math.round(point.z);
   if(stage.locationId==='island.three-arches'&&Math.abs(x-46)<2&&Math.abs(z-6)<2){notify('Оставь проход к порталу свободным.');return}
   if(stage.arches.some(a=>Math.abs(x-a.x)<=2&&Math.abs(z-a.z)<=1)){notify('Эта площадка оставлена для арки.');return}
@@ -689,8 +691,8 @@ function restartWarning(){
   if(signalStation && stage.sentWood)return 'Сигнал, постройки и собранные на острове материалы будут сброшены.';
   if(stage.locationId==='island.discovery-garden')return 'Вы вернётесь к началу сада. Прогресс других островов сохранится.';
   if(stage.locationId==='island.data-forge'){
-    if(forgeState.smithAnswers || forgeState.crafted || forgeState.bits || forgeState.slots.some(Boolean))
-      return 'Задание Шлака, биты и байты будут сброшены. Полученная награда останется у тебя. Врата придётся открыть заново.';
+    if(forgeState.bugs.some(b=>b.hits) || forgeState.smithAnswers || forgeState.crafted || forgeState.bits || forgeState.slots.some(Boolean))
+      return 'Баги снова выйдут на патруль. Диагностика, заказ Шлака, биты и байты будут сброшены. Полученная награда останется у тебя. Врата придётся открыть заново.';
   }else if(stage.placed.length || stage.inventory.some(Boolean) || stage.unlocked){
     return 'Постройки и собранные на этом острове материалы будут сброшены. Чтобы открыть портал, нужно будет заново выполнить задание острова.';
   }
@@ -751,8 +753,8 @@ if(active && !workshop?.presenting()){
   let vz=-Math.cos(yaw)*forward-Math.sin(yaw)*right;
   const length=Math.hypot(vx,vz);
   if(length){vx=vx/length*4;vz=vz/length*4}
-  const shove=workshop?.shoveVelocity(dt);
-  movePlayer(player.position,physics,{dt,vx:shove?.vx??vx,vz:shove?.vz??vz,jump:jumpRequested,limits:{x:[stage.center-10,stage.center+10],z:[-9,9]}},solids);
+  const shove=(workshop ?? forge)?.shoveVelocity(dt);
+  movePlayer(player.position,physics,{dt,vx:shove?.vx??vx,vz:shove?.vz??vz,jump:jumpRequested,limits:{x:[stage.center-stage.walkHalfWidth,stage.center+stage.walkHalfWidth],z:[-9,9]}},solids);
 }
 jumpRequested=false;
 player.rotation.y=yaw;
@@ -775,7 +777,7 @@ scanner?.update(now,active && !document.hidden && !third && !panel.isBattle(),re
 panel.updatePortal(nearbyRoute(),active&&!document.hidden,now);
 simpleArchEffect?.update(now, reducedHandMotion.matches);
 if (returnGlow) returnGlow.material.opacity=.4+Math.sin(now*.002)*.12;
-forge?.update(player.position,now/1000,active && !document.hidden,!panel.isBattle(),reducedHandMotion.matches);
+forge?.update(player.position,now/1000,active && !document.hidden,!panel.isBattle(),reducedHandMotion.matches,dt);
 panel.update(dt,now/1000,active);
 const combatWand=panel.isBattle() && ['wand',BLOCKER_ID].includes(bag.loadouts.battle.weapon);
 const nearbyWall=worldWall();

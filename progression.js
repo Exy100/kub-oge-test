@@ -1,5 +1,5 @@
 import { BUILD_MATERIALS } from './catalog/index.js';
-import { LOCATIONS } from './locations/index.js?v=5';
+import { LOCATIONS } from './locations/index.js?v=6';
 
 export const MATERIAL_NAMES = Object.freeze(BUILD_MATERIALS.map(item => item.name));
 const ARCH = [[-1,.55,0],[-1,1.55,0],[-1,2.55,0],[0,2.55,0],[1,2.55,0],[1,1.55,0],[1,.55,0]];
@@ -10,7 +10,7 @@ export function createStage(index) {
   const arches = location.id === 'island.dreamers' ? [{x:0,z:-1,material:0}] : location.id === 'island.turtle' ? [{x:center,z:-6,material:2}] : location.id === 'island.three-arches' ? [
     {x:36,z:-2,material:0}, {x:40,z:-2,material:2}, {x:44,z:-2,material:3},
   ] : [];
-  return { index, locationId: location.id, center, arches,
+  return { index, locationId: location.id, center, arches, walkHalfWidth: 10 * (location.widthScale ?? 1),
     targets: arches.flatMap(arch => ARCH.map(([x,y,z]) => ({x:arch.x+x,y,z:arch.z+z,material:arch.material}))),
     ...(location.id === 'island.three-arches' ? {signal:0,sentWood:false} : {}),
     inventory: BUILD_MATERIALS.map(() => 0), built: new Set(), unlocked: false,
