@@ -69,7 +69,8 @@ export function buildInductionForge(scene, box, empty, byteModel) {
     cylinder(x,2.64,z,.42,.16,ceramic);
     cylinder(x,2.79,z,.35,.18,terminals);
     box(x-side*.27,2.49,z,.6,.16,.21,terminals);
-    box(x-side*.43,2.46,z,.15,.20,.21,ivory);
+    // The insulating collar stands proud of both faces of the brass arm.
+    box(x-side*.43,2.46,z,.15,.20,.25,ivory);
   }
   box(80,2.78,-3.76,2.22,.12,.17,dark);
   box(80,2.78,-3.76,.46,.24,.34,terminals);
