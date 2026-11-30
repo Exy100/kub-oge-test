@@ -2,6 +2,7 @@ import * as THREE from './vendor/three.module.js';
 import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue } from './forge-state.js?v=5';
 import { createByteFactory } from './byte-model.js?v=7';
 
+import { buildForgeWorkFloor } from './world/forge-floor.js';
 import { socketFace } from './world/forge-finishes.js?v=2';
 import { buildInductionForge } from './world/induction-forge.js?v=4';
 
@@ -29,6 +30,7 @@ export function createForge({ scene, box, solids, state=createForgeState(), rema
   box(80,4.1,-5.63,8.7,.45,1.54,0x526671,true);
   box(80,4.1,.11,8.7,.32,.58,0x526671,true);
   for(const x of [76.19,83.81])box(x,4.1,-2.51,1.08,.38,4.7,0x526671,true);
+  const setFloorIndicators=buildForgeWorkFloor(scene);
   const machine=buildInductionForge(scene,box,emptyMaterial,bytes);
   box(82.5,.45,-2,1.25,.9,1.6,0x7e6d82,true);box(82.5,.96,-2,1.35,.12,1.7,0xc9b88e,true);
   // Faceted pillars, warm inlays, a crown crystal and a translucent locked gate.
@@ -72,6 +74,7 @@ export function createForge({ scene, box, solids, state=createForgeState(), rema
       m.material=state.slots[i]?digits[i%2]:emptyMaterial;
       m.scale.y=state.slots[i] ? .26 : .13;
     });
+    setFloorIndicators(state.slots);
     machine.setReady(state.slots.every(Boolean) && !machine.busy());
     door.visible=!state.unlocked;gateway.visible=state.unlocked;
     const index=solids.indexOf(door);if(state.unlocked&&index>=0)solids.splice(index,1);if(!state.unlocked&&index<0)solids.push(door);

@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
+import { buildForgeSlabs } from './forge-floor.js';
 import { boardMaterial } from './board-material.js';
 import { createTreeRenderer } from './trees.js';
 
@@ -56,12 +57,17 @@ export function buildIslandTerrain(location, index, root, geo, box, solids, came
       location.trees.forEach(renderTree);
       return;
     }
+    if (location.id === 'island.data-forge') {
+      buildForgeSlabs(root,geo,center);
+      location.trees.forEach(renderTree);
+      return;
+    }
     const grassFloor = location.id === 'island.turtle';
     const tiles=[];
     for(let x=-11;x<=11;x++)for(let z=-10;z<=10;z++)if(grassFloor || !(Math.abs(x)>9&&Math.abs(z)>8))tiles.push([center+x,z]);
     const ground=new THREE.InstancedMesh(geo,new THREE.MeshStandardMaterial({roughness:1}),tiles.length);
     const dummy=new THREE.Object3D();dummy.scale.set(1,.55,1);
-    const palette = center === 80 ? [0x9daeb5,0x91a4af,0xa6b5b9] : [0xb8c58c,0xa9bd80,0xc7cf9a];
+    const palette = [0xb8c58c,0xa9bd80,0xc7cf9a];
     tiles.forEach(([x,z],i)=>{
       dummy.position.set(x,-.28,z);
       dummy.updateMatrix();
