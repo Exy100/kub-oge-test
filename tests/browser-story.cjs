@@ -216,7 +216,7 @@ assert((await page.evaluate(()=>storyTest.snapshot())).index===3,'cannot travel 
 for (const [i,answers] of [['16 бит','5 байтов','13 бит'],['24 бита','3 байта','ОЗУ → ПЗУ']].entries()){
   await page.waitForFunction(i=>storyTest.strikeForgeBug(i)===0,i,{polling:280});
   await page.evaluate(i=>storyTest.approachForgeBug(i),i);await page.keyboard.press('e');
-  const socket=smithDialog.getByRole('button',{name:'Гнездо ответа'});
+  const socket=smithDialog.getByRole('button',{name:'Ответ',exact:true});
   if(i===0){
     await smithDialog.getByRole('button',{name:'8 бит',exact:true}).dragTo(socket);
     assert((await smithDialog.getByRole('status').innerText()).includes('Попробуй ещё раз'),'wrong answer offers a hint');
