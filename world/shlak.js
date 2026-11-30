@@ -123,8 +123,6 @@ export function createShlak(parent,x,z){
       stone(p,s*.59,1.83,.035,.31,.32,.44,0xff971e);
       stone(p,s*.82,1.405,.055,.295,.12,.33,0xffa329);
       stone(p,s*.32,.612,.04,.36,.14,.41,0xffae32);
-      p.block(s*.31,1.70,.392,.18,.012,.012,0xffac41,.003,s*.22);
-      p.block(s*.425,1.71,.387,.067,.008,.014,0xffb049,.002,-s*.21);
     }
   });
   // Hands and tool share the torso transform. Both grips lie on the same shaft.

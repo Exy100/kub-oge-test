@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue } from './forge-state.js?v=6';
-import { createShlak } from './world/shlak.js?v=3';
+import { createShlak } from './world/shlak.js?v=4';
 import { talkToShlak } from './quests/forge-smith.js';
 import { FORGE_GOLD } from './catalog/blocker.js';
 import { createByteFactory } from './byte-model.js?v=7';
