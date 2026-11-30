@@ -269,7 +269,7 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
     if(byBench())return {label:state.met?'Верстак черепахи':'Поговорить с черепахой',act:talk};
   }
   function interact(){const t=target();if(t)t.act();return !!t}
-  function attack(withWand=false){
+  function attack(withWand=false,damage=UNARMED_DAMAGE){
     const i=closest(bugs.map(b=>b.g),j=>{
       if(state.bugs[j].phase!=='running')return false;
       return !withWand || inWandArc(player.position,player.rotation.y,bugs[j].g.position);
@@ -277,7 +277,7 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
     if(i<0){if(!withWand)notify('Подойди ближе к бегущему багу.');return}
     if(time-lastHit<.25)return;
     lastHit=time;if(!withWand)onHit();
-    damageBug(i,UNARMED_DAMAGE);
+    damageBug(i,damage);
   }
   function pulseHit(caster,applyDamage){
     let nearest=caster.far, target=-1;

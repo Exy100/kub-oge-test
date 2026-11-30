@@ -1,5 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 
+import {createBlocker} from './world/blocker.js';
+import {BLOCKER_ID} from './catalog/blocker.js';
 import {createWoodcuttingAxe} from './world/woodcutting-axe.js';
 
 import { createPulseStaff, createStaffCycle } from './world/pulse-staff.js?v=4';
@@ -118,7 +120,7 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     }else staff.tip.getWorldPosition(muzzle);
     return muzzle;
   }
-  let axe,viewAxe;
+  let axe,viewAxe,blocker,viewBlocker;
   function equipAxe(){
     axe=createWoodcuttingAxe();axe.position.copy(wand.root.position);axe.rotation.copy(wand.root.rotation);elbow.add(axe);
     viewAxe=axe.clone();viewAxe.position.set(0,0,0);viewAxe.rotation.set(0,Math.PI,0);viewRig.add(viewAxe);
@@ -187,6 +189,12 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     update(dt,time,{active,third,visible=true,combatWand=false,tool='wand',dx=0,dz=0,yaw=0,pitch=0,grounded=true,reducedMotion=false}){
       firstPerson=!third;enabled=visible;
       const chopping=visible && tool==='wood-axe';
+      const blocking=visible && tool===BLOCKER_ID;
+      if(blocking && !blocker){
+        blocker=createBlocker();blocker.position.copy(wand.root.position);elbow.add(blocker);
+        viewBlocker=blocker.clone();viewBlocker.position.set(0,0,0);viewBlocker.rotation.y=Math.PI;viewRig.add(viewBlocker);
+      }
+      if(blocker)blocker.visible=viewBlocker.visible=blocking;
       const ranged=visible && tool===STAFF_ID;
       if(ranged && !staff)equipStaff();
       const fill=staffCycle.update(active?dt:0,ranged);
@@ -199,7 +207,7 @@ export function equipGatheringWand({character,camera,scene,renderer}){
       cast.extend=amplitude*(smooth(t,release*.54,release+.025)-smooth(t,hit+.04,hit+.56));
       cast.recoil=amplitude*(smooth(t,release+.015,release+.09)-smooth(t,release+.09,hit));
       if(chopping && !axe)equipAxe();
-      wand.root.visible=viewWand.root.visible=visible && !chopping && !ranged;
+      wand.root.visible=viewWand.root.visible=visible && !chopping && !ranged && !blocking;
       if(axe)axe.visible=viewAxe.visible=chopping;
       if(active)elapsed=Math.min(1,elapsed+Math.max(0,dt));const power=combatWand || ranged?0:Math.sin(Math.PI*elapsed);
       if(!combatWand || !visible){strikeTime=strikeDuration;contact=null}
@@ -235,6 +243,7 @@ export function equipGatheringWand({character,camera,scene,renderer}){
         staffGrip.rotation.x=-.85-.16*cast.draw-1.63*cast.extend+.22*cast.recoil-.64*aimPitch;
         staffGrip.rotation.z=-.15-.16*cast.draw+.13*cast.extend;
       }
+      if(blocking)blocker.rotation.copy(wand.root.rotation);
       if(chopping){
         const swing=reducedMotion?0:Math.sin(Math.PI*Math.min(1,elapsed*2.6));
         axe.rotation.x=-.85-swing*.9;viewAxe.rotation.x=-swing*.82;
@@ -253,7 +262,7 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     },
     render(){if(!firstPerson||!enabled)return;viewCamera.aspect=camera.aspect;viewCamera.updateProjectionMatrix();const auto=renderer.autoClear;renderer.autoClear=false;renderer.clearDepth();renderer.render(viewScene,viewCamera);renderer.autoClear=auto},
     clear,
-    dispose(){clear();if(staff){
+    dispose(){clear();if(blocker){blocker.removeFromParent();viewBlocker.removeFromParent();blocker.geometry.dispose();blocker.material.dispose()}if(staff){
       staffGrip.removeFromParent();viewStaff.removeFromParent();staff.dispose();
       bolt.dispose();
     }if(axe){axe.removeFromParent();viewAxe.removeFromParent();axe.geometry.dispose();axe.material.dispose()}elbow.remove(wand.root);wand.dispose();viewWand.dispose();handGeometry.dispose();armGeometry.dispose();skin.dispose();cuffMaterial.dispose();glove.dispose();jacket.dispose()},
