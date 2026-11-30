@@ -4,11 +4,14 @@ import { paintedPart } from './painted-part.js';
 const basalt=0x554953, light=0x71616a, dark=0x403941, copper=0xb46e45, brass=0xd79b65;
 
 // Three offset octagonal courses give each piece its own fracture planes.
+const stoneOutline=[[-.36,-.5],[.33,-.5],[.5,-.30],[.5,.24],[.30,.5],[-.31,.5],[-.5,.28],[-.5,-.32]];
+
+function stoneRim(x,y,z,w,h,d,lean,level,scale,shift){
+  return stoneOutline.map(([a,b])=>[x+(a*scale+shift)*w,y+level*h+a*lean,z+b*scale*d]);
+}
+
 function stone({band,face},x,y,z,w,h,d,color,lean=0) {
-  const outline=[[-.36,-.5],[.33,-.5],[.5,-.30],[.5,.24],[.30,.5],[-.31,.5],[-.5,.28],[-.5,-.32]];
-  function rim(level,scale,shift){
-    return outline.map(([a,b])=>[x+(a*scale+shift)*w,y+level*h+a*lean,z+b*scale*d]);
-  }
+  const rim=(level,scale,shift)=>stoneRim(x,y,z,w,h,d,lean,level,scale,shift);
   const base=rim(-.5,.76,-.02), belly=rim(-.22,1,0), crown=rim(.32,.93,.015), top=rim(.5,.69,0);
   band(base,belly,color);band(belly,crown,color);band(crown,top,color);
   face(top,color);face(base.reverse(),color);
@@ -37,15 +40,27 @@ function forgeFinish(name,repeat,roughness,metalness=0){
 }
 
 function goggles(head,metal,leather){
-  paintedPart(head,'shlak-goggle-strap',leather,({block})=>{
-    for(const s of [-1,1]){
-      block(s*.304,.182,-.009,.042,.066,.38,0x725039,.011);
-      block(s*.285,.182,.17,.064,.066,.12,0x725039,.011);
+  // Fit the strap to the same sloping facets as the forehead.
+  paintedPart(head,'shlak-goggle-strap',leather,({band,block})=>{
+    function rim(level,thickness){
+      const t=(level+.22)/.54;
+      return stoneRim(0,0,0,.66,.57,.56,-.035,level,1-.07*t+thickness,.015*t);
     }
-    block(0,.182,-.232,.55,.066,.049,0x725039,.012);
+    const innerLow=rim(.23,0),innerHigh=rim(.32,0);
+    const outerLow=rim(.23,.047),outerHigh=rim(.32,.047);
+    band(innerLow,outerLow,0x634434);
+    band(outerLow,outerHigh,0x825a40);
+    band(outerHigh,innerHigh,0x634434);
+    for(const s of [-1,1]){
+      // Fold the leather ends forward from the temples to the brass hinges.
+      block(s*.266,.173,.235,.034,.045,.11,0x725039,.009);
+    }
   });
   const frame=new THREE.Group();head.add(frame);
-  frame.position.set(0,.225,.204);frame.rotation.x=-.47;
+  frame.position.set(0,.225,.299);frame.rotation.x=-.50;
+  paintedPart(frame,'shlak-goggle-padding',leather,({block})=>{
+    for(const s of [-1,1])block(s*.142,0,-.046,.195,.138,.035,0x644536,.012);
+  });
   const glass=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.24,metalness:.18,side:THREE.DoubleSide});
   paintedPart(frame,'shlak-brass-goggles',metal,({block})=>{
     block(0,-.014,0,.12,.039,.051,0xbc8846,.01);
