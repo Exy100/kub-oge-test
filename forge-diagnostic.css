@@ -1,0 +1,54 @@
+#workshop-dialog:has(.forge-diagnostic) {
+  width: min(36rem, 94vw);
+  max-height: 90dvh;
+  overflow-y: auto;
+}
+.forge-diagnostic {
+  --contact: #eab57e;
+  background: linear-gradient(125deg,#253d3e,#172c30 74%);
+  color: #eef3e9;
+  border: 1px solid #456064;
+  border-radius: 12px;
+  padding: clamp(14px,3vw,26px);
+  box-shadow: inset 0 3px 0 #57706a;
+}
+.forge-diagnostic[data-bank="1"] { --contact: #a6dace; }
+.diagnostic-bank {
+  position: static; display:flex; justify-content: space-between; gap:10px;
+  color: var(--contact); font: 600 .86rem/1.4 monospace;
+}
+.diagnostic-track { display:flex; gap:5px; margin:10px 0 20px; }
+.diagnostic-track i { flex:1; height:5px; background:#456065; border-radius:2px; }
+.diagnostic-track .passed { background:#96d6a8; }
+.diagnostic-track .current { background:var(--contact); }
+.forge-diagnostic h3 { font-size:clamp(1.08rem,3vw,1.35rem); line-height:1.32; margin:0 0 .7em; color:#fff7df; }
+.forge-diagnostic p { color:#c6d8d5; font-size:.94rem; line-height:1.45; }
+.diagnostic-choices { display:flex; gap:8px; flex-wrap:wrap; margin:18px 0 14px; }
+.diagnostic-choices button {
+  flex:1 1 6rem; min-height:49px; touch-action:none; cursor:grab;
+  border:2px solid #ccb897; border-radius:6px; box-shadow:inset 0 -4px #c5ad86;
+  color:#263733; background:#f3e3c3; font:bold 1rem/1.3 monospace;
+}
+.forge-diagnostic .diagnostic-choices [aria-pressed="true"] { border-color:var(--contact); background:#fff6de; color:#263733; outline:2px solid var(--contact); outline-offset:2px; }
+.forge-diagnostic .diagnostic-socket { width:100%; min-height:57px; background:#102326; color:var(--contact); border:2px dashed #93aaa2; border-radius:8px; cursor:pointer; font-size:1rem; font-weight:600; }
+.diagnostic-socket.over { border-color:var(--contact); background:#314a46; }
+.forge-diagnostic .diagnostic-feedback { margin:.65rem 0 0; color:#ffdbab; }
+.forge-diagnostic button:focus-visible { outline:3px solid #fff5ad; outline-offset:3px; }
+#workshop-dialog:has(.forge-diagnostic) .paths-heading {
+  align-items:center;
+  margin-bottom:12px;
+}
+#workshop-dialog:has(.forge-diagnostic) .paths-heading h2 {
+  margin:0; font-size:clamp(1.2rem,4vw,1.65rem);
+}
+.forge-diagnostic .diagnostic-choices button {
+  background-image:repeating-linear-gradient(90deg,#ad8853 0 4px,transparent 4px 8px);
+  background-size:36px 3px;
+  background-repeat:no-repeat;
+  background-position:center bottom 4px;
+}
+.forge-diagnostic .diagnostic-socket::before,
+.forge-diagnostic .diagnostic-socket::after {
+  content:""; display:inline-block; width:7px; height:7px; margin:0 .65em;
+  background:var(--contact); border-radius:2px; vertical-align:middle;
+}

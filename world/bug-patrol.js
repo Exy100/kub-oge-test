@@ -8,8 +8,8 @@ const trails=[
     [8.1,-1.7],[7.6,.5],[5.2,2.2],[4.1,4.7],[2.3,5.5],[1.3,3.7],[3.1,1.8]],
 ];
 
-export function createBugPatrol(index){
-  const curve=new CatmullRomCurve3(trails[index].map(([x,z])=>new Vector3(x,0,z)),true);
+export function createBugPatrol(index, pointsOnTrail = trails[index]){
+  const curve=new CatmullRomCurve3(pointsOnTrail.map(([x,z])=>new Vector3(x,0,z)),true);
   curve.arcLengthDivisions=512;
   const length=curve.getLength(), count=Math.ceil(length/.08);
   const points=curve.getSpacedPoints(count);

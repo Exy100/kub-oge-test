@@ -23,21 +23,19 @@ function paintSlab(c){
   }
 }
 
-export function buildForgeSlabs(scene,geometry,center){
-  // Keep the original island silhouette, including its inset corner tiles.
-  const slabs=[];
-  for(const [near,far,halfWidth] of [[-10.5,-8.5,9.5],[-8.5,8.5,11.5],[8.5,10.5,9.5]]){
-    for(let z=near;z<far;z+=2)for(let x=-halfWidth;x<halfWidth;x+=2){
-      const width=Math.min(2,halfWidth-x),depth=Math.min(2,far-z);
-      slabs.push([x+width/2,z+depth/2,width,depth]);
-    }
-  }
-  const floor=new THREE.InstancedMesh(geometry,paintedSurface(128,128,paintSlab),slabs.length);
+export function buildForgeSlabs(scene,geometry,center,width,depth){
+  // Divide the complete footprint evenly so corners use the same slabs as the interior.
+  const columns=Math.round(width/2),rows=Math.round(depth/2);
+  const slabWidth=width/columns,slabDepth=depth/rows;
+  const floor=new THREE.InstancedMesh(geometry,paintedSurface(128,128,paintSlab),columns*rows);
   const tile=new THREE.Object3D(),tone=new THREE.Color();
-  slabs.forEach(([x,z,width,depth],i)=>{
-    tile.position.set(center+x,-.28,z);tile.scale.set(width,.55,depth);tile.updateMatrix();
+  tile.scale.set(slabWidth,.55,slabDepth);
+  for(let row=0;row<rows;row++)for(let col=0;col<columns;col++){
+    const i=row*columns+col;
+    tile.position.set(center-width/2+(col+.5)*slabWidth,-.28,-depth/2+(row+.5)*slabDepth);
+    tile.updateMatrix();
     floor.setMatrixAt(i,tile.matrix);floor.setColorAt(i,tone.setScalar(.90+.025*((13*i)%5)));
-  });
+  }
   floor.receiveShadow=true;scene.add(floor);
 }
 
