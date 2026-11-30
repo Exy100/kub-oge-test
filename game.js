@@ -8,9 +8,9 @@ import { createScanStore, resetDailyFindings } from './skills/explorer-scan.js';
 import { createScanInteraction } from './skills/scan-interaction.js';
 import { installCheatMenu } from './dev/cheat-menu.js';
 import { BUILD_MATERIALS } from './catalog/index.js';
-import { LOCATIONS } from './locations/index.js?v=5';
+import { LOCATIONS } from './locations/index.js?v=6';
 import { createSimpleArchEffect } from './world/simple-arch.js';
-import { buildIslandTerrain } from './world/island-terrain.js?v=2';
+import { buildIslandTerrain } from './world/island-terrain.js?v=3';
 import { createForgeState } from './forge-state.js?v=5';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=7';
@@ -19,11 +19,11 @@ import { createPlayerPanel } from './player-panel.js?v=43';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=5';
-import { createForge } from './forge.js?v=25';
+import { createForge } from './forge.js?v=26';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
 import { createFollowState, followCamera } from './follow-camera.js?v=2';
-import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=8';
+import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=9';
 const $=s=>document.querySelector(s), scene=new THREE.Scene();scene.background=new THREE.Color('#c9dfda');scene.fog=new THREE.Fog('#c9dfda',35,85);
 const renderer=new THREE.WebGLRenderer({canvas:$('#world'),antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,140);scene.add(new THREE.HemisphereLight(0xf6ffe6,0x788974,2.5));const sun=new THREE.DirectionalLight(0xffeed0,3);sun.position.set(-10,25,10);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22});sun.shadow.normalBias=.03;scene.add(sun);
@@ -669,7 +669,7 @@ function act(button){
   }
   if(button!==0 || workshop)return;
   const point=new THREE.Vector3();
-  if(!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),point)||point.distanceTo(player.position)>=6||Math.abs(point.x-stage.center)>=10||Math.abs(point.z)>=9)return;
+  if(!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),point)||point.distanceTo(player.position)>=6||Math.abs(point.x-stage.center)>=stage.walkHalfWidth||Math.abs(point.z)>=9)return;
   const x=Math.round(point.x),z=Math.round(point.z);
   if(stage.locationId==='island.three-arches'&&Math.abs(x-46)<2&&Math.abs(z-6)<2){notify('Оставь проход к порталу свободным.');return}
   if(stage.arches.some(a=>Math.abs(x-a.x)<=2&&Math.abs(z-a.z)<=1)){notify('Эта площадка оставлена для арки.');return}
@@ -749,7 +749,7 @@ if(active && !workshop?.presenting()){
   const length=Math.hypot(vx,vz);
   if(length){vx=vx/length*4;vz=vz/length*4}
   const shove=workshop?.shoveVelocity(dt);
-  movePlayer(player.position,physics,{dt,vx:shove?.vx??vx,vz:shove?.vz??vz,jump:jumpRequested,limits:{x:[stage.center-10,stage.center+10],z:[-9,9]}},solids);
+  movePlayer(player.position,physics,{dt,vx:shove?.vx??vx,vz:shove?.vz??vz,jump:jumpRequested,limits:{x:[stage.center-stage.walkHalfWidth,stage.center+stage.walkHalfWidth],z:[-9,9]}},solids);
 }
 jumpRequested=false;
 player.rotation.y=yaw;

@@ -1,5 +1,5 @@
 export default {
-  id: 'island.data-forge', name: 'Кузница байтов', center: 80,
+  id: 'island.data-forge', name: 'Кузница байтов', center: 80, widthScale: 1.2,
   arrival: {x:0, z:7, yaw:0},
   quest: { title: 'Кузница байтов', action: 'Собери биты и создай байты', goal: 'Выложи байты у арки',
     brief: 'Собери биты, создай четыре байта и выложи их у арки.',

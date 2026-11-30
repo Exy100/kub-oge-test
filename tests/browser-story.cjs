@@ -11,14 +11,15 @@ window.storyTest={
  currentIslandOnly(){
    const unloaded=stages.filter(s=>s!==stage);
    island.updateMatrixWorld(true);
+   const limit=13*(LOCATIONS[stage.index].widthScale ?? 1);
    let local=true;
    island.traverseVisible(m=>{
      if(m.isInstancedMesh){
        m.computeBoundingBox();
        const bounds=m.boundingBox.clone().applyMatrix4(m.matrixWorld);
-       local &&= bounds.min.x>stage.center-13 && bounds.max.x<stage.center+13;
+       local &&= bounds.min.x>stage.center-limit && bounds.max.x<stage.center+limit;
      }else if(m.isMesh){
-       local &&= Math.abs(m.getWorldPosition(new THREE.Vector3()).x-stage.center)<13;
+       local &&= Math.abs(m.getWorldPosition(new THREE.Vector3()).x-stage.center)<limit;
      }
    });
    return local && island.name===stage.locationId && unloaded.every(s=>!s.placed&&!s.pickups&&!s.ghosts)
