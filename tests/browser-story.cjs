@@ -37,6 +37,7 @@ window.storyTest={
  worldCounts(){return {colliders:solids.length,blocks:stage.placed.length,tray:forge?.bytePickups.length??0,platform:forge?.deposited.length??0}},
  playerState(){return {coins:playerAccount.coins,kits:bag.loadouts,mode:panel.isBattle(),third}},
  forgeSnapshot(){return {bits:forgeState.bits,slots:forgeState.slots.filter(Boolean).length,bytes:forgeState.bytes,pending:forgeState.pendingBytes,crafted:forgeState.crafted,inserted:forgeState.cells.filter(Boolean).length,unlocked:forgeState.unlocked,pickups:forge?.pickups.length??stages.find(s=>s.locationId==='island.data-forge').remainingBits?.length??8}},
+ forgeReward(){return {coins:playerAccount.coins,blockers:bag.items().filter(i=>i.id===BLOCKER_ID).map(i=>i.quantity)}},
  nextGate(){player.position.set(stage.index===4?40:86,0,stage.index===4?-1:-3)},
  operate(slot,mouse=0){
    const target=slot===8?island.getObjectByName('forge-start'):island.children.find(m=>m.userData.forgeSlot===slot);
@@ -157,6 +158,8 @@ await page.screenshot({path:'/tmp/kub-forge-world.png'});
 let faces=await page.evaluate(()=>window.storyTest.bitMaterial());
 await page.waitForFunction(before=>window.storyTest.bitMaterial().every((face,i)=>face!==before[i]),faces,{timeout:10000});
 await page.evaluate(()=>window.storyTest.nextGate());await page.keyboard.press('e');assert((await page.evaluate(()=>window.storyTest.snapshot())).index===3,'forge door locked');
+const initialGold=(await page.evaluate(()=>storyTest.forgeReward())).coins;
+const smithDialog=page.locator('#workshop-dialog');
 for(let batch=0;batch<4;batch++){
  await page.evaluate(()=>window.storyTest.collectBits());let f=await page.evaluate(()=>window.storyTest.forgeSnapshot());assert(f.bits===8&&f.pickups===0,'eight collectible bits per batch');
  await page.evaluate(()=>storyTest.operate(8));
@@ -171,6 +174,14 @@ for(let batch=0;batch<4;batch++){
  await page.waitForFunction(n=>storyTest.forgeSnapshot().crafted===n,batch+1);
  f=await page.evaluate(()=>storyTest.forgeSnapshot());assert(f.bytes===0&&f.pending===1&&f.crafted===batch+1,'one crafted byte waits on tray');
  if(batch===0){
+   // Meet the smith after crafting: early work counts, including for the second question.
+   await page.evaluate(()=>storyTest.at(77.55,.7));await page.keyboard.press('e');
+   await smithDialog.getByRole('button',{name:'Два бита',exact:true}).click();
+   assert((await smithDialog.getByRole('status').innerText()).includes('по-прежнему один'),'smith explains a wrong answer');
+   await smithDialog.getByRole('button',{name:'Один бит',exact:true}).click();
+   await smithDialog.getByRole('button',{name:'Восемь битов',exact:true}).click();
+   assert((await smithDialog.innerText()).includes('Верно!'),'second answer completes the quiz');
+   await page.keyboard.press('Escape');
    const [rest,peak,back,still,stillLater]=await page.evaluate(()=>[
      storyTest.byteDetails(0),storyTest.byteDetails(.8),storyTest.byteDetails(9.6),
      storyTest.byteDetails(22,true),storyTest.byteDetails(48,true),
@@ -186,6 +197,8 @@ for(let batch=0;batch<4;batch++){
  }
  await page.evaluate(()=>window.storyTest.collectBytes());f=await page.evaluate(()=>window.storyTest.forgeSnapshot());assert(f.bytes===1&&f.pending===0,'byte collected into bag');
  await page.evaluate(i=>window.storyTest.offerByte(i),batch);f=await page.evaluate(()=>window.storyTest.forgeSnapshot());assert(f.inserted===batch+1&&f.bytes===0&&f.unlocked===(batch===3),'four physical offerings unlock arch');
+ const reward=await page.evaluate(()=>storyTest.forgeReward());
+ assert(reward.coins===initialGold+(batch===3?50:0) && String(reward.blockers)===(batch===3?'1':''),'four offerings award one blocker and 50 gold');
 }
 assert((await page.evaluate(()=>window.storyTest.forgeSnapshot())).pickups===0,'no extra bits after fourth byte');
 await page.evaluate(()=>window.storyTest.viewArch());await page.waitForTimeout(200);await page.screenshot({path:'/tmp/kub-byte-arch.png'});

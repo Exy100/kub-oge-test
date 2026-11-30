@@ -6,9 +6,10 @@ import { tools } from './tools.js?v=3';
 import { trees } from './trees.js';
 import { createCatalog } from './registry.js?v=3';
 
+import { blocker } from './blocker.js';
 import { pulseStaff } from './pulse-staff.js';
 
-export const catalog = createCatalog([...resources, ...pcParts, ...tools, ...keys, ...trees, orangeBug, greenBug, pulseStaff]);
+export const catalog = createCatalog([...resources, ...pcParts, ...tools, ...keys, ...trees, orangeBug, greenBug, pulseStaff, blocker]);
 export const BUILD_MATERIALS = Object.freeze(catalog.list('resource')
   .filter(item => item.materialSlot !== undefined).sort((a,b) => a.materialSlot - b.materialSlot));
 

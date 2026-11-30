@@ -1,6 +1,7 @@
+import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
 import { timberMaterial } from './world/timber.js';
-import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/workshop.js?v=19';
+import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/workshop.js?v=20';
 import { createProcessorLab, LAB_REWARD_COINS } from './quests/processor-lab.js?v=13';
 import { createSignalStation } from './quests/signal.js';
 import { pcParts } from './catalog/pc-parts.js';
@@ -11,11 +12,11 @@ import { BUILD_MATERIALS } from './catalog/index.js';
 import { LOCATIONS } from './locations/index.js?v=6';
 import { createSimpleArchEffect } from './world/simple-arch.js';
 import { buildIslandTerrain } from './world/island-terrain.js?v=3';
-import { createForgeState } from './forge-state.js?v=5';
+import { createForgeState } from './forge-state.js?v=6';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
-import { createPlayerInventory } from './player-inventory.js?v=7';
-import { equipGatheringWand } from './gathering-wand.js?v=25';
-import { createPlayerPanel } from './player-panel.js?v=43';
+import { createPlayerInventory } from './player-inventory.js?v=8';
+import { equipGatheringWand } from './gathering-wand.js?v=26';
+import { createPlayerPanel } from './player-panel.js?v=44';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=5';
@@ -63,7 +64,7 @@ const scanStore = createScanStore(save => scanner?.sync(save));
 let sessionCoins = 0;
 const labRewardEarned = () => stages.some(s=>s.locationId==='island.processor-lab' && s.unlocked);
 // The staff and lab gold follow the same completion flag across travel and island resets.
-const earnedCoins = () => scanStore.state.coins + (labRewardEarned() ? LAB_REWARD_COINS : 0);
+const earnedCoins = () => scanStore.state.coins + (forgeState.rewardEarned ? FORGE_GOLD : 0) + (labRewardEarned() ? LAB_REWARD_COINS : 0);
 const playerAccount = {
   get coins(){return earnedCoins() + sessionCoins},
   set coins(value){sessionCoins = value - earnedCoins()},
@@ -163,6 +164,7 @@ skillList.addEventListener('keydown',e=>{
   }
 });
 const bag=createPlayerInventory(()=>[
+  {id:BLOCKER_ID,quantity:forgeState.rewardEarned?1:0},
   {id:STAFF_ID,quantity:labRewardEarned()?1:0},
   {id:'wood-axe',quantity:stages.some(s=>s.repair?.axe)?1:0},
   ...pcParts.map((part,i)=>({id:part.id,quantity:stages.some(s=>s.repair?.parts[i]==='bag')?1:0})),
@@ -333,7 +335,7 @@ function enterIsland(next) {
     cameraObstacles.push(returnGlow);
   }
   if (stage.locationId === 'island.data-forge') {
-    forge = createForge({scene:island, box, solids, state:forgeState, remainingBits:stage.remainingBits,
+    forge = createForge({scene:island, box, solids, state:forgeState, dialog:fieldDialog, pause:pauseForScanMenu, remainingBits:stage.remainingBits,
       canStore:hasBagRoom, onCollect, onPlace:playPlacement, notify, onChange:update});
     cameraObstacles.push(...forge.cameraObstacles);
   }
@@ -349,7 +351,7 @@ function enterIsland(next) {
 }
 
 function refreshStrike(){
-  if(bag.loadouts.battle.weapon===STAFF_ID && !bag.equipmentItems().some(item=>item.id===STAFF_ID)){
+  if(bag.loadouts.battle.weapon && !bag.equipmentItems().some(item=>item.id===bag.loadouts.battle.weapon)){
     bag.equip('battle','weapon',null);
   }
   const weapon=bag.loadouts.battle.weapon;
@@ -357,8 +359,9 @@ function refreshStrike(){
 }
 function battleStrike(){
   if(!panel.isBattle() || modalOpen())return;
-  if(bag.loadouts.battle.weapon==='wand'){
-    gathering.strike(()=>workshop?.attack(true));
+  if(['wand',BLOCKER_ID].includes(bag.loadouts.battle.weapon)){
+    const damage=bag.loadouts.battle.weapon===BLOCKER_ID ? BLOCKER_DAMAGE : undefined;
+    gathering.strike(()=>workshop?.attack(true,damage));
   }else if(bag.loadouts.battle.weapon===STAFF_ID){
     gathering.fire(releaseStaffPulse);
   }else workshop?.attack();
@@ -416,7 +419,7 @@ function refreshMission(){
   $('#quest-title').textContent=quest.title;
   $('#quest-action').textContent=quest.action;
   $('.progress-label > span').textContent=quest.goal;
-  $('.tip').textContent=quest.tip;
+  $('.tip').textContent=stage.locationId==='island.data-forge'?'Поговори со Шлаком у верстака (E). За четыре байта у арки — Блокиратор и 50 золотых. '+quest.tip:quest.tip;
   document.body.classList.toggle('forge-mode',!stage.arches.length);
   document.body.classList.toggle('processor-lab',!!processorLab);
   refreshSkillSlot();
@@ -424,7 +427,7 @@ function refreshMission(){
   controlStrip.querySelector('.forge-hint').hidden=stage.locationId!=='island.data-forge';
   const interact=controlStrip.querySelector('.interact-hint');
   interact.hidden=stage.arches.length>0 && !workshop;
-  interact.lastElementChild.textContent=workshop?'Черепаха / детали / портал':processorLab?'Ремонтик / портал':stage.locationId==='island.data-forge'?'Портал':'Вернуться через портал';
+  interact.lastElementChild.textContent=workshop?'Черепаха / детали / портал':processorLab?'Ремонтик / портал':stage.locationId==='island.data-forge'?'Шлак / портал':'Вернуться через портал';
   select(selected);update();
 }
 function update(){
@@ -595,7 +598,7 @@ addEventListener('keydown',e=>{
       else if(!wall.begin(wallRay()))wall.verify();
       e.preventDefault();return;
     }
-    if (workshop?.interact() || signalStation?.interact() || processorLab?.interact()){e.preventDefault();return}
+    if (forge?.interact(player.position) || workshop?.interact() || signalStation?.interact() || processorLab?.interact()){e.preventDefault();return}
     if (!panel.isBattle() && scanner?.interact('open')) return;
     travel();
     return;
@@ -686,8 +689,8 @@ function restartWarning(){
   if(signalStation && stage.sentWood)return 'Сигнал, постройки и собранные на острове материалы будут сброшены.';
   if(stage.locationId==='island.discovery-garden')return 'Вы вернётесь к началу сада. Прогресс других островов сохранится.';
   if(stage.locationId==='island.data-forge'){
-    if(forgeState.crafted || forgeState.bits || forgeState.slots.some(Boolean))
-      return 'Биты и байты в сумке, на верстаке и площадке будут сброшены. Врата придётся открыть заново.';
+    if(forgeState.smithAnswers || forgeState.crafted || forgeState.bits || forgeState.slots.some(Boolean))
+      return 'Задание Шлака, биты и байты будут сброшены. Полученная награда останется у тебя. Врата придётся открыть заново.';
   }else if(stage.placed.length || stage.inventory.some(Boolean) || stage.unlocked){
     return 'Постройки и собранные на этом острове материалы будут сброшены. Чтобы открыть портал, нужно будет заново выполнить задание острова.';
   }
@@ -774,7 +777,7 @@ simpleArchEffect?.update(now, reducedHandMotion.matches);
 if (returnGlow) returnGlow.material.opacity=.4+Math.sin(now*.002)*.12;
 forge?.update(player.position,now/1000,active && !document.hidden,!panel.isBattle(),reducedHandMotion.matches);
 panel.update(dt,now/1000,active);
-const combatWand=panel.isBattle() && bag.loadouts.battle.weapon==='wand';
+const combatWand=panel.isBattle() && ['wand',BLOCKER_ID].includes(bag.loadouts.battle.weapon);
 const nearbyWall=worldWall();
 if(processorLab){
   if(!nearbyWall)processorLab.wall.cancel();
