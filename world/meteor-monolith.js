@@ -195,6 +195,38 @@ function crownDust(root,x,z){
   };
 }
 
+function amethystMaterial(map,bumpMap){
+  const material=new THREE.MeshPhysicalMaterial({map,bumpMap,vertexColors:true,bumpScale:.027,
+    roughness:.26,metalness:.08,clearcoat:.52,clearcoatRoughness:.22,ior:1.54});
+  // Composite growth zones along a refracted ray inside each facet. The depth buffer
+  // still represents the solid mineral, including where two horns overlap.
+  material.onBeforeCompile=shader=>{
+    const varyings='varying vec3 crystalEye; varying vec3 crystalNormal;';
+    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\n'+varyings)
+      .replace('#include <project_vertex>',`
+        #include <project_vertex>
+        crystalEye=(-mvPosition.xyz)*mat3(modelViewMatrix);
+        crystalNormal=normal;
+      `);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\n'+varyings)
+      .replace('#include <map_fragment>',`
+        vec3 facet=normalize(crystalNormal);
+        vec3 ray=refract(-normalize(crystalEye),facet,1.0/1.54);
+        vec3 stepInside=ray/max(.55,-dot(facet,ray));
+        // Project a model-space travel distance using the same axes as crystalVertex.
+        vec2 drift=vec2(dot(stepInside,vec3(.23,0.,.19)),dot(stepInside,vec3(0.,.17,.06)));
+        vec3 core=texture2D(map,vMapUv+.46*drift).rgb*vec3(.85,.75,1.08);
+        vec3 band=texture2D(map,vMapUv*.91+.21*drift+vec2(.11,.24)).rgb;
+        vec3 veil=texture2D(map,vMapUv*1.14+.065*drift+vec2(.36,.08)).rgb;
+        float bandOpacity=.12+.50*smoothstep(.035,.15,band.r);
+        float veilOpacity=.05+.37*smoothstep(.055,.19,veil.r);
+        vec3 layered=mix(core,band*vec3(1.21,1.08,1.32),bandOpacity);
+        diffuseColor.rgb*=mix(layered,veil*vec3(1.54,1.51,1.49),veilOpacity);
+      `);
+  };
+  return material;
+}
+
 export function buildMeteor(root,box,obstacles,x,z){
   const loader=new THREE.TextureLoader();
   function texture(file){
@@ -213,8 +245,7 @@ export function buildMeteor(root,box,obstacles,x,z){
   const light=veinMaterial();
   const amethystMap=texture('amethyst.webp');
   amethystMap.colorSpace=THREE.SRGBColorSpace;
-  const amethyst=new THREE.MeshStandardMaterial({map:amethystMap,bumpMap:texture('amethyst-relief.webp'),
-    bumpScale:.035,roughness:.29,metalness:.19,vertexColors:true});
+  const amethyst=amethystMaterial(amethystMap,texture('amethyst-relief.webp'));
   const materials=[mineral,amethyst];
   const core=cutStone(bodyRings(),materials,light,0);
   core.name='meteor-crystal';

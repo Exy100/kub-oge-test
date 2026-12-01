@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 
-import { buildMeteor } from './meteor-monolith.js?v=2';
+import { buildMeteor } from './meteor-monolith.js?v=4';
 
 const turf = [0x92b570, 0x97b975, 0x9cbd78, 0x94b874, 0x9bbb76];
 function addMeadowGrass(root,geo,center,meteor,width,depth){
