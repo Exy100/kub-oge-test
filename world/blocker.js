@@ -1,3 +1,4 @@
+import {chainGeometry,chainVaryings,chainFinish} from './blocker-chain.js';
 import * as THREE from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js';
 
@@ -72,36 +73,32 @@ function plate(parent,name,outline,depth,material,z=0,bevel=.011,recess){
   mesh.name=name;mesh.position.z=z-depth/2;mesh.castShadow=true;parent.add(mesh);return mesh;
 }
 
-// A pair of curved current sheets runs from the tool heads into the closing gap.
+// The chain pays out along the arc of each jaw and retracts as the hands recover.
 function jawCurrent(parent,side) {
+  const links=5;
   const material=new THREE.ShaderMaterial({
-    transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false,
-    uniforms:{phase:{value:0}},
+    transparent:true,depthWrite:false,toneMapped:false,uniforms:{phase:{value:0}},
     vertexShader:`
-      varying vec2 coord;
+      attribute float link;uniform float phase;
+      ${chainVaryings}
       void main(){
-        coord=uv;
-        float t=uv.x, across=uv.y*2.-1.;
-        float bend=sin(3.14159*t);
-        vec3 path=vec3(${side.toFixed(1)}*(.45*t+.10*bend),.40+.34*bend-.20*t,-.045-.50*t);
-        path.y+=across*(.040+.074*bend);
-        path.z+=across*.024;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(path,1.);
-      }`,
-    fragmentShader:`
-      varying vec2 coord; uniform float phase;
-      void main(){
-        float t=coord.x, v=coord.y*2.-1.;
-        float front=smoothstep(.07,.255,phase)*1.16;
-        float back=smoothstep(.205,.39,phase)*1.1;
-        float span=smoothstep(back-.11,back+.02,t)*(1.-smoothstep(front-.10,front,t));
-        float core=exp(-5.*abs(v-.27*sin(8.*t)));
-        float rail=exp(-13.*abs(v+.64));
-        float tip=exp(-28.*abs(t-front+.075));
-        vec3 ink=mix(${side>0?'vec3(.045,.72,.31)':'vec3(.28,.86,.22)'},vec3(.72,1.,.61),min(1.,core*.78+tip));
-        gl_FragColor=vec4(ink,span*(core+.58*rail+.28*(1.-v*v)));
-      }`});
-  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1,18,1),material);
+        float t=(link+.5)/${links.toFixed(1)},a=3.14159*t,side=${side.toFixed(1)};
+        vec3 path=vec3(side*(.45*t+.10*sin(a)),.40+.34*sin(a)-.20*t,-.045-.50*t);
+        vec3 derivative=vec3(side*(.45+.314*cos(a)),1.068*cos(a)-.20,-.50);
+        vec3 tangent=normalize(derivative);
+        vec3 depth=normalize(cross(tangent,vec3(0.,1.,0.)));
+        vec3 up=cross(depth,tangent);
+        float tilt=mix(.15,1.24,mod(link,2.));
+        mat3 basis=mat3(tangent,up*cos(tilt)+depth*sin(tilt),depth*cos(tilt)-up*sin(tilt));
+        vec3 scale=vec3(length(derivative)/${links.toFixed(1)},.19,.19);
+        vec3 pos=path+basis*(position*scale);
+        enamel=position;eyeNormal=normalMatrix*(basis*(normal/scale));patina=mod(link,2.);
+        float front=1.18*smoothstep(.07,.255,phase),back=1.14*smoothstep(.20,.39,phase);
+        reveal=smoothstep(t-.13,t+.03,front)*(1.-smoothstep(t-.06,t+.12,back));
+        pulse=exp(-16.*abs(t-front+.12));
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
+      }`,fragmentShader:chainFinish});
+  const mesh=new THREE.Mesh(chainGeometry(links),material);
   mesh.name='blocker-jaw-current';mesh.visible=false;mesh.frustumCulled=false;
   parent.add(mesh);
   return mesh;

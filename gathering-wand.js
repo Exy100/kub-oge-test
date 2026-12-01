@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 
-import {createBlocker} from './world/blocker.js?v=6';
-import {createBlockerImpact} from './world/blocker-impact.js?v=3';
+import {createBlocker} from './world/blocker.js?v=7';
+import {createBlockerImpact} from './world/blocker-impact.js?v=4';
 import {BLOCKER_ID} from './catalog/blocker.js';
 import {createWoodcuttingAxe} from './world/woodcutting-axe.js';
 

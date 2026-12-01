@@ -1,3 +1,4 @@
+import {chainGeometry,chainVaryings,chainFinish} from './blocker-chain.js';
 import * as THREE from '../vendor/three.module.js';
 
 const lifetime=.48;
@@ -18,7 +19,7 @@ export function createBlockerImpact(scene){
         p=position.xy;
         vec4 center=modelViewMatrix*vec4(0.,0.,0.,1.);
         // Limit coverage at point-blank range in first person.
-        center.xy+=p*min(.98,.32*max(.0,-center.z))*mix(1.,.53,gentle);
+        center.xy+=p*min(.98,.32*max(.0,-center.z))*mix(.72,.53,gentle);
         gl_Position=projectionMatrix*center;
       }`,
     fragmentShader:`
@@ -79,7 +80,7 @@ export function createBlockerImpact(scene){
         float life=.20+.15*fract(seed*.73+.32);
         opacity=1.-smoothstep(life*.36,life,t);
         float scale=min(1.,max(.0,-eye.z)*1.1)*opacity;
-        float extent=.026+.021*fract(seed*.31);
+        float extent=.022+.018*fract(seed*.31);
         eye.xy+=scale*extent*(axis*position.x+vec2(-axis.y,axis.x)*position.y);
         hot=mod(seed,3.);facet=position.xy;gl_Position=projectionMatrix*eye;
       }`,
@@ -95,47 +96,35 @@ export function createBlockerImpact(scene){
         gl_FragColor=vec4(tint,a*opacity);
       }`}));
   chips.frustumCulled=false;root.add(chips);
-  // One open octagonal sleeve. Two stepped green rails close from opposite
-  // sides, interlock for a beat, then break into receding circuit segments.
-  const cage=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,8,1,true),new THREE.ShaderMaterial({
-    ...common,side:THREE.DoubleSide,forceSinglePass:true,
+  // Both loops catch the shell from opposite sides. The links tilt on
+  // alternate axes, leaving real openings even when seen from the side.
+  const perLoop=18;
+  const cage=new THREE.Mesh(chainGeometry(perLoop*2),new THREE.ShaderMaterial({...common,
     vertexShader:`
-      varying vec2 track;uniform float age;
+      attribute float link;uniform float age;
+      ${chainVaryings}
       void main(){
-        track=uv;
-        float close=smoothstep(0.,.115,age);
-        float release=smoothstep(.235,.48,age);
-        vec3 pos=position;
-        pos.xz*=1.58-.44*close+.30*release;
-        pos.x*=.98;pos.z*=1.10;
-        pos.y=.67+pos.y*1.45;
+        float count=${perLoop.toFixed(1)},row=floor(link/count),side=row*2.-1.;
+        float phase=(mod(link,count)+row*.5)/count,angle=phase*6.283185;
+        float close=smoothstep(0.,.125,age),release=smoothstep(.235,.48,age);
+        float radius=1.58-.44*close+.30*release;
+        vec3 radial=vec3(sin(angle),0.,cos(angle)), tangent=vec3(cos(angle),0.,-sin(angle));
+        vec3 up=vec3(0.,1.,0.);
+        float tilt=mix(.22,1.22,mod(link,2.))*side;
+        mat3 basis=mat3(tangent,up*cos(tilt)+radial*sin(tilt),radial*cos(tilt)-up*sin(tilt));
+        vec3 center=radius*radial;
+        center.y=.67+side*(.43-.24*close+.13*release)+.045*sin(angle*2.+row);
+        vec3 pos=center+basis*position*(6.283185*radius/count);
+        pos.z*=1.10;
+        eyeNormal=normalMatrix*(vec3(1.,1.,1./1.10)*(basis*normal));enamel=position;
+        patina=fract(link*.618+.35*row);
+        float distanceFromJaw=abs(2.*fract(phase+row*.5+.5)-1.);
+        float front=1.19*smoothstep(0.,.15,age)+.09;
+        reveal=smoothstep(distanceFromJaw-.09,distanceFromJaw+.03,front)
+          *(1.-smoothstep(.11,.96,release+.17*distanceFromJaw));
+        pulse=exp(-13.*abs(distanceFromJaw-front+.10));
         gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
-      }`,
-    fragmentShader:`
-      varying vec2 track;uniform float age;
-      void main(){
-        float close=smoothstep(.0,.115,age),release=smoothstep(.235,.48,age);
-        float y=track.y-.5;
-        float tooth=abs(2.*fract(track.x*8.+.5)-1.);
-        float notch=smoothstep(.54,.82,tooth);
-        float height=.32-.17*close+.10*release;
-        float edge=abs(y)-height+.077*notch;
-        float aa=max(.004,fwidth(edge));
-        float core=1.-smoothstep(.016,.016+aa,abs(edge));
-        float lip=exp(-32.*abs(edge+.042));
-        float bridge=(1.-smoothstep(.018,.09,tooth))*step(abs(y),height)*close;
-        float d=abs(2.*fract(track.x+.5)-1.);
-        float sweep=1.14*smoothstep(0.,.135,age)+.09;
-        float reveal=1.-smoothstep(sweep-.10,sweep,d);
-        float chase=exp(-17.*abs(d-sweep+.07));
-        float dissolve=1.-smoothstep(.13,.99,release+.24*tooth);
-        float light=core+.68*lip+.88*bridge;
-        vec3 tint=y>=0.?vec3(.055,.78,.30):vec3(.32,.83,.19);
-        vec3 ink=mix(tint,vec3(.66,1.,.54),clamp(.42*core+.67*chase+.34*bridge,0.,1.));
-        float halo=exp(-16.*abs(edge));
-        ink=mix(vec3(.025,.24,.09),ink,clamp(light+.28*chase,0.,1.));
-        gl_FragColor=vec4(ink,reveal*dissolve*min(1.,light+.24*halo)*(gl_FrontFacing?1.:.3));
-      }`}));
+      }`,fragmentShader:chainFinish}));
   cage.name='blocker-shell-clamp';cage.matrixAutoUpdate=false;cage.frustumCulled=false;
   root.add(cage);
   let target=null;
