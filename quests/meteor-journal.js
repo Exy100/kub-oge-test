@@ -1,5 +1,3 @@
-import * as THREE from '../vendor/three.module.js';
-
 const pages=[
   {title:'Три дня назад',art:'fall',alt:'На таёжной поляне над следом удара возвышается фиолетовый метеорит.',
     note:'«Я проснулась оттого, что в палатке стало светло. На секунду я увидела каждую сосну. Потом свет погас. И только тогда пришёл грохот».',
@@ -16,7 +14,7 @@ const pages=[
 ];
 
 export function createMeteorJournal({stage,site,box,player,pause,changed,notify}){
-  const state=stage.meteorJournal??={page:0,inspected:false,read:false,traced:false,zoom:2,turned:false};
+  const state=stage.meteorJournal??={page:0,inspected:false,read:false,zoom:2,turned:false};
   const dialog=document.querySelector('#meteor-journal');
   const prompt=document.querySelector('#field-action');
   const body=dialog.querySelector('.mj-entry'), picture=dialog.querySelector('.mj-art');
@@ -35,7 +33,7 @@ export function createMeteorJournal({stage,site,box,player,pause,changed,notify}
     clip.play().catch(()=>{});
   }
   const x=stage.center+site.x,z=site.z;
-  const chip={x:x-.64,z:z+1.85}, desk={x:x+4.9,z:z+3.7}, end={x:stage.center+14,z:-7.4};
+  const chip={x:x-.64,z:z+1.85}, desk={x:x+4.9,z:z+3.7};
 
   // A freshly exposed face at chest height, a field bench and a case with an empty insert.
   const facet=box(chip.x,1.35,chip.z,.49,.67,.16,0xce9ae2);
@@ -49,25 +47,11 @@ export function createMeteorJournal({stage,site,box,player,pause,changed,notify}
   box(desk.x+.37,1.075,desk.z,.65,.12,.41,0x46535b);
   box(desk.x+.37,1.14,desk.z,.52,.035,.30,0x252e37);
   box(desk.x+.37,1.31,desk.z-.19,.66,.40,.06,0x53616a).rotation.x=-.13;
-  const dx=end.x-desk.x,dz=end.z-desk.z,len=Math.hypot(dx,dz);
-  const tracks=new THREE.InstancedMesh(facet.geometry,new THREE.MeshStandardMaterial({color:0x756447,roughness:1}),36);
-  const stamp=new THREE.Object3D();
-  stamp.scale.set(.16,.025,.37);
-  for(let i=0;i<18;i++)for(const side of [-1,1]){
-    const t=(i+.5)/18;
-    stamp.position.set(desk.x+dx*t+side*.39*dz/len,.015,desk.z+dz*t-side*.39*dx/len);
-    stamp.rotation.y=Math.atan2(dx,dz)+side*.18;
-    stamp.updateMatrix();
-    tracks.setMatrixAt(i*2+(side+1)/2,stamp.matrix);
-  }
-  facet.parent.add(tracks);
-  const tag=box(end.x,.085,end.z,.49,.1,.33,0xe5c68e);
-  tag.rotation.y=.36;
-  box(end.x+.07,.14,end.z,.08,.025,.20,0x745555).rotation.y=.36;
-
   function brief(){
-    if(state.traced)return 'Первая проба отправлена на Северный разъезд.';
-    if(state.read)return 'Найди, куда увезли первую пробу.';
+    if(stage.defense?.phase==='won')return 'Метеорит под защитой. Вера остаётся на поляне.';
+    if(stage.defense?.phase==='fight')return 'Помоги Вере отключить пять «Захватов».';
+    if(stage.defense?.phase==='arrival')return 'Прикрой высадку инженера у метеорита.';
+    if(state.read)return 'Закрой дневник и вернись на поляну.';
     if(state.page===3)return 'Осмотри крышку футляра в полевом дневнике.';
     if(state.inspected || state.page>0)return 'Прочитай полевой дневник на ноутбуке у метеорита.';
     return 'Осмотри свежий скол на метеорите.';
@@ -76,7 +60,6 @@ export function createMeteorJournal({stage,site,box,player,pause,changed,notify}
     return player.position.y<2.5 && Math.hypot(player.position.x-point.x,player.position.z-point.z)<radius;
   }
   function target(){
-    if(state.read && near(end,2.25)) return 'trail';
     if(near(chip,2.5))return 'chip';
     if(near(desk,2))return 'desk';
     return null;
@@ -117,6 +100,7 @@ export function createMeteorJournal({stage,site,box,player,pause,changed,notify}
       };
     }
     if(state.page===3){
+      state.finishedReading=true;
       const finding=body.querySelector('.mj-finding');
       experiment.innerHTML='<button type="button" aria-controls="mj-order">Осмотреть крышку футляра</button><div id="mj-order" class="mj-order"><small>Копия заводской заявки</small><p>«Опытная партия контроллеров. Изменения в схеме заказчику не сообщать».</p></div>';
       const inspect=experiment.querySelector('button'), order=experiment.querySelector('.mj-order');
@@ -143,9 +127,6 @@ export function createMeteorJournal({stage,site,box,player,pause,changed,notify}
     if(which==='chip'){
       if(!state.inspected){state.inspected=true;changed()}
       notify('На светлой грани видны следы зубила. Здесь откололи пробу. Записи экспедиции — на ноутбуке у полевого стола.',7500);
-    }else if(which==='trail'){
-      if(!state.traced){state.traced=true;changed()}
-      notify('На бирке указан пункт назначения — Северный разъезд.',7500);
     }else{
       pause();render();dialog.showModal();dialog.querySelector('.mj-close').focus();
     }
@@ -163,15 +144,15 @@ export function createMeteorJournal({stage,site,box,player,pause,changed,notify}
   };
   prompt.onclick=interact;
   return {brief,interact,tip(){
-    if(state.traced)return 'Пункт назначения записан. Дневник можно перечитать на ноутбуке.';
-    if(state.read)return 'У полевого стола начинаются две колеи. Проследи, где они заканчиваются.';
+    if(stage.defense?.phase==='won')return 'За метеоритом слева — проход на Остров трёх арок.';
+    if(state.read)return 'L — боевой режим. ЛКМ или 1 — атака. Щит Веры принимает лучи, зелёное поле удерживает роботов 5 секунд.';
     if(state.inspected || state.page>0)return 'Ноутбук стоит на полевом столе рядом с метеоритом.';
     return 'Светлая грань на стороне входа отмечает место, где экспедиция взяла пробу.';
   },tick(active){
     const which=active&&target();
     prompt.hidden=!which;
     if(which){
-      const label=which==='trail'?'E · Прочитать бирку':which==='chip'?'E · Осмотреть скол':'E · Открыть ноутбук';
+      const label=which==='chip'?'E · Осмотреть скол':'E · Открыть ноутбук';
       if(prompt.textContent!==label)prompt.textContent=label;
     }
   },dispose(){

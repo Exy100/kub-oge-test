@@ -1,0 +1,159 @@
+import * as T from '../vendor/three.module.js';
+import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
+import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
+import {inWandArc} from './workshop.js?v=23';
+import {buildRescueModels} from '../world/meadow-rescue-models.js';
+
+const firingAngles=[-1.19,-.69,-.235,.235,.84];
+const TAU=Math.PI*2, arrival=4, interval=10, hold=5;
+const clamp=n=>Math.max(0,Math.min(1,n));
+const smooth=n=>{const t=clamp(n);return t*t*(3-2*t)};
+const mix=T.MathUtils.lerp;
+const radio='Инженер Вера: «Помоги отбить кристалл! Я держу щит. Пока роботы связаны полем, бей!»';
+
+export function createMeadowDefense({stage,site,island,player,notify,changed,lookAtArrival,onPunch}){
+  const state=stage.defense??={phase:'quiet',time:0,nextPulse:arrival+interval,
+    robots:Array.from({length:5},()=>({hp:greenBug.maxHp,motion:0,until:0}))};
+  const x=stage.center+site.x,z=site.z;
+  const group=new T.Group();group.name='meadow-defense';island.add(group);
+  let models,lastHit=-Infinity,flashUntil=0;
+  const target=new T.Vector3(),emitter=new T.Vector3(),up=new T.Vector3(0,1,0);
+  const defeated=()=>state.robots.filter(robot=>!robot.hp).length;
+  function positionRobot(robot,i){
+    // Enter above the eastern tree line, fan out around the mineral, then take firing positions.
+    const slot=(i-2)*TAU/5, age=state.time, progress=smooth((age-i*.12)/2.7);
+    const motion=robot.motion;
+    const sweep=smooth(motion/6), idle=clamp((motion-5)/2);
+    const angle=mix(slot,firingAngles[i],sweep)+.065*Math.sin(motion*1.25+i)*idle;
+    const radius=4.15+.24*Math.cos(motion*1.4+i)*idle;
+    const ringX=x+Math.sin(angle)*radius,ringZ=z+Math.cos(angle)*radius;
+    const body=models.drones[i].body;
+    body.position.set(mix(x+18+i*.6,ringX,progress),
+      mix(8+i*.33,1.24,progress),mix(z+3-i*1.6,ringZ,progress));
+  }
+  function face(obj,tx,tz){obj.rotation.y=Math.atan2(tx-obj.position.x,tz-obj.position.z)}
+  function cast(){
+    const {pilot}=models;
+    let nearest=null,distance=Infinity;
+    models.drones.forEach(({body},i)=>{
+      if(!state.robots[i].hp)return;
+      const d=pilot.position.distanceToSquared(body.position);
+      if(d<distance){nearest=body;distance=d}
+    });
+    if(!nearest)return;
+    face(pilot,nearest.position.x,nearest.position.z);
+    const yaw=pilot.rotation.y,s=Math.sin(yaw),c=Math.cos(yaw);
+    state.pulse={time:state.time,x:pilot.position.x,z:pilot.position.z,yaw};
+    models.drones.forEach(({body},i)=>{
+      const dx=body.position.x-pilot.position.x,dz=body.position.z-pilot.position.z;
+      const forward=dx*s+dz*c,lateral=dx*c-dz*s;
+      if(state.robots[i].hp && forward>=0 && forward<=2 && Math.abs(lateral)<=1.5)
+        state.robots[i].until=state.time+hold;
+    });
+  }
+  function display(reduced){
+    const {pilot,plane,shield,drones,field,orb}=models, age=state.time;
+    const flight=clamp(age/arrival),jump=clamp((age-.95)/2.5);
+    plane.visible=age<6.8;
+    plane.position.set(x-14+age*6,6.1,z+6.5);plane.rotation.z=.04;
+    pilot.position.set(age<.95?plane.position.x:mix(x-8.3,x,smooth(jump)),(1-jump)*(5.8+3*jump),z+5.35);
+    pilot.scale.y=1-.12*Math.sin(Math.PI*clamp((age-3.45)/.35));
+    if(!state.pulse)pilot.rotation.y=Math.PI;
+    const victory=state.phase==='won';
+    if(victory)face(pilot,player.position.x,player.position.z);
+    shield.visible=!victory && flight>.2;
+    shield.material.opacity=.23;models.impact.visible=false;
+    pilot.updateWorldMatrix(true,false);
+    target.set(-.18,1,.53).applyMatrix4(pilot.matrixWorld);
+    for(const [i,drone] of drones.entries()){
+      const robot=state.robots[i], {body,shade,laser,hands}=drone;
+      body.visible=shade.visible=!!robot.hp;laser.visible=false;
+      if(!robot.hp)continue;
+      positionRobot(robot,i);
+      const frozen=robot.until>age;
+      drone.binding.visible=frozen;
+      if(!reduced && !frozen)body.position.y+=.065*Math.sin(robot.motion*3.1+age*(1-flight)+i);
+      const turn=smooth((age-3-i*.11)/.62);
+      face(body,mix(x,pilot.position.x,turn),mix(z,pilot.position.z,turn));
+      body.rotation.z=frozen?-.19:reduced?0:.032*Math.sin(robot.motion*2+i);
+      hands.forEach((hand,j)=>{hand.rotation.z=(j?1:-1)*(frozen?.17:.025+.10*(1-turn))});
+      shade.position.set(body.position.x,.065,body.position.z);
+      // Each emitter has its own cadence. Its beam terminates on the shield.
+      if(state.phase==='fight' && !frozen && robot.motion>3 && (age+i*.47)%2.45<.38){
+        emitter.set(0,-.043,.41);body.updateWorldMatrix(true,false);emitter.applyMatrix4(body.matrixWorld);
+        laser.position.copy(target).add(emitter).multiplyScalar(.5);
+        emitter.subVectors(target,emitter);
+        laser.scale.y=emitter.length();laser.quaternion.setFromUnitVectors(up,emitter.normalize());
+        laser.visible=true;shield.material.opacity=.48;models.impact.visible=true;
+      }
+      drone.eye.scale.setScalar(age<flashUntil && i===lastTarget?1.3:1);
+    }
+    const since=state.pulse?age-state.pulse.time:Infinity;
+    field.visible=!victory && since<hold;
+    if(field.visible){
+      field.position.set(state.pulse.x,.015,state.pulse.z);field.rotation.y=state.pulse.yaw;
+      orb.visible=since<.85;
+      orb.position.set(0,1-.60*clamp(since/.65),.35+1.3*smooth(since/.65));
+      orb.rotation.y=reduced?0:since*4;orb.scale.setScalar(1+.5*smooth(since/.6));
+    }
+  }
+  let lastTarget=-1;
+  function tick(dt,active,reduced){
+    if(!active)return;
+    if(state.phase==='quiet'){
+      if(!stage.meteorJournal?.finishedReading && !stage.meteorJournal?.read)return;
+      state.phase='arrival';lookAtArrival(x,z+3);changed();
+      notify('Западнее метеорита снижается самолёт экспедиции. С востока заходят пять «Захватов»!',4200);
+    }
+    models??=buildRescueModels(group);
+    state.time+=dt;
+    if(state.phase==='arrival' && state.time>=arrival){
+      state.phase='fight';notify(radio,8500);changed();
+    }
+    if(state.phase==='fight'){
+      state.robots.forEach(robot=>{if(robot.hp && robot.until<=state.time)robot.motion+=dt});
+    }
+    display(reduced);
+    if(state.phase==='fight' && state.time>=state.nextPulse){
+      cast();state.nextPulse+=interval;display(reduced);
+    }
+  }
+  function damage(i,amount){
+    const robot=state.robots[i];
+    robot.hp=Math.max(0,robot.hp-amount);
+    lastTarget=i;flashUntil=state.time+.22;
+    if(defeated()===5){
+      state.phase='won';
+      notify('Вера: «Чисто. Кристалл цел! Ты вовремя сбил последнего. Я останусь на поляне охранять пробу».',8500);
+    }else notify(robot.hp?'Захват · '+robot.hp+' / '+greenBug.maxHp:'Захват отключён · '+defeated()+' / 5',1600);
+    display(false);changed();
+  }
+  function attack(withTool=false,amount=UNARMED_DAMAGE,contact){
+    if(!models || state.phase!=='fight' || state.time-lastHit<.25)return false;
+    let nearest=-1,range=withTool?Infinity:3.2;
+    models.drones.forEach(({body},i)=>{
+      const p=body.position;
+      if(!state.robots[i].hp || (withTool && !inWandArc(player.position,player.rotation.y,p)))return;
+      const d=Math.hypot(p.x-player.position.x,p.z-player.position.z);
+      if(Math.abs(p.y-player.position.y-1)<1.8 && d<range){nearest=i;range=d}
+    });
+    if(nearest<0)return false;
+    lastHit=state.time;
+    if(!withTool)onPunch();
+    contact?.(models.drones[nearest].body);
+    damage(nearest,amount);return true;
+  }
+  function pulseHit(caster,applyDamage){
+    let distance=caster.far,index=-1;
+    if(!models || state.phase!=='fight')return distance;
+    models.drones.forEach(({body},i)=>{
+      if(!state.robots[i].hp)return;
+      body.updateWorldMatrix(true,true);
+      const hit=caster.intersectObject(body,true)[0];
+      if(hit && hit.distance<distance){distance=hit.distance;index=i}
+    });
+    if(applyDamage && index>=0)damage(index,STAFF_ATTACK.damage);
+    return distance;
+  }
+  return {tick,attack,pulseHit,defeated};
+}

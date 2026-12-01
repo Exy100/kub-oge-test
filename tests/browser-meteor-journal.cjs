@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const {writeFileSync}=require('node:fs');
 const {spawn} = require('node:child_process');
 const {readFileSync} = require('node:fs');
 const path = require('node:path');
@@ -22,11 +23,62 @@ const {chromium} = require('playwright');
           forgeState.unlocked=true;
           player.position.set(forge.exit.x,0,forge.exit.z+1);
         };
-        window.advance=steps=>{
+        window.advance=(steps,drawWorld=true)=>{
           const draw=renderer.render;
           renderer.render=()=>{};
           try { for(let i=0;i<steps;i++) frame(last+40) } finally { renderer.render=draw }
-          renderer.render(scene,camera);
+          if(drawWorld)renderer.render(scene,camera);
+        };
+        window.battle=()=>stage.defense;
+        window.visibleBeams=()=>island.getObjectByName('meadow-defense').children.some(m=>m.name==='shield-beam' && m.visible);
+        window.closeIn=i=>{
+          const p=island.getObjectByName('grabber-'+(i+1)).position;
+          player.position.set(p.x,0,p.z+.68);yaw=player.rotation.y=0;pitch=0;
+        };
+        window.aimStaff=i=>{
+          const drone=island.getObjectByName('grabber-'+(i+1));
+          player.position.set(drone.position.x,0,drone.position.z+2.1);
+          third=false;yaw=0;pitch=Math.atan2(1.5-drone.position.y,2.1);
+          advance(1);
+        };
+        window.arm=id=>{
+          if(id)bag.add({id,quantity:1});
+          bag.equip('battle','weapon',id);refreshStrike();
+        };
+        window.viewBattle=()=>{
+          player.position.set(stage.center+4,0,6);yaw=.22;pitch=-.05;third=false;
+          advance(1);
+        };
+        window.photo=(subject='arena')=>{
+          const shot=camera.clone(),m=island.getObjectByName('grabber-2');
+          if(subject==='engineer'){
+            const pilot=island.getObjectByName('engineer');
+            shot.position.copy(pilot.position).add(new THREE.Vector3(1.2,1.48,1.8).applyAxisAngle(new THREE.Vector3(0,1,0),pilot.rotation.y));
+            shot.lookAt(pilot.position.x,pilot.position.y+1.04,pilot.position.z);
+          }else if(subject==='robot'){shot.position.copy(m.position).add(new THREE.Vector3(.62,.32,2.35).applyAxisAngle(new THREE.Vector3(0,1,0),m.rotation.y));shot.lookAt(m.position)}
+          else {shot.position.set(stage.center+9,4.3,6.1);shot.lookAt(stage.center+2.4,1.3,-2)}
+          renderer.render(scene,shot);
+          return renderer.domElement.toDataURL('image/jpeg',.92).split(',')[1];
+        };
+        window.frameCosts=()=>{
+          // Same camera, resolution, world and combat pose. Synchronize the GPU for every sample.
+          const gl=renderer.getContext(), px=new Uint8Array(4), group=island.getObjectByName('meadow-defense');
+          const info=gl.getExtension('WEBGL_debug_renderer_info'),rendererName=info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):'unknown';
+          const realDefense=meadowDefense, result={idle:[],battle:[]};
+          const time=stage.defense.time;
+          try{
+            for(let pass=0;pass<8;pass++)for(const enabled of (pass%2?[true,false]:[false,true])){
+              group.visible=enabled;meadowDefense=enabled?realDefense:null;
+              for(let i=0;i<5;i++){
+                const start=performance.now();
+                frame(last); // Fixed instant retains the simultaneous laser and immobilisation effect.
+                gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
+                if(pass && i)result[enabled?'battle':'idle'].push(performance.now()-start);
+              }
+            }
+          }finally{group.visible=true;meadowDefense=realDefense}
+          return {rendererName,width:gl.drawingBufferWidth,height:gl.drawingBufferHeight,time,
+            ...Object.fromEntries(Object.entries(result).map(([k,v])=>{v.sort((a,b)=>a-b);return [k,{n:v.length,median:v[v.length>>1],p95:v[Math.ceil(v.length*.95)-1]}]}))};
         };
         window.journalState=()=>stage.meteorJournal;
         window.observation=()=>({pos:player.position.toArray(),yaw,stage:stage.locationId,modals:[...document.querySelectorAll('dialog[open]')].map(d=>d.id),hidden:document.querySelector('#field-action').hidden});
@@ -88,16 +140,63 @@ const {chromium} = require('playwright');
     assert.ok(await dialog.locator('.mj-order').isHidden());
     await dialog.getByRole('button',{name:/Осмотреть крышку/}).click();
     assert.ok(await dialog.locator('.mj-order').isVisible());
-    assert.match(await action.innerText(),/куда увезли/);
+    assert.equal((await page.evaluate(()=>battle())).phase,'quiet');
     await page.keyboard.press('Escape');
-    assert.ok(await dialog.isHidden());
-    await walk('KeyD',42);
-    await walk('KeyW',45);
-    assert.match(await prompt.innerText(),/Прочитать бирку/);
-    await page.keyboard.press('KeyE');
-    assert.match(await action.innerText(),/Северный разъезд/);
+    await page.evaluate(()=>advance(40));
+    assert.equal((await page.evaluate(()=>battle())).phase,'arrival');
+    await page.evaluate(()=>advance(80));
+    assert.match(await action.innerText(),/пять «Захватов»/);
+    assert.deepEqual((await page.evaluate(()=>battle())).robots.map(r=>r.hp),Array(5).fill(10));
+    if(process.env.DEFENSE_SHOT)
+      writeFileSync(process.env.DEFENSE_SHOT+'-robot.jpg',Buffer.from(await page.evaluate(()=>photo('robot')),'base64'));
+    await page.evaluate(()=>{viewBattle();advance(232)});
+
+    await page.evaluate(()=>advance(2));
+    const cast=await page.evaluate(()=>battle());
+    assert.ok(cast.pulse && cast.robots.some(r=>r.until>cast.time),'first pulse catches a drone');
+    assert.ok(Math.abs(cast.nextPulse-cast.pulse.time-10)<.05);
+    assert.ok(cast.robots.filter(r=>r.until).every(r=>Math.abs(r.until-cast.pulse.time-5)<.00001));
+    if(process.env.DEFENSE_BENCH || process.env.DEFENSE_SHOT){
+      const overlap=await page.evaluate(()=>{
+        for(let i=0;i<19;i++){
+          if(visibleBeams())return true;
+          advance(1);
+        }
+        return false;
+      });
+      assert.ok(overlap,'simultaneous shield interception and cast');
+      if(process.env.DEFENSE_SHOT)writeFileSync(process.env.DEFENSE_SHOT+'-arena.jpg',Buffer.from(await page.evaluate(()=>photo()),'base64'));
+      if(process.env.DEFENSE_BENCH)console.log('Frame sample',await page.evaluate(()=>frameCosts()));
+    }
+    const held=cast.robots.findIndex(r=>r.until);
+    await page.evaluate(()=>advance(50));
+    assert.equal((await page.evaluate(()=>battle())).robots[held].motion,cast.robots[held].motion);
+    await page.evaluate(()=>advance(130));
+    assert.ok((await page.evaluate(()=>battle())).robots[held].motion>cast.robots[held].motion);
+    await page.evaluate(()=>closeIn(0));
+    await page.keyboard.press('Digit1');
+    assert.equal((await page.evaluate(()=>battle())).robots[0].hp,10);
+    await page.keyboard.press('KeyL');
+    await page.evaluate(()=>{arm('weapon.blocker');closeIn(0)});
+    await page.keyboard.press('Digit1');await page.evaluate(()=>advance(22));
+    assert.equal((await page.evaluate(()=>battle())).robots[0].hp,8);
     await enterMeadow();
-    assert.ok((await page.evaluate(()=>journalState())).traced);
+    assert.equal((await page.evaluate(()=>battle())).robots[0].hp,8);
+    await page.evaluate(()=>{arm('weapon.pulse-staff');aimStaff(4)});
+    await page.keyboard.press('Digit1');await page.evaluate(()=>advance(52));
+    assert.equal((await page.evaluate(()=>battle())).robots[4].hp,8);
+    await page.evaluate(()=>{arm(null);closeIn(0)});
+    for(let i=0;i<5;i++){
+      for(let hit=0;hit<15 && await page.evaluate(i=>battle().robots[i].hp,i);hit++){
+        await page.evaluate(i=>closeIn(i),i);await page.keyboard.press('Digit1');
+        await page.evaluate(()=>advance(8,false));
+      }
+    }
+    assert.equal((await page.evaluate(()=>battle())).phase,'won',JSON.stringify(await page.evaluate(()=>battle())));
+    assert.match(await action.innerText(),/Метеорит под защитой/);
+    if(process.env.DEFENSE_SHOT)writeFileSync(process.env.DEFENSE_SHOT+'-engineer.jpg',Buffer.from(await page.evaluate(()=>photo('engineer')),'base64'));
+    await enterMeadow();
+    assert.equal((await page.evaluate(()=>battle())).phase,'won');
     await walk('KeyW',64);
     await walk('KeyD',46);
     assert.match(await prompt.innerText(),/Открыть ноутбук/,JSON.stringify(await page.evaluate(()=>observation())));
@@ -114,14 +213,18 @@ const {chromium} = require('playwright');
     await page.setViewportSize({width:1100,height:720});
     await page.locator('#reset').click();
     await page.locator('#restart-confirm').click();
-    assert.deepEqual(await page.evaluate(()=>journalState()),{inspected:false,read:false,traced:false,page:0,zoom:2,turned:false});
+    assert.deepEqual(await page.evaluate(()=>journalState()),{inspected:false,read:false,page:0,zoom:2,turned:false});
+    assert.equal((await page.evaluate(()=>battle())).phase,'quiet');
     assert.match(await action.innerText(),/Осмотри свежий скол/);
     await walk('KeyW',64);
     await walk('KeyD',46);
     await prompt.click();
     await plate('fall');
     assert.equal((await page.evaluate(()=>journalState())).inspected,false);
+    for(let i=0;i<3;i++)await dialog.locator('.mj-next').click();
+    await dialog.locator('.mj-close').click();await page.evaluate(()=>advance(2));
+    assert.equal((await page.evaluate(()=>battle())).phase,'arrival');
     assert.deepEqual(errors,[]);
-    console.log('PASS forge portal, walking to the chip, all journal pages, lens, thermal experiment, trail, re-entry, narrow viewports and island restart.');
+    console.log('PASS forge portal, walking to the chip, all journal pages, lens, thermal experiment, airborne arrival, tank pulse, player combat, re-entry, narrow viewports and island restart.');
   } finally { await browser?.close();server.kill(); }
 })().catch(error=>{console.error(error);process.exitCode=1});
