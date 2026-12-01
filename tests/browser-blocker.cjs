@@ -33,7 +33,7 @@ const {chromium}=require('playwright');
           const rig=third?player:gathering.viewScene;
           const xyz=name=>rig.getObjectByName(name).getWorldPosition(new THREE.Vector3()).toArray();
           const frame=rig.getObjectByName('blocker-lock-frame');
-          return {left:xyz('blocker-anvil'),right:xyz('blocker-clamp'),frame:xyz(frame.name),
+          return {currents:rig.getObjectsByProperty('name','blocker-jaw-current').map(mesh=>mesh.visible),left:xyz('blocker-anvil'),right:xyz('blocker-clamp'),frame:xyz(frame.name),
             angle:rig.getObjectByName('orange-moving-jaw').rotation.z,travel:frame.material.uniforms.travel.value};
         },
         impact(){
@@ -41,9 +41,17 @@ const {chromium}=require('playwright');
           if(!fx?.visible)return null;
           const target=island.getObjectByName('forge-bug-0') ?? island.getObjectByName('repair-bug-0');
           const box=new THREE.Box3().setFromObject(target.children[0]);
-          return {id:fx.uuid,age:fx.children[0].material.uniforms.age.value,
-            particles:fx.children[1].visible,distance:box.distanceToPoint(fx.position)};
+          const clamp=fx.getObjectByName('blocker-shell-clamp');
+          return {clamp:clamp.visible,offset:clamp.getWorldPosition(new THREE.Vector3()).distanceTo(target.position),
+            id:fx.uuid,age:fx.children[0].material.uniforms.age.value,
+            sparks:fx.getObjectByName('blocker-chain-sparks').visible,distance:box.distanceToPoint(fx.position)};
         },
+        impactDraws(){
+          const fx=scene.getObjectByName('blocker-shell-impact');
+          fx.visible=false;renderer.render(scene,camera);const base=renderer.info.render.calls;
+          fx.visible=true;renderer.render(scene,camera);return renderer.info.render.calls-base;
+        },
+        moveTarget(){island.getObjectByName('forge-bug-0').position.x+=.27},
         workshop(){
           goToIsland(1);const bug=island.getObjectByName('repair-bug-0');
           player.position.set(bug.position.x,0,bug.position.z+.7);player.rotation.y=0;
@@ -81,8 +89,10 @@ const {chromium}=require('playwright');
     const pose=(third=false)=>page.evaluate(third=>blockerTest.pose(third),third);
     const impact=()=>page.evaluate(()=>blockerTest.impact());
     const rest=await pose(),worldRest=await pose(true);
+    assert.deepEqual(rest.currents,[false,false]);
     await page.keyboard.press('1');await sample(.115);
     const brace=await pose(),worldBrace=await pose(true);
+    assert.deepEqual(brace.currents,[true,true]);assert.deepEqual(worldBrace.currents,brace.currents);
     assert(brace.left[2]<rest.left[2]-.07 && brace.right[2]>rest.right[2]+.015,'left hand braces while right draws back');
     assert(worldBrace.left[2]<worldRest.left[2] && worldBrace.right[2]>worldRest.right[2]);
     assert(brace.angle<0 && brace.travel===0);
@@ -94,7 +104,7 @@ const {chromium}=require('playwright');
     const hit=await sample(.002,true);
     assert.equal(hit.hp,18);assert(hit.confirm>.98 && hit.closure>.99);
     const burst=await impact();
-    assert(burst && burst.age<.005 && burst.particles && burst.distance<.07,'discharge sits on the struck shell');
+    assert(burst && burst.clamp && burst.offset<1e-6 && burst.age<.005 && !burst.sparks && burst.distance<.07,'discharge sits on the struck shell');
     await sample(.45,false,false);
     assert.deepEqual(await impact(),burst,'switching camera while paused preserves the impact');
     const latched=await pose();
@@ -105,7 +115,14 @@ const {chromium}=require('playwright');
     await sample(.046);
     assert.equal((await pose()).travel,1);
     assert.deepEqual((await pose()).frame.slice(0,2),[0,0],'the first-person frame stays on the sight');
-    await sample(.29);
+    await sample(.067,true);
+    assert.ok((await impact()).sparks,'sparks cross between the tightened loops');
+    assert.equal(await page.evaluate(()=>blockerTest.impactDraws()),3,'contact, both loops and all sparks use three draws');
+    await page.evaluate(()=>blockerTest.moveTarget());
+    await sample(.223);
+    const tail=await impact();
+    assert.ok(tail && tail.age>.37 && !tail.sparks && tail.offset<1e-6,'lock follows the shell through recovery');
+    await sample(.12);
     assert.equal(await impact(),null);
     const recovered=await pose();
     for(const hand of ['left','right']){
@@ -117,16 +134,19 @@ const {chromium}=require('playwright');
     const miss=await sample(.31);
     const missed=await pose();
     assert.equal(await impact(),null);
+    assert.deepEqual(missed.currents,[true,true]);
     assert.equal(miss.hp,18);assert.equal(miss.confirm,0);assert.equal(missed.travel,0);
     assert(missed.right[2]<rebound.right[2]-.012 && missed.angle>rebound.angle,'miss follows through');
     await sample(.4);
     await page.evaluate(()=>blockerTest.workshop());
     await page.keyboard.press('1');await sample(.115,false,true,true);
     const gentle=await pose();
+    assert.deepEqual(gentle.currents,[false,false]);
     assert(Math.abs(gentle.left[2]-rest.left[2])<.5*Math.abs(brace.left[2]-rest.left[2]));
     assert.equal((await sample(.16,true,true,true)).hp,18);
     const quiet=await impact();
-    assert(quiet && !quiet.particles && quiet.id===burst.id && quiet.distance<.07,'same burst reused in workshop');
+    assert(quiet && !quiet.clamp && !quiet.sparks && quiet.id===burst.id && quiet.distance<.07,'same burst reused in workshop');
+    assert.equal(await page.evaluate(()=>blockerTest.impactDraws()),1);
     await page.evaluate(()=>blockerTest.arrive());assert.equal(await impact(),null,'travel clears the effect');
     assert.deepEqual(await page.evaluate(()=>blockerSounds),['blocker-swing.wav','blocker-impact.wav','blocker-swing.wav','blocker-swing.wav','blocker-impact.wav']);
     assert.deepEqual(errors,[]);
