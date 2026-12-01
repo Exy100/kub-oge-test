@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 
-import {createBlocker} from './world/blocker.js?v=3';
+import {createBlocker} from './world/blocker.js?v=4';
+import {createBlockerImpact} from './world/blocker-impact.js';
 import {BLOCKER_ID} from './catalog/blocker.js';
 import {createWoodcuttingAxe} from './world/woodcutting-axe.js';
 
@@ -120,7 +121,7 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     }else staff.tip.getWorldPosition(muzzle);
     return muzzle;
   }
-  let axe,viewAxe,blocker;
+  let axe,viewAxe,blocker,impact;
   function equipAxe(){
     axe=createWoodcuttingAxe();axe.position.copy(wand.root.position);axe.rotation.copy(wand.root.rotation);elbow.add(axe);
     viewAxe=axe.clone();viewAxe.position.set(0,0,0);viewAxe.rotation.set(0,Math.PI,0);viewRig.add(viewAxe);
@@ -212,12 +213,15 @@ export function equipGatheringWand({character,camera,scene,renderer}){
       half.rotateX(-.12+tilt);
     }
     return {visible,pose(motion,reduced){
-      const t=strikeTime, gain=reduced?.32:1;
+      // Hold the confirmed bite for 45 ms, then ease back onto the shared
+      // recovery clock. Damage, audio, the flash and the next strike stay on time.
+      const lock=confirmed && !reduced ? Math.min(.045,Math.max(0,strikeTime-contactTime))*(1-smooth(strikeTime,.315,.40)) : 0;
+      const t=strikeTime-lock, gain=reduced?.32:1;
       const brace=(smooth(t,0,.12)-smooth(t,.39,.62))*gain;
       const draw=(smooth(t,.045,.145)-smooth(t,.145,.24))*gain;
       const press=(smooth(t,.145,contactTime)-smooth(t,.36,strikeDuration))*gain;
       const squeeze=smooth(t,.18,contactTime)-smooth(t,.36,.60);
-      const yieldBack=confirmed?(smooth(t,contactTime,.302)-smooth(t,.302,.385))*gain:0;
+      const yieldBack=confirmed?(smooth(strikeTime,contactTime,.302)-smooth(strikeTime,.302,.385))*gain:0;
       const overrun=confirmed?0:(smooth(t,contactTime,.335)-smooth(t,.335,.53))*gain;
       const leftIn=.073*brace-.032*yieldBack, leftReach=.082*brace-.042*yieldBack;
       const rightIn=.148*press-.025*draw+.053*overrun, rightReach=.114*press-.038*draw+.036*overrun;
@@ -227,13 +231,14 @@ export function equipGatheringWand({character,camera,scene,renderer}){
       worldHand(leftShoulder,leftElbow,model.left,-1,leftIn,leftReach,-.065*brace+.12*yieldBack);
       worldHand(shoulder,elbow,model.right,1,rightIn,rightReach,.13*draw-.17*press);
       body.rotation.y+=.045*draw-.085*press;
-      model.pivot.rotation.z=viewPivot.rotation.z=.39*gain*squeeze-.095*draw+.095*overrun;
+      const latch=confirmed?(smooth(t,contactTime,.335)-smooth(t,.335,.41))*gain:0;
+      model.pivot.rotation.z=viewPivot.rotation.z=.39*gain*squeeze-.095*draw+.095*overrun+.12*latch;
       center(model.frame,model.left,model.right);
       frameView.position.set(0,0,-.83);frameView.scale.setScalar(size);
       const uniforms=model.frame.material.uniforms;
       uniforms.closure.value=squeeze;
-      uniforms.confirm.value=confirmed?1-smooth(t,.39,.54):0;
-      uniforms.travel.value=uniforms.confirm.value>0?(reduced?1:smooth(t,contactTime,.345)):0;
+      uniforms.confirm.value=confirmed?1-smooth(strikeTime,.39,.54):0;
+      uniforms.travel.value=uniforms.confirm.value>0?(reduced?1:smooth(strikeTime,contactTime,.345)):0;
     },dispose(){
       const resources=new Set();
       for(const part of [model.left,model.right,model.frame,model.fingers])part.traverse(mesh=>{
@@ -245,8 +250,12 @@ export function equipGatheringWand({character,camera,scene,renderer}){
   }
   const flights=[];const endpoint=new THREE.Vector3();let elapsed=1,enabled=true,firstPerson=false;
   function destination(){if(firstPerson){viewScene.updateMatrixWorld(true);viewWand.tip.getWorldPosition(endpoint);camera.updateMatrixWorld(true);camera.localToWorld(endpoint)}else{character.root.updateMatrixWorld(true);wand.tip.getWorldPosition(endpoint)}return endpoint}
-  function clear(){staffCycle.clear();bolt?.clear();strikeTime=strikeDuration;contact=null;for(const f of flights)scene.remove(f.mesh);flights.length=0;elapsed=1}
+  function clear(){staffCycle.clear();bolt?.clear();impact?.clear();strikeTime=strikeDuration;contact=null;for(const f of flights)scene.remove(f.mesh);flights.length=0;elapsed=1}
   return {wand,viewWand,viewScene,tipPosition:destination,
+    blockerImpact(body){
+      if(!impact)impact=createBlockerImpact(scene);
+      impact.trigger(body,character.root);
+    },
     fire(aim){
       let shot;
       return staffCycle.start(()=>{
@@ -287,6 +296,7 @@ export function equipGatheringWand({character,camera,scene,renderer}){
         strikeTime=Math.min(strikeDuration,strikeTime+Math.max(0,dt));
         if(contact && strikeTime>=contactTime){const apply=contact;contact=null;confirmed=apply()===true}
       }
+      impact?.update(strikeTime-contactTime,reducedMotion);
       let wind=0,cut=0,wristCut=0;
       if(!blocking && strikeTime<strikeDuration){
         const t=strikeTime,amplitude=reducedMotion?.32:1;
@@ -335,7 +345,7 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     },
     render(){if(!firstPerson||!enabled)return;viewCamera.aspect=camera.aspect;viewCamera.updateProjectionMatrix();const auto=renderer.autoClear;renderer.autoClear=false;renderer.clearDepth();renderer.render(viewScene,viewCamera);renderer.autoClear=auto},
     clear,
-    dispose(){clear();blocker?.dispose();if(staff){
+    dispose(){clear();impact?.dispose();blocker?.dispose();if(staff){
       staffGrip.removeFromParent();viewStaff.removeFromParent();staff.dispose();
       bolt.dispose();
     }if(axe){axe.removeFromParent();viewAxe.removeFromParent();axe.geometry.dispose();axe.material.dispose()}elbow.remove(wand.root);wand.dispose();viewWand.dispose();handGeometry.dispose();armGeometry.dispose();skin.dispose();cuffMaterial.dispose();glove.dispose();jacket.dispose()},

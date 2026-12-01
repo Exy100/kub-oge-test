@@ -96,7 +96,9 @@ function lockFrame(){
         float traced=confirm*(1.-smoothstep(front-.07,front+.07,path));
         float tip=confirm*exp(-24.*abs(path-front));
         float rails=max(corner*(.53+.34*closure),traced);
-        float alpha=rails*(core+.25*halo)+tip*.60*halo;
+        // A tight cyan runner draws in on each jaw before the copper hit.
+        float charge=closure*(1.-confirm)*exp(-22.*abs(path-(.97-.77*closure)));
+        float alpha=rails*(core+.25*halo)+tip*.60*halo+charge*(core+.30*halo);
         vec3 ink=mix(vec3(.08,.76,.88),vec3(.82,1.,.98),clamp(tip+traced*.45,0.,1.));
         gl_FragColor=vec4(ink,clamp(alpha,0.,1.));
       }`});
