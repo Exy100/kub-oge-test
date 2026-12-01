@@ -109,9 +109,6 @@ export function buildImprintGate(scene,box,solids){
       const mat=new THREE.MeshBasicMaterial({color:0x53334f,side:THREE.DoubleSide});
       veins.push(ribbon('imprint-vein',path,.009,mat));
     }
-    const strapX=root.position.x-sign*1.81,strapY=side?1.26:1.64;
-    box(strapX,strapY,-4,.59,.18,1.02,0x996f56);
-    box(strapX,strapY,-3.46,.095,.095,.064,0x56434a);
     // A handful of fractured offcuts visually anchor the casting to the floor.
     const chips=new THREE.DodecahedronGeometry(1,0);
     const rubble=new THREE.InstancedMesh(chips,new THREE.MeshStandardMaterial({color:0x70636b,roughness:.95,flatShading:true}),4);
