@@ -20,6 +20,17 @@ const { chromium } = require('playwright');
         enter(){goToIsland(stages.find(s=>s.locationId==='island.data-forge').index)},
         leave(){goToIsland(0)},
         closeIn(i=0){const g=island.getObjectByName('forge-bug-'+i);player.position.set(g.position.x,0,g.position.z+.6);yaw=player.rotation.y=0},
+        bench(){renderer.setPixelRatio(.35);player.position.set(80,0,-.45);forgeState.crafted=2;forgeState.bits=8;forgeState.bitDigits=[0,1,0,1,0,1,0,0]},
+        resetBench(){forge.reset()},
+        aimFirstSlot(){
+          const target=island.children.find(m=>m.userData.forgeSlot===0);
+          camera.position.set(80,1.5,-.35);camera.lookAt(target.position);
+          scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
+        },
+        digit(){return forgeState.slotDigits[0]},
+        tick(n){for(let i=0;i<n;i++)frame(last+30)},
+        load(){return [forgeState.bits,forgeState.slots.filter(Boolean).length]},
+        smith(){player.position.set(77.55,0,.75)},
         bareHands(){bag.equip('battle','weapon',null);refreshStrike()},
         deliver(i){
           const pad=forge.cells[i];
@@ -35,6 +46,17 @@ const { chromium } = require('playwright');
     if(await page.locator('#play').isDisabled())await page.locator('#welcome [data-navigator="27"]').click();
     await page.locator('#play').click();
     await page.evaluate(()=>{combatTest.enter();combatTest.closeIn();combatTest.bareHands()});
+    await page.evaluate(()=>combatTest.bench());
+    await page.keyboard.down('KeyF');await page.evaluate(()=>combatTest.tick(18));await page.keyboard.up('KeyF');
+    const partial=await page.evaluate(()=>combatTest.load());assert(partial[1]>0 && partial[1]<8 && partial[0]+partial[1]===8);
+    await page.evaluate(()=>combatTest.tick(10));assert.deepEqual(await page.evaluate(()=>combatTest.load()),partial);
+    await page.keyboard.down('KeyF');await page.evaluate(()=>combatTest.tick(64));await page.keyboard.up('KeyF');
+    assert.deepEqual(await page.evaluate(()=>combatTest.load()),[0,8]);
+    await page.evaluate(()=>combatTest.aimFirstSlot());
+    const zero=await page.evaluate(()=>combatTest.digit());assert.equal(zero,0);
+    await page.keyboard.press('KeyE');assert.equal(await page.evaluate(()=>combatTest.digit()),1);
+    assert.deepEqual(await page.evaluate(()=>combatTest.load()),[0,8]);
+    await page.evaluate(()=>{combatTest.resetBench();combatTest.closeIn();combatTest.bareHands()});
     await page.keyboard.press('KeyL');
     await page.keyboard.press('KeyE');
     const dialog=page.locator('#workshop-dialog');
@@ -57,9 +79,15 @@ const { chromium } = require('playwright');
     await page.evaluate(()=>{combatTest.leave();combatTest.enter();combatTest.closeIn()});
     await page.keyboard.press('KeyE');
     assert((await dialog.innerText()).includes('Задача 2 из 3'));
-    for(const answer of ['5 байтов','13 бит']){
+    for(const answer of ['5 байтов']){
       await dialog.getByRole('button',{name:answer,exact:true}).dragTo(socket);
     }
+    const write=dialog.getByRole('button',{name:'Записать показания'});
+    await write.click();assert.match(await dialog.getByRole('status').innerText(),/не поместилась/);
+    const add=dialog.getByRole('button',{name:'Добавить байт'});
+    await add.click();await add.click();await write.click();
+    assert.match(await dialog.getByRole('status').innerText(),/освободить/);
+    await dialog.getByRole('button',{name:'Убрать байт'}).click();await write.click();
     await dialog.getByText('Вернуться в кузницу').click();
     await page.evaluate(()=>combatTest.closeIn(1));
     for(let i=0;i<20;i++){
@@ -67,9 +95,16 @@ const { chromium } = require('playwright');
       if(i<19)await page.waitForTimeout(260);
     }
     await page.keyboard.press('KeyE');
-    for(const answer of ['24 бита','3 байта','ОЗУ → ПЗУ']){
+    for(const answer of ['24 бита','13 бит']){
       await dialog.getByRole('button',{name:answer,exact:true}).dragTo(socket);
     }
+    const restart=dialog.getByRole('button',{name:'Перезапустить питание'});
+    await restart.click();assert.match(await dialog.getByRole('status').innerText(),/обеих/);
+    const fields=dialog.getByRole('group');
+    await fields.nth(0).getByLabel('ПЗУ').check();await fields.nth(1).getByLabel('ОЗУ').check();
+    await restart.click();assert.match(await dialog.getByRole('status').innerText(),/Прошивка врат · ОЗУ очищено/);
+    await fields.nth(0).getByLabel('ОЗУ').check();await fields.nth(1).getByLabel('ПЗУ').check();
+    await restart.click();
     assert((await dialog.innerText()).includes('выложи их на площадку'));
     await dialog.getByText('Вернуться в кузницу').click();
     await page.keyboard.press('KeyL');
@@ -77,6 +112,13 @@ const { chromium } = require('playwright');
     for(let i=0;i<4;i++){
       assert.deepEqual(await page.evaluate(i=>combatTest.deliver(i),i),{count:i+1,open:i===3});
     }
+    await page.evaluate(()=>combatTest.smith());await page.keyboard.press('KeyE');
+    assert.match(await dialog.innerText(),/Путь на Остров трёх арок открыт/);
+    assert.equal(await dialog.getByRole('button',{name:'Одно гнездо'}).count(),0);
+    await dialog.getByRole('button',{name:'Повторить про биты'}).click();
+    await dialog.getByRole('button',{name:'Одно гнездо'}).click();
+    await dialog.getByRole('button',{name:'Шестнадцать битов'}).click();
+    await dialog.getByRole('button',{name:'К открытым вратам'}).click();
     assert.deepEqual(errors,[]);
     console.log('PASS 20 unarmed strikes via the hotbar, independent enemies, keyboard diagnostics on narrow screen, re-entry and opening the gate with the final byte');
   } finally {await browser?.close();server.kill()}

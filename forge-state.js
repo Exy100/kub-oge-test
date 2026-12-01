@@ -1,4 +1,4 @@
-import { diagnostics } from './quests/forge-tasks.js';
+import { diagnostics } from './quests/forge-tasks.js?v=2';
 import { orangeBug } from './catalog/bugs.js';
 
 function newBug() {
@@ -19,21 +19,32 @@ export function answerBug(state, index, step, choice) {
   return true;
 }
 export function forgeBrief(state) {
-  const bytes = !state.cells.every(Boolean);
-  const bugs = repairedBugs(state) < diagnostics.length;
-  if (bytes && bugs) return 'Выложи четыре байта у арки и отладь двух оранжевых багов.';
-  if (bytes) return 'Собери четыре байта и выложи их на площадку у арки.';
-  if (bugs) return 'Победи оставшихся оранжевых багов и реши задачи на их панелях.';
-  return 'Пройди через открытый портал на следующий остров.';
+  if (state.unlocked) return 'Пройди через открытый портал на Остров трёх арок.';
+  if (state.cells.every(Boolean)) {
+    const pending=diagnostics.filter((bank,i)=>state.bugs[i].solved<bank.tasks.length);
+    return 'Верни в строй контроллеры: '+pending.map(bank=>bank.name).join(' и ')+'.';
+  }
+  if (state.pendingBytes) return 'Забери готовый байт с подставки справа от станка.';
+  if (state.bytes) return 'Установи байт на свободную ячейку у арки.';
+  if (!state.metSmith && !state.smithAnswers && !state.crafted && !repairedBugs(state)) return 'Поговори с Робокузнецом у верстака.';
+  if (state.slots.every(Boolean)) return 'Запусти катушки зелёной кнопкой на станке.';
+  if (repairedBugs(state)===diagnostics.length && !state.crafted) return 'Контроллеры исправны. Собери четыре байта и выложи их на площадку у арки.';
+  return state.bits ? 'Вставь собранные биты в свободные гнёзда станка.' : 'Собери биты для следующего байта. В каждом байте восемь битов.';
 }
 
 export function createForgeState() {
-  return { bugs: diagnostics.map(newBug), smithAnswers: 0, rewardEarned: false, bits: 0, slots: Array(8).fill(false), bytes: 0, pendingBytes: 0, crafted: 0, cells: Array(4).fill(false), unlocked: false };
+  return { bugs: diagnostics.map(newBug), metSmith:false, sawZero:false, smithAnswers: 0, rewardEarned: false, bits: 0, bitDigits:[], slotDigits:Array(8).fill(0), slots: Array(8).fill(false), bytes: 0, pendingBytes: 0, crafted: 0, cells: Array(4).fill(false), unlocked: false };
 }
 export function toggleBit(state, index) {
   if (!Number.isInteger(index) || index < 0 || index >= 8 || state.crafted >= 4) return false;
-  if (state.slots[index]) { state.slots[index] = false; state.bits++; return true; }
+  state.slotDigits ??= Array.from({length:8},(_,i)=>i%2);
+  state.bitDigits ??= [];
+  if (state.slots[index]) {
+    state.bitDigits.push(state.slotDigits[index]);
+    state.slots[index] = false; state.bits++; return true;
+  }
   if (state.bits <= 0) return false;
+  state.slotDigits[index]=state.bitDigits.pop() ?? index%2;
   state.bits--; state.slots[index] = true; return true;
 }
 export function craftByte(state) {

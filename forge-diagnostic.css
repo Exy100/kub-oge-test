@@ -52,3 +52,39 @@
   content:""; display:inline-block; width:7px; height:7px; margin:0 .65em;
   background:var(--contact); border-radius:2px; vertical-align:middle;
 }
+.memory-register,.memory-routes fieldset,.memory-result {
+  margin: .8rem 0; padding: .75rem; border: 1px solid #496c71; border-radius: .5rem;
+  background: #102529;
+}
+.memory-row {display:grid;grid-template-columns:2em repeat(8,minmax(0,1fr));gap:3px;text-align:center;align-items:center;font:600 .95rem/1.65 monospace}
+.memory-row + .memory-row {margin-top:4px}
+.memory-row b,.memory-row i {border:1px solid #587b7a;border-radius:3px;background:#264847;color:#bfebde}
+.memory-row i {border-style:dashed;background:#172f33;color:#9ab4b5}
+.memory-row small {color:var(--contact)}
+.memory-tools,.memory-routes {display:flex;align-items:center;gap:.5rem}
+.memory-tools {justify-content:center;margin-top:1rem}
+.memory-tools button {min-width:44px;min-height:44px;border:1px solid #71908c;border-radius:6px;background:#234144;color:#effff9;font-size:1.25rem}
+.memory-tools button:disabled {opacity:.45}
+.memory-routes {align-items:stretch;flex-wrap:wrap}
+.memory-routes fieldset {flex:1 1 10rem;min-width:0;margin-bottom:0}
+.memory-routes legend {color:var(--contact);font-weight:700}
+.memory-routes label {display:flex;align-items:center;gap:.5rem;min-height:44px;cursor:pointer}
+.memory-routes input {accent-color:#84d9c5;width:1.1em;height:1.1em}
+.forge-diagnostic .memory-result {color:#b3e9cc;border-left:4px solid #78bea8}
+.power-banks {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:.85rem;background:#102529;border:1px solid #45646a;border-radius:7px}
+.power-banks div {padding:.65rem .8rem}
+.power-banks div+div {border-left:1px solid #45646a}
+.power-banks strong,.power-banks span {display:block}
+.power-banks strong {font:600 .8rem/1.4 monospace;color:var(--contact)}
+.power-banks span {margin-top:.25rem;font-size:.9rem}
+
+.memory-overflow {display:flex;align-items:center;flex-wrap:wrap;gap:.25rem;color:#ffc79a;font:.85rem/1.5 monospace}
+.memory-overflow[hidden] {display:none}
+.memory-overflow b {padding:0 .3rem;border:1px dashed currentColor;border-radius:3px}
+
+#workshop-dialog:has(.forge-diagnostic) {
+  background:#1b3035; border:1px solid #617c80; color:#e7f4f1;
+}
+#workshop-dialog:has(.forge-diagnostic) .paths-heading h2 {color:#d2e7e3}
+#workshop-dialog:has(.forge-diagnostic) .paths-heading button {background:#324b50;color:#eff9f6}
+.forge-diagnostic h3:focus {outline:none}

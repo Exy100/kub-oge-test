@@ -186,11 +186,11 @@ for(let batch=0;batch<4;batch++){
  if(batch===0){
    // Meet the smith after crafting: early work counts, including for the second question.
    await page.evaluate(()=>storyTest.at(77.55,.7));await page.keyboard.press('e');
-   await smithDialog.getByRole('button',{name:'Два бита',exact:true}).click();
-   assert((await smithDialog.getByRole('status').innerText()).includes('по-прежнему один'),'smith explains a wrong answer');
-   await smithDialog.getByRole('button',{name:'Один бит',exact:true}).click();
-   await smithDialog.getByRole('button',{name:'Восемь битов',exact:true}).click();
-   assert((await smithDialog.innerText()).includes('Верно!'),'second answer completes the quiz');
+   await smithDialog.getByRole('button',{name:'Два гнезда',exact:true}).click();
+   assert((await smithDialog.getByRole('status').innerText()).includes('одно гнездо'),'smith explains a wrong answer');
+   await smithDialog.getByRole('button',{name:'Одно гнездо',exact:true}).click();
+   await smithDialog.getByRole('button',{name:'Шестнадцать битов',exact:true}).click();
+   assert((await smithDialog.innerText()).includes('Забери готовый байт'),'second answer completes the quiz');
    await page.keyboard.press('Escape');
    const [rest,peak,back,still,stillLater]=await page.evaluate(()=>[
      storyTest.byteDetails(0),storyTest.byteDetails(.8),storyTest.byteDetails(9.6),
@@ -213,7 +213,7 @@ for(let batch=0;batch<4;batch++){
 assert((await page.evaluate(()=>window.storyTest.forgeSnapshot())).pickups===0,'no extra bits after fourth byte');
 await page.evaluate(()=>storyTest.nextGate());await page.keyboard.press('e');
 assert((await page.evaluate(()=>storyTest.snapshot())).index===3,'cannot travel after the byte quest alone');
-for (const [i,answers] of [['16 бит','5 байтов','13 бит'],['24 бита','3 байта','ОЗУ → ПЗУ']].entries()){
+for (const [i,answers] of [['16 бит','5 байтов'],['24 бита','13 бит']].entries()){
   await page.waitForFunction(i=>storyTest.strikeForgeBug(i)===0,i,{polling:280});
   await page.evaluate(i=>storyTest.approachForgeBug(i),i);await page.keyboard.press('e');
   const socket=smithDialog.getByRole('button',{name:'Ответ',exact:true});
@@ -229,6 +229,14 @@ for (const [i,answers] of [['16 бит','5 байтов','13 бит'],['24 би�
       assert((await smithDialog.innerText()).includes('Задача 2 из 3'),'diagnostic resumes');
     }
   }
+  if(i===0){
+    await smithDialog.getByRole('button',{name:'Добавить байт'}).click();
+    await smithDialog.getByRole('button',{name:'Записать показания'}).click();
+  }else{
+    const fields=smithDialog.getByRole('group');
+    await fields.nth(0).getByLabel('ОЗУ').check();await fields.nth(1).getByLabel('ПЗУ').check();
+    await smithDialog.getByRole('button',{name:'Перезапустить питание'}).click();
+  }
   await smithDialog.getByRole('button',{name:'Вернуться в кузницу'}).click();
 }
 assert((await page.evaluate(()=>storyTest.forgeSnapshot())).unlocked,'bytes and both diagnostics unlock arch');
@@ -240,6 +248,9 @@ const switches=page.locator('.signal-bits button');
 await switches.nth(1).click();assert((await page.locator('#workshop-dialog').innerText()).includes('Песчаник'),'01 selects sandstone');
 await switches.nth(1).click();await switches.nth(0).click();
 assert((await page.locator('#workshop-dialog [role=status]').innerText()).includes('Дерево · сигнал принят'),'10 selects wood');
+await page.getByText('Проверить память станции',{exact:true}).click();
+await page.getByRole('button',{name:'Нужен ещё байт'}).click();
+assert((await page.locator('#workshop-dialog details').innerText()).includes('Два байта вмещают 16 бит'));
 await page.keyboard.press('Escape');
 assert(await page.evaluate(()=>storyTest.currentIslandOnly()),'leaving destroys the first island meshes and colliders');
 await page.screenshot({path:'/tmp/kub-second-island.png'});
