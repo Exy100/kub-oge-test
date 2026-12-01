@@ -9,9 +9,9 @@ import { createScanStore, resetDailyFindings } from './skills/explorer-scan.js';
 import { createScanInteraction } from './skills/scan-interaction.js';
 import { installCheatMenu } from './dev/cheat-menu.js';
 import { BUILD_MATERIALS } from './catalog/index.js';
-import { LOCATIONS } from './locations/index.js?v=7';
+import { LOCATIONS } from './locations/index.js?v=8';
 import { createSimpleArchEffect } from './world/simple-arch.js';
-import { buildIslandTerrain } from './world/island-terrain.js?v=3';
+import { buildIslandTerrain } from './world/island-terrain.js?v=4';
 import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=8';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=8';
@@ -24,7 +24,7 @@ import { createForge } from './forge.js?v=36';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
 import { createFollowState, followCamera } from './follow-camera.js?v=2';
-import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=9';
+import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=10';
 const $=s=>document.querySelector(s), scene=new THREE.Scene();scene.background=new THREE.Color('#c9dfda');scene.fog=new THREE.Fog('#c9dfda',35,85);
 const renderer=new THREE.WebGLRenderer({canvas:$('#world'),antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,140);scene.add(new THREE.HemisphereLight(0xf6ffe6,0x788974,2.5));const sun=new THREE.DirectionalLight(0xffeed0,3);sun.position.set(-10,25,10);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22});sun.shadow.normalBias=.03;scene.add(sun);
@@ -271,6 +271,16 @@ function addBlock(x, y, z, material, target) {
   stage.placed.push(block);
 }
 
+function travelArch(x,z) {
+  for(const side of [-1.15,1.15]) box(x+side,1.5,z,.6,3,.6,0x8bada5,true);
+  box(x,3.1,z,2.9,.5,.6,0x8bada5,true);
+  const surface=new THREE.Mesh(new THREE.PlaneGeometry(1.7,2.9),new THREE.MeshBasicMaterial({color:0x74e8d4,transparent:true,opacity:.38,side:THREE.DoubleSide,depthWrite:false}));
+  surface.position.set(x,1.45,z);
+  island.add(surface);
+  cameraObstacles.push(surface);
+  return surface;
+}
+
 function enterIsland(next) {
   if (stage === next) return;
   if (stage) unloadIsland();
@@ -326,16 +336,8 @@ function enterIsland(next) {
   if(stage.locationId==='island.three-arches'){
     signalStation=createSignalStation({stage,box,player,pause:pauseForScanMenu,changed:update});
   }
-  if (stage.index > 0) {
-    const center = stage.center + 6;
-    const z = lab ? 8 : 6;
-    for(const x of [center-1.15,center+1.15])box(x,1.5,z,.6,3,.6,0x8bada5,true);
-    box(center,3.1,z,2.9,.5,.6,0x8bada5,true);
-    returnGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.7,2.9),new THREE.MeshBasicMaterial({color:0x74e8d4,transparent:true,opacity:.38,side:THREE.DoubleSide,depthWrite:false}));
-    returnGlow.position.set(center,1.45,z);
-    island.add(returnGlow);
-    cameraObstacles.push(returnGlow);
-  }
+  if (stage.index > 0) returnGlow = travelArch(stage.center+6,lab ? 8 : 6);
+  if (stage.locationId === 'island.discovery-garden') exitGlow = travelArch(stage.center,-6);
   if (stage.locationId === 'island.data-forge') {
     forge = createForge({scene:island, player,camera,unitGeometry:geo,onHit:()=>character.react(), box, solids, state:forgeState, dialog:fieldDialog, pause:pauseForScanMenu, remainingBits:stage.remainingBits,
       canStore:hasBagRoom, onCollect, onPlace:playPlacement, notify, onChange:update});
@@ -435,7 +437,7 @@ function refreshMission(){
   controlStrip.querySelector('.forge-hint').hidden=stage.locationId!=='island.data-forge';
   const interact=controlStrip.querySelector('.interact-hint');
   interact.hidden=stage.arches.length>0 && !workshop;
-  interact.lastElementChild.textContent=workshop?'Черепаха / детали / портал':processorLab?'Ремонтик / портал':stage.locationId==='island.data-forge'?'Робокузнец / диагностика / портал':'Вернуться через портал';
+  interact.lastElementChild.textContent=workshop?'Черепаха / детали / портал':processorLab?'Ремонтик / портал':stage.locationId==='island.data-forge'?'Робокузнец / диагностика / портал':stage.locationId==='island.discovery-garden'?'Перейти через портал':'Вернуться через портал';
   select(selected);update();
 }
 function update(){
@@ -458,9 +460,13 @@ function update(){
   else if(repairing)$('#count').textContent=`Установлено ${n}/${total}`;
   else if(stage.repair && !hasArchWood(stage))$('#count').textContent=`${stage.inventory[2]+stage.built.size} / ${total}`;
   else $('#count').textContent=`${n} / ${total}`;
-  drawQuestDiagram($('#quest-diagram'),stage,forgeState.cells);
+  const meadow=stage.locationId==='island.meteor-meadow';
+  const diagram=$('#quest-diagram');
+  diagram.style.display=meadow?'none':'';
+  if(meadow) $('#count').textContent='';
+  else drawQuestDiagram(diagram,stage,forgeState.cells);
   document.querySelectorAll('.slot b').forEach((el,i)=>el.textContent=isLimited(stage,i)?stage.inventory[i]:'∞');
-  if (exitGlow) exitGlow.visible = stage.unlocked;
+  if (exitGlow) exitGlow.visible = stage.unlocked || stage.locationId === 'island.discovery-garden';
   $('#arch-status').textContent=stage.locationId==='island.data-forge'?`Биты: ${forgeState.bits} · Байты: ${forgeState.bytes} · Создано: ${forgeState.crafted}/4`:stage.locationId==='island.three-arches'?stage.arches.map((arch,i)=>`${MATERIAL_NAMES[arch.material]}: ${Array.from(stage.built).filter(t=>Math.floor(t/7)===i).length}/7`).join(' · '):stage.index===0&&stage.unlocked?'Портал открыт · подойди к арке и нажми E':stage.locationId==='island.discovery-garden' && stages[stage.index-1].unlocked?'Путь в сад открыт · три арки собраны':'';
 }
 function select(i){
@@ -474,6 +480,7 @@ function nearbyRoute(){
   if(player.position.y>=1)return null;
   const routes=[];
   if(returnGlow)routes.push({x:returnGlow.position.x,z:returnGlow.position.z,to:stage.index-1,ready:true,label:'Вернуться в локацию «'+LOCATIONS[stage.index-1].name+'»'});
+  if(stage.locationId==='island.discovery-garden')routes.push({x:exitGlow.position.x,z:exitGlow.position.z,to:stage.index+1,ready:true,label:'Перейти на Метеоритную поляну'});
   if(stage.index===0)routes.push({x:0,z:-1,to:stage.index+1,ready:stage.unlocked,label:'Перейти в мастерскую черепахи',locked:'Дострой арку, чтобы открыть проход.'});
   if(processorLab)routes.push({...processorLab.exitArch,to:stage.index+1,ready:stage.unlocked,label:'Перейти в Кузницу байтов',locked:currentQuestBrief()});
   if(workshop)routes.push({x:stage.center,z:-6,to:stage.index+1,ready:stage.unlocked,label:'Перейти в лабораторию процессора',locked:stage.repair.axe?'Заверши деревянную арку.':'Помоги черепахе починить компьютер.'});
@@ -485,7 +492,7 @@ function travel(){
   const route=nearbyRoute();if(!route)return false;
   if(!route.ready)return true;
   const labReady=stages[route.to].locationId==='island.processor-lab' && stages[route.to].unlocked;
-  goToIsland(route.to, labReady?'Процессор работает. Северный портал открыт.':['Ты вернулся на первый остров.','Черепаха ждёт у разобранного компьютера.','Процессор остановлен. Поговори с Ремонтиком.',forgeBrief(forgeState),'Станция кодирования и три арки ждут тебя.','✦ Дверь открыта. Добро пожаловать в Сад открытий!'][route.to]);
+  goToIsland(route.to, labReady?'Процессор работает. Северный портал открыт.':['Ты вернулся на первый остров.','Черепаха ждёт у разобранного компьютера.','Процессор остановлен. Поговори с Ремонтиком.',forgeBrief(forgeState),'Станция кодирования и три арки ждут тебя.','✦ Дверь открыта. Добро пожаловать в Сад открытий!','Ты на Метеоритной поляне.'][route.to]);
   return true;
 }
 function positionPlayerAtArrival(defaultZ){
@@ -682,7 +689,7 @@ function act(button){
   }
   if(button!==0 || workshop)return;
   const point=new THREE.Vector3();
-  if(!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),point)||point.distanceTo(player.position)>=6||Math.abs(point.x-stage.center)>=stage.walkHalfWidth||Math.abs(point.z)>=9)return;
+  if(!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),point)||point.distanceTo(player.position)>=6||Math.abs(point.x-stage.center)>=stage.walkHalfWidth||Math.abs(point.z)>=stage.walkHalfDepth)return;
   const x=Math.round(point.x),z=Math.round(point.z);
   if(stage.locationId==='island.three-arches'&&Math.abs(x-46)<2&&Math.abs(z-6)<2){notify('Оставь проход к порталу свободным.');return}
   if(stage.arches.some(a=>Math.abs(x-a.x)<=2&&Math.abs(z-a.z)<=1)){notify('Эта площадка оставлена для арки.');return}
@@ -697,6 +704,7 @@ function restartWarning(){
   if(processorLab)return `Код вернётся в исходное состояние, портал закроется. Награда за ремонт (импульсный посох и ${LAB_REWARD_COINS} золотых монет) сбросится. Её можно будет получить снова.`;
   if(workshop)return 'Черепаха снова попросит о помощи. Ремонт компьютера, подарок черепахи и деревянная арка будут сброшены.';
   if(signalStation && stage.sentWood)return 'Сигнал, постройки и собранные на острове материалы будут сброшены.';
+  if(stage.locationId==='island.meteor-meadow')return 'Вы вернётесь ко входу на поляну. Постройки на поляне будут сброшены.';
   if(stage.locationId==='island.discovery-garden')return 'Вы вернётесь к началу сада. Прогресс других островов сохранится.';
   if(stage.locationId==='island.data-forge'){
     if(forgeState.bugs.some(b=>b.hits) || forgeState.smithAnswers || forgeState.crafted || forgeState.bits || forgeState.slots.some(Boolean))
@@ -762,7 +770,7 @@ if(active && !workshop?.presenting()){
   const length=Math.hypot(vx,vz);
   if(length){vx=vx/length*4;vz=vz/length*4}
   const shove=(workshop ?? forge)?.shoveVelocity(dt);
-  movePlayer(player.position,physics,{dt,vx:shove?.vx??vx,vz:shove?.vz??vz,jump:jumpRequested,limits:{x:[stage.center-stage.walkHalfWidth,stage.center+stage.walkHalfWidth],z:[-9,9]}},solids);
+  movePlayer(player.position,physics,{dt,vx:shove?.vx??vx,vz:shove?.vz??vz,jump:jumpRequested,limits:{x:[stage.center-stage.walkHalfWidth,stage.center+stage.walkHalfWidth],z:[-stage.walkHalfDepth,stage.walkHalfDepth]}},solids);
 }
 jumpRequested=false;
 player.rotation.y=yaw;

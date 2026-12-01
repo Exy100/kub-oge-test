@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createStage, placeTarget, removeTarget, isLimited } from '../progression.js';
+import { LOCATIONS } from "../locations/index.js";
 import { createPhysicsState, movePlayer } from '../physics.js';
 test('first portal requires seven real placements and cannot consume a cube twice',()=>{
   const stage=createStage(0);assert.equal(placeTarget(stage,0,0),false);stage.inventory[0]=7;
@@ -39,4 +40,11 @@ test('workshop arch needs the turtle gift and seven harvested wood blocks',()=>{
   assert.equal(stage.inventory[2],0);
   assert.equal(removeTarget(stage,6),true);
   assert.equal(stage.unlocked,false);
+});
+
+test('meteor meadow doubles the forge area without changing earlier walking limits', () => {
+  const forge = createStage(LOCATIONS.findIndex(location => location.id === 'island.data-forge'));
+  const meadow = createStage(LOCATIONS.findIndex(location => location.id === 'island.meteor-meadow'));
+  assert.ok(Math.abs(meadow.walkHalfWidth * meadow.walkHalfDepth / (forge.walkHalfWidth * forge.walkHalfDepth) - 2) < 1e-10);
+  for (let i = 0; i < meadow.index; i++) assert.equal(createStage(i).walkHalfDepth, 9);
 });
