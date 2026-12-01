@@ -151,7 +151,7 @@ const {chromium} = require('playwright');
     await page.evaluate(()=>advance(40));
     assert.equal((await page.evaluate(()=>battle())).phase,'arrival');
     await page.evaluate(()=>advance(80));
-    assert.match(await action.innerText(),/пять «Захватов»/);
+    assert.match(await action.innerText(),/Помоги Марье отключить пять «Захватов»/);
     assert.deepEqual((await page.evaluate(()=>battle())).robots.map(r=>r.hp),Array(5).fill(10));
     if(process.env.DEFENSE_SHOT){
       for(const view of ['robot','robot-front'])
@@ -207,7 +207,7 @@ const {chromium} = require('playwright');
       }
     }
     assert.equal((await page.evaluate(()=>battle())).phase,'won',JSON.stringify(await page.evaluate(()=>battle())));
-    assert.match(await action.innerText(),/Метеорит под защитой/);
+    assert.match(await action.innerText(),/Марья остаётся на поляне/);
     if(process.env.DEFENSE_SHOT)writeFileSync(process.env.DEFENSE_SHOT+'-engineer.jpg',Buffer.from(await page.evaluate(()=>photo('engineer')),'base64'));
     await enterMeadow();
     assert.equal((await page.evaluate(()=>battle())).phase,'won');

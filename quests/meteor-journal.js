@@ -48,8 +48,8 @@ export function createMeteorJournal({stage,site,box,player,pause,changed,notify}
   box(desk.x+.37,1.14,desk.z,.52,.035,.30,0x252e37);
   box(desk.x+.37,1.31,desk.z-.19,.66,.40,.06,0x53616a).rotation.x=-.13;
   function brief(){
-    if(stage.defense?.phase==='won')return 'Метеорит под защитой. Вера остаётся на поляне.';
-    if(stage.defense?.phase==='fight')return 'Помоги Вере отключить пять «Захватов».';
+    if(stage.defense?.phase==='won')return 'Метеорит под защитой. Марья остаётся на поляне.';
+    if(stage.defense?.phase==='fight')return 'Помоги Марье отключить пять «Захватов».';
     if(stage.defense?.phase==='arrival')return 'Прикрой высадку инженера у метеорита.';
     if(state.read)return 'Закрой дневник и вернись на поляну.';
     if(state.page===3)return 'Осмотри крышку футляра в полевом дневнике.';
@@ -145,7 +145,7 @@ export function createMeteorJournal({stage,site,box,player,pause,changed,notify}
   prompt.onclick=interact;
   return {brief,interact,tip(){
     if(stage.defense?.phase==='won')return 'За метеоритом слева — проход на Остров трёх арок.';
-    if(state.read)return 'L — боевой режим. ЛКМ или 1 — атака. Щит Веры принимает лучи, зелёное поле удерживает роботов 5 секунд.';
+    if(state.read)return 'L — боевой режим. ЛКМ или 1 — атака. Щит Марьи принимает лучи, зелёное поле удерживает роботов 5 секунд.';
     if(state.inspected || state.page>0)return 'Ноутбук стоит на полевом столе рядом с метеоритом.';
     return 'Светлая грань на стороне входа отмечает место, где экспедиция взяла пробу.';
   },tick(active){

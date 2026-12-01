@@ -2,14 +2,14 @@ import * as T from '../vendor/three.module.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {inWandArc} from './workshop.js?v=23';
-import {buildRescueModels} from '../world/meadow-rescue-models.js?v=2';
+import {buildRescueModels} from '../world/meadow-rescue-models.js?v=3';
 
 const firingAngles=[-1.19,-.69,-.235,.235,.84];
 const TAU=Math.PI*2, arrival=4, interval=10, hold=5;
 const clamp=n=>Math.max(0,Math.min(1,n));
 const smooth=n=>{const t=clamp(n);return t*t*(3-2*t)};
 const mix=T.MathUtils.lerp;
-const radio='Инженер Вера: «Помоги отбить кристалл! Я держу щит. Пока роботы связаны полем, бей!»';
+const radio='Инженер Марья: «Помоги отбить кристалл! Я держу щит. Пока роботы связаны полем, бей!»';
 
 export function createMeadowDefense({stage,site,island,player,notify,changed,lookAtArrival,onPunch}){
   const state=stage.defense??={phase:'quiet',time:0,nextPulse:arrival+interval,
@@ -61,10 +61,11 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
     if(!state.pulse)pilot.rotation.y=Math.PI;
     const victory=state.phase==='won';
     if(victory)face(pilot,player.position.x,player.position.z);
+    const since=state.pulse?age-state.pulse.time:Infinity;
+    models.pose(age,jump,victory,since,reduced);
     shield.visible=!victory && flight>.2;
     shield.material.opacity=.23;models.impact.visible=false;
-    pilot.updateWorldMatrix(true,false);
-    target.set(-.18,1,.53).applyMatrix4(pilot.matrixWorld);
+    models.impact.getWorldPosition(target);
     for(const [i,drone] of drones.entries()){
       const robot=state.robots[i], {body,shade,laser,hands,hooks,eye}=drone;
       body.visible=shade.visible=!!robot.hp;laser.visible=false;
@@ -100,12 +101,13 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
         laser.visible=true;shield.material.opacity=.48;models.impact.visible=true;
       }
     }
-    const since=state.pulse?age-state.pulse.time:Infinity;
     field.visible=!victory && since<hold;
     if(field.visible){
       field.position.set(state.pulse.x,.015,state.pulse.z);field.rotation.y=state.pulse.yaw;
       orb.visible=since<.85;
-      orb.position.set(0,1-.60*clamp(since/.65),.35+1.3*smooth(since/.65));
+      models.castHand.getWorldPosition(orb.position);field.worldToLocal(orb.position);
+      const travel=smooth(since/.65);
+      orb.position.set(mix(orb.position.x,0,travel),mix(orb.position.y,.4,travel),mix(orb.position.z,1.65,travel));
       orb.rotation.y=reduced?0:since*4;orb.scale.setScalar(1+.5*smooth(since/.6));
     }
   }
@@ -136,7 +138,7 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
     lastTarget=i;flashUntil=state.time+.22;
     if(defeated()===5){
       state.phase='won';
-      notify('Вера: «Чисто. Кристалл цел! Ты вовремя сбил последнего. Я останусь на поляне охранять пробу».',8500);
+      notify('Марья: «Чисто. Кристалл цел! Ты вовремя сбил последнего. Я останусь на поляне охранять пробу».',8500);
     }else notify(robot.hp?'Захват · '+robot.hp+' / '+greenBug.maxHp:'Захват отключён · '+defeated()+' / 5',1600);
     display(false);changed();
   }

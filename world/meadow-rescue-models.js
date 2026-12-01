@@ -1,6 +1,7 @@
 import * as T from '../vendor/three.module.js';
 import {buildGrabber} from './grabber.js';
-import {createFace,makeSoftBox} from '../character-face.js?v=19';
+import {buildMarya} from './marya.js';
+import {makeSoftBox} from '../character-face.js?v=19';
 
 // Bake static pieces into one vertex-coloured surface per articulated part.
 // All five drones share the resulting buffers and the same brushed-metal finish.
@@ -89,46 +90,14 @@ export function buildRescueModels(parent){
     return {body,hands,hooks,eye,shade,laser,binding};
   });
 
-  const pilot=new T.Group();pilot.name='engineer';
-  pilot.add(baked((p,plate,append)=>{
-    const head=new T.Group();
-    head.position.set(0,1.57,0);head.rotation.y=Math.PI-.09;
-    const face=createFace(head,{hair:7,palette:3,eyes:0,nose:2,mouth:6,ears:0,eyeColor:1});
-    head.updateMatrixWorld(true);
-    head.traverse(part=>{
-      if(!part.isMesh)return;
-      const geom=part.geometry.index?part.geometry.toNonIndexed():part.geometry.clone();
-      append(geom.applyMatrix4(part.matrixWorld),part.material.color);
-    });
-    face.dispose();
-    p(0,.98,0,.54,.59,.34,teal);p(0,.76,0,.55,.10,.36,ink);
-    p(.14,.77,.20,.13,.095,.07,brass);p(-.14,1.04,.18,.15,.14,.05,steel);
-    p(.14,1.22,.20,.11,.04,.035,edge);p(0,1.32,0,.19,.13,.17,0xb47d57);
-    for(const s of [-1,1]){
-      p(s*.15,.46,s*.08,.22,.52,.25,ink,0,s*.18);p(s*.15,.28,s*.11+.11,.17,.15,.075,steel);
-      p(s*.15,.12,s*.14+.035,.25,.22,.35,0x594f43);
-      p(s*.31,1.205,0,.23,.18,.29,steel);p(s*.35,1.035,.01,.19,.30,.23,teal,s*.16);
-      p(s*.35,.92,.13,.18,.17,.25,0x544b43);p(s*.35,.94,.25,.15,.13,.14,0xc2936b);
-    }
-    for(const s of [-1,1]){
-
-      p(s*.142,1.27,0,.12,.092,.36,0xb77844,s*.15);
-      p(s*.19,.965,.177,.09,.1,.04,0x49868b);
-    }
-    p(.22,.77,-.06,.12,.19,.19,0x97704f);
-    p(0,1.04,-.22,.37,.39,.18,steel);
-    p(0,1.12,-.32,.31,.095,.048,teal);
-    p(-.27,.99,.30,.20,.20,.28,steel,0,-.2);
-    p(-.26,.99,.45,.14,.05,.14,0x87d7cc,0,Math.PI/2,drum);
-    for(let i=0;i<3;i++)p(.05+i*.052,1.05,-.318,.024,.13,.024,ink);
-  },fabric));
+  const {pilot,shieldMount,castHand,pose}=buildMarya(baked,fabric,drum);
   parent.add(pilot);
   const shield=new T.Mesh(new T.CylinderGeometry(.76,.76,.04,6),new T.MeshBasicMaterial({color:0x6ee9e2,transparent:true,opacity:.25,depthWrite:false}));
-  shield.rotation.x=Math.PI/2;shield.position.set(-.18,1,.48);pilot.add(shield);
+  shield.rotation.x=Math.PI/2;shield.position.z=.09;shieldMount.add(shield);
   const rim=new T.LineSegments(new T.EdgesGeometry(shield.geometry),new T.LineBasicMaterial({color:0xb2fff4}));
   shield.add(rim);
   const impact=new T.Mesh(new T.RingGeometry(.095,.12,8),new T.MeshBasicMaterial({color:0xffed9c,side:T.DoubleSide}));
-  impact.position.set(-.18,1,.535);pilot.add(impact);
+  impact.position.z=.118;shieldMount.add(impact);
   const plane=baked(p=>{
     p(0,0,0,3.25,.56,.66,teal);p(.91,.23,0,.96,.42,.60,0x425762);
     p(-.16,0,0,1.06,.12,3.85,shell);p(-1.4,.3,0,.44,.69,.12,teal,-.22);
@@ -143,5 +112,5 @@ export function buildRescueModels(parent){
   const flux=new T.Mesh(new T.TorusGeometry(.28,.022,4,12),new T.MeshBasicMaterial({color:0x52ff92}));
   flux.rotation.x=.68;orb.add(flux);const cross=flux.clone();cross.rotation.set(-.8,.7,0);orb.add(cross);
   field.add(orb);box.dispose();drum.dispose();
-  return {pilot,plane,shield,impact,field,orb,drones};
+  return {pilot,plane,shield,impact,field,orb,drones,castHand,pose};
 }
