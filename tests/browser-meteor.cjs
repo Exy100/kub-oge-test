@@ -1,0 +1,142 @@
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const path = require('node:path');
+const {spawn} = require('node:child_process');
+const {chromium} = require('playwright');
+
+(async () => {
+  const root = path.resolve(__dirname,'..');
+  const server = spawn('python3',['-m','http.server','8307','--bind','127.0.0.1'],{cwd:root,stdio:'ignore'});
+  let browser;
+  try {
+    browser = await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+    const page = await browser.newPage({viewport:{width:960,height:640}});
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    page.on('console',msg=>{if(msg.text().includes('Shader Error')) errors.push(msg.text())});
+    await page.addInitScript(()=>{requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27')});
+    await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',
+      body:readFileSync(path.join(root,'game.js'),'utf8')+`
+        window.openMeadow=()=>goToIsland(stages.find(s=>s.locationId==='island.meteor-meadow').index);
+        window.loadedMineral=()=>{
+          const materials=island.getObjectByName('meteor-crystal').material;
+          return materials.every(m=>[m.map,m.bumpMap].every(t=>t.image?.width===768));
+        };
+        window.surfaceDetails=()=>{
+          const core=island.getObjectByName('meteor-crystal');
+          const horns=island.children.filter(mesh=>mesh.name==='meteor-horn');
+          const area=[0,0];
+          for(const mesh of [core,...horns]){
+            const vertices=mesh.geometry.attributes.position;
+            for(const group of mesh.geometry.groups){
+              const tri=new THREE.Triangle();
+              for(let i=group.start;i<group.start+group.count;i+=3){
+                tri.a.fromBufferAttribute(vertices,i);
+                tri.b.fromBufferAttribute(vertices,i+1);
+                tri.c.fromBufferAttribute(vertices,i+2);
+                area[group.materialIndex]+=tri.getArea();
+              }
+            }
+          }
+          const rim=new THREE.Box3().setFromObject(island.getObjectByName('meteor-impact-ring'));
+          const width=mesh=>new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()).x;
+          return {count:horns.length,stone:area[0]/(area[0]+area[1]),crown:horns.slice(0,2).map(width),
+            rim:rim.max.x-rim.min.x,lower:horns.slice(2).map(mesh=>new THREE.Box3().setFromObject(mesh).max.y)};
+        };
+        window.measureMeteor=firstPerson=>{
+          third=!firstPerson;
+          frame(last+16);
+          const body=island.getObjectByName('meteor-crystal');
+          const bounds=new THREE.Box3().setFromObject(body);
+          const vertices=body.geometry.attributes.position;
+          let highest=0;
+          for(let i=1;i<vertices.count;i++) if(vertices.getY(i)>vertices.getY(highest)) highest=i;
+          const tip=new THREE.Vector3().fromBufferAttribute(vertices,highest).applyMatrix4(body.matrixWorld).project(camera);
+          return {height:bounds.max.y,foot:bounds.min.y,tip:[tip.x,tip.y,tip.z]};
+        };
+        window.fireVisible=visible=>{
+          for(const name of ['meteor-flames','meteor-embers']) island.getObjectByName(name).visible=visible;
+        };
+        window.flameHeights=seconds=>{
+          animateTerrain(seconds,reducedHandMotion.matches);
+          const flames=island.getObjectByName('meteor-flames'),matrix=new THREE.Matrix4();
+          return Array.from({length:flames.count},(_,i)=>{
+            flames.getMatrixAt(i,matrix);
+            return new THREE.Vector3().setFromMatrixScale(matrix).y;
+          });
+        };
+        window.meteorFrame=seconds=>{
+          animateTerrain(seconds,reducedHandMotion.matches);
+          renderer.render(scene,camera);
+          return {dust:island.getObjectByName('meteor-dust').visible,pixels:renderer.domElement.toDataURL()};
+        };
+        window.checkSurfaceFlow=()=>{
+          const material=island.getObjectByName('meteor-crystal').material[1];
+          animateTerrain(3,false);
+          const canvas=document.createElement('canvas');
+          canvas.width=renderer.domElement.width;
+          canvas.height=renderer.domElement.height;
+          const ctx=canvas.getContext('2d',{willReadFrequently:true});
+          function shot(t){
+            material.userData.arcClock.value=t;
+            renderer.render(scene,camera);
+            ctx.drawImage(renderer.domElement,0,0);
+            return ctx.getImageData(0,0,canvas.width,canvas.height).data;
+          }
+          const first=shot(1.3),next=shot(2.4);
+          material.visible=false;
+          const bare=shot(2.4);
+          material.visible=true;
+          let moving=0;
+          for(let i=0;i<next.length;i+=4){
+            if(first[i]===next[i] && first[i+1]===next[i+1] && first[i+2]===next[i+2]) continue;
+            if(bare[i]===next[i] && bare[i+1]===next[i+1] && bare[i+2]===next[i+2]) return false;
+            moving++;
+          }
+          return moving>10;
+        };
+        window.leaveMeadow=()=>{goToIsland(stage.index-1);return typeof animateTerrain};
+      `}));
+    await page.goto('http://127.0.0.1:8307/game.html');
+    await page.locator('#play').click();
+    await page.evaluate(()=>openMeadow());
+    await page.waitForFunction(()=>loadedMineral(),null,{polling:50});
+    const details=await page.evaluate(()=>surfaceDetails());
+    console.log(details);
+    assert.equal(details.count,5);
+    assert.ok(Math.abs(details.stone-1/3)<.035);
+    assert.ok(details.crown.every(width=>width>4.4));
+    assert.ok(details.lower.every(y=>y<6.6));
+    assert.ok(details.rim>10);
+    for(const firstPerson of [false,true]){
+      const result=await page.evaluate(mode=>measureMeteor(mode),firstPerson);
+      assert.ok(Math.abs(result.height-6*1.7)<1e-5);
+      assert.equal(result.foot,0);
+      assert.ok(result.tip[0]>0 && result.tip.every(value=>Math.abs(value)<1));
+    }
+    assert.ok(await page.evaluate(()=>checkSurfaceFlow()));
+    const sample=time=>page.evaluate(seconds=>meteorFrame(seconds),time);
+    const heights=t=>page.evaluate(seconds=>flameHeights(seconds),t);
+    const frames=await page.evaluate(()=>Array.from({length:120},(_,i)=>flameHeights(i*.5)));
+    assert.equal(frames[0].length,8);
+    const ranges=frames[0].map((_,index)=>frames.map(row=>row[index]));
+    for(const values of ranges)assert.ok(Math.max(...values)-Math.min(...values)>.10);
+    assert.ok(frames.some(row=>Math.max(...row)-Math.min(...row)>.32));
+    await page.evaluate(()=>fireVisible(false));
+    const rest=await sample(0), rising=await sample(3), crest=await sample(5.6);
+    assert.equal(rest.dust,false);
+    assert.equal(crest.dust,true);
+    assert.notEqual(rest.pixels,rising.pixels);
+    assert.deepEqual(await sample(8),rest);
+    await page.evaluate(()=>fireVisible(true));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.deepEqual(await heights(1),await heights(7));
+    assert.deepEqual(await sample(2),await sample(5.6));
+    assert.equal((await sample(6)).dust,false);
+    assert.equal(await page.evaluate(()=>leaveMeadow()),'undefined');
+    await page.evaluate(()=>openMeadow());
+    await page.waitForFunction(()=>loadedMineral(),null,{polling:50});
+    assert.deepEqual(errors,[]);
+    console.log('PASS meteor height, arrival cameras, surface textures, pulse, reduced motion and re-entry.');
+  } finally { await browser?.close();server.kill(); }
+})().catch(error=>{console.error(error);process.exitCode=1});
