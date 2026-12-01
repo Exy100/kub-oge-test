@@ -19,7 +19,12 @@ function landing(start,yaw,clear){
   return best;
 }
 
-export function createBugEncounter(index,{g,walk,pose},center,clear=()=>true,trail){
+// Same ground grid as melee contact, including the four diagonals.
+export function adjacentCells(a,b){
+  return Math.abs(Math.round(a.x)-Math.round(b.x))<=1 && Math.abs(Math.round(a.z)-Math.round(b.z))<=1;
+}
+
+export function createBugEncounter(index,{g,walk,pose,alert},center,clear=()=>true,trail){
   const green=index===1, patrol=createBugPatrol(index,trail);
   let distance=0,clock=0,ready=true,hold=0,duration=0,bearing=0,impact=false;
   let hop=null,shove=null,bracing=false;
@@ -31,14 +36,27 @@ export function createBugEncounter(index,{g,walk,pose},center,clear=()=>true,tra
     sample(d,side,forward,out){return out.set(this.dx*d+side,0,this.dz*d+forward)}
   };
   function position(){
-    g.rotation.y=patrol.sample(distance,0,0,g.position);g.position.x+=center;
+    const yaw=patrol.sample(distance,0,0,g.position);g.position.x+=center;return yaw;
   }
-  position();
-  function notice(player,hit){
+  let routeYaw=position();
+  g.rotation.y=routeYaw;
+  alert.clear();
+  function towards(player){
     const dx=player.x-g.position.x,dz=player.z-g.position.z;
-    const localX=dx*Math.cos(g.rotation.y)-dz*Math.sin(g.rotation.y);
-    const localZ=dx*Math.sin(g.rotation.y)+dz*Math.cos(g.rotation.y);
-    bearing=Math.max(-1.25,Math.min(1.25,Math.atan2(localX,localZ)));
+    return dx*dx+dz*dz<1e-8?g.rotation.y:Math.atan2(dx,dz);
+  }
+  function angleTo(yaw){return Math.atan2(Math.sin(yaw-g.rotation.y),Math.cos(yaw-g.rotation.y))}
+  function updateFacing(player,dt,reduced){
+    const near=adjacentCells(player,g.position);
+    const target=near?towards(player):routeYaw;
+    const delta=angleTo(target);
+    const step=dt*(green?14:11);
+    g.rotation.y+=Math.max(-step,Math.min(step,delta));
+    if(near)bearing=Math.max(-1.25,Math.min(1.25,angleTo(target)));
+    alert.update(near,dt,reduced);
+  }
+  function notice(player,hit){
+    bearing=Math.max(-1.25,Math.min(1.25,angleTo(towards(player))));
     impact=hit;bracing=false;ready=false;hold=duration=green?(hit?.32:.43):(hit?.48:.38);
   }
   function hit(player,hitNumber){
@@ -80,6 +98,7 @@ export function createBugEncounter(index,{g,walk,pose},center,clear=()=>true,tra
     if(hold>0){
       const pause=Math.min(dt,hold);hold-=pause;dt-=pause;
       advanceHop(pause,reduced);
+      updateFacing(player,pause,reduced);
       const t=1-hold/duration;
       const weight=reduced?.8:Math.min(1,.3+t*4,.30+(1-t)*3);
       const recoil=impact && !reduced ? Math.max(0,1-t*2.5) : 0;
@@ -93,7 +112,9 @@ export function createBugEncounter(index,{g,walk,pose},center,clear=()=>true,tra
       const gap=Math.hypot(dx,dz),step=Math.min(dt*1.8,gap);
       if(gap>0){
         g.position.x+=dx*step/gap;g.position.z+=dz*step/gap;
-        // Keep facing the trail while stepping back, including on a sideways landing.
+        const elapsed=step/1.8;
+        updateFacing(player,elapsed,reduced);
+        // Express the return step in the beetle’s current facing direction.
         const c=Math.cos(g.rotation.y),s=Math.sin(g.rotation.y);
         returnSteps.dx=(dx*c-dz*s)/gap;returnSteps.dz=(dx*s+dz*c)/gap;
         returnStride+=step;walk(returnSteps,returnStride,0,reduced);
@@ -102,7 +123,9 @@ export function createBugEncounter(index,{g,walk,pose},center,clear=()=>true,tra
       returnPath.pop();dt-=step/1.8;
     }
     distance+=patrol.distanceAt(clock+dt)-patrol.distanceAt(clock);clock+=dt;
-    position();walk(patrol,distance,g.rotation.y,reduced);
+    routeYaw=position();
+    updateFacing(player,dt,reduced);
+    walk(patrol,distance,g.rotation.y,reduced,routeYaw);
   }
   return {update,hit,advanceHop,shoveVelocity};
 }

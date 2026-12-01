@@ -1,4 +1,4 @@
-import { createForgeBugs } from './quests/forge-bugs.js?v=4';
+import { createForgeBugs } from './quests/forge-bugs.js?v=5';
 import * as THREE from './vendor/three.module.js';
 import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue, forgeBrief } from './forge-state.js?v=8';
 import { createRobokuznets } from './world/robokuznets.js?v=4';

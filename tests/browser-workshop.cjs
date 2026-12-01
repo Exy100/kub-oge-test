@@ -392,7 +392,7 @@ const {chromium} = require('playwright');
     await at(193,-7);
     assert.deepEqual(await arch(),{signs:1,open:true,destination:'Перейти в Кузницу байтов'});
     await press('KeyE');assert.equal(await index(),3);
-    assert.equal(await objective(),'Собери биты и создай байты');
+    assert.equal(await objective(),'Поговори с Робокузнецом у верстака.');
     await at(86,6);await press('KeyE');assert.equal(await index(),2);
     assert.deepEqual(await reward(),earned);
     await click('#reset');await click('#restart-confirm');
