@@ -20,7 +20,8 @@ const {chromium} = require('playwright');
         window.openMeadow=()=>goToIsland(stages.find(s=>s.locationId==='island.meteor-meadow').index);
         window.loadedMineral=()=>{
           const materials=island.getObjectByName('meteor-crystal').material;
-          return materials.every(m=>[m.map,m.bumpMap].every(t=>t.image?.width===768));
+          return materials.every(m=>[m.map,m.bumpMap].every(t=>t.image?.width===768)) &&
+            island.getObjectByName('amethyst-interior').material.emissiveMap.image?.width===512;
         };
         window.surfaceDetails=()=>{
           const core=island.getObjectByName('meteor-crystal');
@@ -56,6 +57,23 @@ const {chromium} = require('playwright');
           renderer.render(scene,camera);
           return {dust:island.getObjectByName('meteor-dust').visible,pixels:renderer.domElement.toDataURL()};
         };
+        window.glowDetails=()=>{
+          const meshes=island.children.filter(m=>m.name==='meteor-crystal' || m.name==='meteor-horn');
+          const cores=meshes.map(m=>m.getObjectByName('amethyst-interior'));
+          const peaks=[];
+          let step=0,previous=0;
+          for(let i=0;i<36*60;i++){
+            animateTerrain(i/60,reducedHandMotion.matches);
+            const level=cores[0].material.emissiveIntensity;
+            if(i) step=Math.max(step,Math.abs(level-previous));
+            previous=level;
+            const slot=Math.floor(i/540);
+            peaks[slot]=Math.max(peaks[slot]||0,level);
+          }
+          return {peaks,step,shells:meshes.every(m=>m.material[1].transparent &&
+            m.material[1].opacity>0 && m.material[1].opacity<1 && !m.material[1].depthWrite),
+            cores:cores.every(m=>m.material.depthWrite && !m.material.transparent)};
+        };
         window.leaveMeadow=()=>{goToIsland(stage.index-1);return typeof animateTerrain};
       `}));
     await page.goto('http://127.0.0.1:8307/game.html');
@@ -75,13 +93,18 @@ const {chromium} = require('playwright');
       assert.equal(result.foot,0);
       assert.ok(result.tip[0]>0 && result.tip.every(value=>Math.abs(value)<1));
     }
+    const glow=await page.evaluate(()=>glowDetails());
+    assert.ok(glow.shells && glow.cores);
+    assert.ok(glow.step<.04 && glow.step>0);
+    assert.ok(Math.max(...glow.peaks)-Math.min(...glow.peaks)>.001);
     const sample=time=>page.evaluate(seconds=>meteorFrame(seconds),time);
     const rest=await sample(0), rising=await sample(3), crest=await sample(5.6);
     assert.equal(rest.dust,false);
     assert.equal(crest.dust,true);
     assert.notEqual(rest.pixels,rising.pixels);
-    assert.deepEqual(await sample(8),rest);
+    assert.deepEqual(await sample(0),rest);
     await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal((await page.evaluate(()=>glowDetails())).step,0);
     assert.deepEqual(await sample(2),await sample(5.6));
     assert.equal((await sample(6)).dust,false);
     assert.equal(await page.evaluate(()=>leaveMeadow()),'undefined');
