@@ -73,14 +73,13 @@ function plate(parent,name,outline,depth,material,z=0,bevel=.011,recess){
 }
 
 function lockFrame(){
-  // Draw four segmented rails, a travelling edge highlight and an afterimage
-  // on one transparent quad. All distances are local to the square.
+  // The idle corners and both contact traces share one transparent quad.
   const material=new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,
-    uniforms:{clock:{value:0},closure:{value:0},confirm:{value:0}},
+    uniforms:{travel:{value:0},closure:{value:0},confirm:{value:0}},
     vertexShader:'varying vec2 p; void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:`
-      varying vec2 p; uniform float clock,closure,confirm;
+      varying vec2 p; uniform float travel,closure,confirm;
       void main(){
         vec2 a=abs(p);
         float side=max(a.x,a.y), r=.73-.17*closure;
@@ -88,14 +87,19 @@ function lockFrame(){
         float aa=max(fwidth(side),.008);
         float core=1.-smoothstep(.015,.015+aa,d);
         float halo=exp(-d*33.);
-        float along=a.x>a.y ? p.y*sign(p.x) : -p.x*sign(p.y);
-        float cell=smoothstep(.04,.22,abs(fract((along/r+1.)*4.+.5)-.5));
-        float corner=smoothstep(.64,.88,min(a.x,a.y)/r);
-        float head=pow(.5+.5*cos(3.14159*(along/r-clock)),8.);
-        float echo=confirm*exp(-abs(side-r-.08-.11*(1.-confirm))*52.);
-        float cornerRail=corner*exp(-abs(side-r-.056)*80.);
-        float alpha=core*(.59+.41*cell)+.31*halo+.57*echo+.63*cornerRail;
-        vec3 ink=mix(vec3(.07,.77,.9),vec3(.83,1.,.98),clamp(head*.62+confirm*.8,0.,1.));
+        // Two traces start at the jaws (left/right edge midpoints) and
+        // meet at the top/bottom midpoints. Only a confirmed hit fills the gaps.
+        float along=min(a.x,a.y)/r;
+        float path=a.x>a.y ? along : 2.-along;
+        float corner=smoothstep(.62,.78,along);
+        float front=2.1*travel;
+        float traced=confirm*(1.-smoothstep(front-.07,front+.07,path));
+        float tip=confirm*exp(-24.*abs(path-front));
+        float rails=max(corner*(.53+.34*closure),traced);
+        // A tight cyan runner draws in on each jaw before the copper hit.
+        float charge=closure*(1.-confirm)*exp(-22.*abs(path-(.97-.77*closure)));
+        float alpha=rails*(core+.25*halo)+tip*.60*halo+charge*(core+.30*halo);
+        vec3 ink=mix(vec3(.08,.76,.88),vec3(.82,1.,.98),clamp(tip+traced*.45,0.,1.));
         gl_FragColor=vec4(ink,clamp(alpha,0.,1.));
       }`});
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(.29,.29),material);

@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 
-import {createBlocker} from './world/blocker.js?v=2';
+import {createBlocker} from './world/blocker.js?v=4';
+import {createBlockerImpact} from './world/blocker-impact.js';
 import {BLOCKER_ID} from './catalog/blocker.js';
 import {createWoodcuttingAxe} from './world/woodcutting-axe.js';
 
@@ -120,7 +121,7 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     }else staff.tip.getWorldPosition(muzzle);
     return muzzle;
   }
-  let axe,viewAxe,blocker;
+  let axe,viewAxe,blocker,impact;
   function equipAxe(){
     axe=createWoodcuttingAxe();axe.position.copy(wand.root.position);axe.rotation.copy(wand.root.rotation);elbow.add(axe);
     viewAxe=axe.clone();viewAxe.position.set(0,0,0);viewAxe.rotation.set(0,Math.PI,0);viewRig.add(viewAxe);
@@ -131,7 +132,8 @@ export function equipGatheringWand({character,camera,scene,renderer}){
   // instead of ending as a floating sleeve directly above the HUD.
   const armRoot=new THREE.Group();armRoot.name='first-person-arm';viewScene.add(armRoot);
   function armPart(name,material){const part=new THREE.Mesh(armGeometry,material);part.name=name;armRoot.add(part);return part}
-  const upper=armPart('upper-sleeve',jacket),lower=armPart('forearm-sleeve',jacket),cuff=armPart('wrist-cuff',cuffMaterial),forearm=armPart('forearm-skin',skin);
+  armPart('upper-sleeve',jacket);armPart('forearm-sleeve',jacket);
+  armPart('wrist-cuff',cuffMaterial);armPart('forearm-skin',skin);
   const elbowCap=new THREE.Mesh(handGeometry,jacket);elbowCap.scale.setScalar(.054);armRoot.add(elbowCap);
   const origin=new THREE.Vector3(),bend=new THREE.Vector3(),wrist=new THREE.Vector3(),seam=new THREE.Vector3(),cuffEnd=new THREE.Vector3(),direction=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
   function link(mesh,a,b,radius){mesh.position.copy(a).lerp(b,.5);direction.subVectors(b,a);mesh.scale.set(radius,direction.length(),radius);mesh.quaternion.setFromUnitVectors(up,direction.normalize())}
@@ -141,7 +143,7 @@ export function equipGatheringWand({character,camera,scene,renderer}){
   const contactTime=.27, strikeDuration=.64;
   let strikeTime=strikeDuration,contact=null,strikeTool='wand',confirmed=false;
   const smooth=THREE.MathUtils.smoothstep;
-  function poseArm(motion,power,wind=0,cut=0,wristCut=0,blocking=false){
+  function poseArm(motion,power,wind=0,cut=0,wristCut=0){
     const narrow=Math.min(1,camera.aspect/1.42),size=.42*Math.max(.6,Math.min(1,camera.aspect/1.1));
     viewRig.scale.setScalar(size);viewRig.position.set(.28*narrow+motion.x,-.1+motion.y+power*.025,-.83+motion.z-power*.055);
     viewRig.rotation.set(-.2-power*.13,.12,.16+motion.roll-power*.035);
@@ -158,20 +160,20 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     viewRig.position.z+=.055*cast.draw-.135*cast.extend+.055*cast.recoil;
     viewRig.rotation.x+=.20*cast.draw-.77*cast.extend+.21*cast.recoil;
     viewRig.rotation.z+=-.19*cast.draw+.16*cast.extend-.08*cast.recoil;
-    if(blocking){
-      viewRig.position.x=(.395+.075*wind-.10*cut)*size+motion.x*.3;
-      viewRig.position.y=-.175+motion.y+.008*wind;
-      viewRig.position.z=-.83+motion.z-.035*cut;
-      viewRig.rotation.set(-.09-.09*wind,.035,.045-.075*cut);
-    }
-    viewRig.updateMatrixWorld(true);wrist.set(.05,-.065,.09);viewRig.localToWorld(wrist);
     origin.set(.72*Math.max(.5,narrow),-.38,-.04);bend.set(.58*Math.max(.5,narrow),-.25,-.34);
     bend.x+=narrow*(.035*wind-.15*cut);bend.y+=.055*wind-.015*cut;
     bend.x+=narrow*(.023*cast.draw-.07*cast.extend);
     bend.z+=.025*cast.draw-.074*cast.extend+.023*cast.recoil;
+    solveSleeve(viewRig,armRoot);
+  }
+  function solveSleeve(hand,sleeve){
+    // Resolve the wrist in the sleeve's own coordinates, including the
+    // reflected left rig. The two elbows can now follow separate trajectories.
+    wrist.set(.05,-.065,.09);hand.localToWorld(wrist);sleeve.worldToLocal(wrist);
+    const [upper,lower,cuff,forearm,cap]=sleeve.children;
     seam.copy(bend).lerp(wrist,.64);cuffEnd.copy(bend).lerp(wrist,.73);
     link(upper,origin,bend,.075);link(lower,bend,seam,.05);link(cuff,seam,cuffEnd,.048);link(forearm,cuffEnd,wrist,.033);
-    elbowCap.position.copy(bend);
+    cap.position.copy(bend);
   }
   poseArm({x:0,y:0,z:0,roll:0},0);
   for(let i=0;i<3;i++){const finger=new THREE.Mesh(handGeometry,glove);finger.scale.set(.025,.025,.055);finger.position.set(-.035,-.065+i*.035,-.014);viewRig.add(finger)}
@@ -196,29 +198,47 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     }
     const parts=[model.left,model.right,model.frame,mirror,rightView,frameView,model.fingers];
     function visible(show){for(const part of parts)part.visible=show}
-    return {visible,pose(time,wind,cut,reduced){
-      const snap=smooth(strikeTime,.15,contactTime)-smooth(strikeTime,.35,.61);
-      // First person: squeeze both halves towards the centre. The left arm
-      // takes the load while the right jaw closes against its fixed stop.
-      const size=viewRig.scale.x;
-      leftRig.position.copy(viewRig.position);leftRig.rotation.copy(viewRig.rotation);leftRig.scale.copy(viewRig.scale);
-      for(let i=0;i<armRoot.children.length;i++){
-        const from=armRoot.children[i],to=leftArm.children[i];
-        to.position.copy(from.position);to.quaternion.copy(from.quaternion);to.scale.copy(from.scale);
-      }
-      for(const [joint,fore,half,side] of [[leftShoulder,leftElbow,model.left,-1],[shoulder,elbow,model.right,1]]){
-        joint.rotation.set(.87+.27*cut-.09*wind,0,side*(-.07-.27*cut));
-        fore.rotation.set(.56-.2*cut,0,0);
-        half.quaternion.copy(joint.quaternion).multiply(fore.quaternion).invert();
-        half.rotateX(-.12);
-      }
-      model.pivot.rotation.z=viewPivot.rotation.z=(reduced?.16:.38)*snap;
-      center(model.frame,model.left,model.right);center(frameView,leftView,rightView);
-      frameView.scale.setScalar(size);
+    function viewHand(hand,sleeve,size,narrow,motion,inward,advance,lift,tilt){
+      hand.scale.setScalar(size);
+      hand.position.set((.40-inward)*size+motion.x*.25,(-.39+lift)*size+motion.y,-.83+motion.z-advance);
+      hand.rotation.set(-.09+tilt,.035,.045-inward*.38);
+      origin.set(.72*narrow,-.38,-.04);
+      bend.set(.58*narrow-inward*size*.55,-.25+lift*size*.5,-.34-advance*.52);
+      solveSleeve(hand,sleeve);
+    }
+    function worldHand(joint,fore,half,side,inward,advance,tilt){
+      joint.rotation.set(.87+advance*3,0,side*(-.07-1.45*inward));
+      fore.rotation.set(.56-advance*2.1,0,0);
+      half.quaternion.copy(joint.quaternion).multiply(fore.quaternion).invert();
+      half.rotateX(-.12+tilt);
+    }
+    return {visible,pose(motion,reduced){
+      // Hold the confirmed bite for 45 ms, then ease back onto the shared
+      // recovery clock. Damage, audio, the flash and the next strike stay on time.
+      const lock=confirmed && !reduced ? Math.min(.045,Math.max(0,strikeTime-contactTime))*(1-smooth(strikeTime,.315,.40)) : 0;
+      const t=strikeTime-lock, gain=reduced?.32:1;
+      const brace=(smooth(t,0,.12)-smooth(t,.39,.62))*gain;
+      const draw=(smooth(t,.045,.145)-smooth(t,.145,.24))*gain;
+      const press=(smooth(t,.145,contactTime)-smooth(t,.36,strikeDuration))*gain;
+      const squeeze=smooth(t,.18,contactTime)-smooth(t,.36,.60);
+      const yieldBack=confirmed?(smooth(strikeTime,contactTime,.302)-smooth(strikeTime,.302,.385))*gain:0;
+      const overrun=confirmed?0:(smooth(t,contactTime,.335)-smooth(t,.335,.53))*gain;
+      const leftIn=.073*brace-.032*yieldBack, leftReach=.082*brace-.042*yieldBack;
+      const rightIn=.148*press-.025*draw+.053*overrun, rightReach=.114*press-.038*draw+.036*overrun;
+      const size=.42*Math.max(.6,Math.min(1,camera.aspect/1.1)),narrow=Math.max(.5,Math.min(1,camera.aspect/1.42));
+      viewHand(leftRig,leftArm,size,narrow,motion,leftIn,leftReach,.032*brace,-.065*brace+.12*yieldBack);
+      viewHand(viewRig,armRoot,size,narrow,motion,rightIn,rightReach,.05*draw-.015*press,.13*draw-.17*press);
+      worldHand(leftShoulder,leftElbow,model.left,-1,leftIn,leftReach,-.065*brace+.12*yieldBack);
+      worldHand(shoulder,elbow,model.right,1,rightIn,rightReach,.13*draw-.17*press);
+      body.rotation.y+=.045*draw-.085*press;
+      const latch=confirmed?(smooth(t,contactTime,.335)-smooth(t,.335,.41))*gain:0;
+      model.pivot.rotation.z=viewPivot.rotation.z=.39*gain*squeeze-.095*draw+.095*overrun+.12*latch;
+      center(model.frame,model.left,model.right);
+      frameView.position.set(0,0,-.83);frameView.scale.setScalar(size);
       const uniforms=model.frame.material.uniforms;
-      uniforms.clock.value=reduced?0:time*.9+snap*.8;
-      uniforms.closure.value=snap;
-      uniforms.confirm.value=confirmed?1-smooth(strikeTime,contactTime,.52):0;
+      uniforms.closure.value=squeeze;
+      uniforms.confirm.value=confirmed?1-smooth(strikeTime,.39,.54):0;
+      uniforms.travel.value=uniforms.confirm.value>0?(reduced?1:smooth(strikeTime,contactTime,.345)):0;
     },dispose(){
       const resources=new Set();
       for(const part of [model.left,model.right,model.frame,model.fingers])part.traverse(mesh=>{
@@ -230,8 +250,12 @@ export function equipGatheringWand({character,camera,scene,renderer}){
   }
   const flights=[];const endpoint=new THREE.Vector3();let elapsed=1,enabled=true,firstPerson=false;
   function destination(){if(firstPerson){viewScene.updateMatrixWorld(true);viewWand.tip.getWorldPosition(endpoint);camera.updateMatrixWorld(true);camera.localToWorld(endpoint)}else{character.root.updateMatrixWorld(true);wand.tip.getWorldPosition(endpoint)}return endpoint}
-  function clear(){staffCycle.clear();bolt?.clear();strikeTime=strikeDuration;contact=null;for(const f of flights)scene.remove(f.mesh);flights.length=0;elapsed=1}
+  function clear(){staffCycle.clear();bolt?.clear();impact?.clear();strikeTime=strikeDuration;contact=null;for(const f of flights)scene.remove(f.mesh);flights.length=0;elapsed=1}
   return {wand,viewWand,viewScene,tipPosition:destination,
+    blockerImpact(body){
+      if(!impact)impact=createBlockerImpact(scene);
+      impact.trigger(body,character.root);
+    },
     fire(aim){
       let shot;
       return staffCycle.start(()=>{
@@ -272,8 +296,9 @@ export function equipGatheringWand({character,camera,scene,renderer}){
         strikeTime=Math.min(strikeDuration,strikeTime+Math.max(0,dt));
         if(contact && strikeTime>=contactTime){const apply=contact;contact=null;confirmed=apply()===true}
       }
+      impact?.update(strikeTime-contactTime,reducedMotion);
       let wind=0,cut=0,wristCut=0;
-      if(strikeTime<strikeDuration){
+      if(!blocking && strikeTime<strikeDuration){
         const t=strikeTime,amplitude=reducedMotion?.32:1;
         wind=(smooth(t,0,.15)-smooth(t,.15,contactTime))*amplitude;
         cut=(smooth(t,.15,.31)-smooth(t,.36,strikeDuration))*amplitude;
@@ -305,8 +330,9 @@ export function equipGatheringWand({character,camera,scene,renderer}){
         axe.rotation.x=-.85-swing*.9;viewAxe.rotation.x=-swing*.82;
       }
       if(active)armClock+=Math.max(0,dt);
-      poseArm(handMotion({dt,dx,dz,yaw,pitch,grounded,active,reducedMotion}),power,wind,cut,wristCut,blocking);
-      if(blocking)blocker.pose(armClock,wind,cut,reducedMotion);
+      const motion=handMotion({dt,dx,dz,yaw,pitch,grounded,active,reducedMotion});
+      if(blocking)blocker.pose(motion,reducedMotion);
+      else poseArm(motion,power,wind,cut,wristCut);
       if(staff){
         if(ranged)staff.setFill(fill,reducedMotion?0:armClock);
         if(staffCycle.elapsed<STAFF_ATTACK.effectEnd){
@@ -319,7 +345,7 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     },
     render(){if(!firstPerson||!enabled)return;viewCamera.aspect=camera.aspect;viewCamera.updateProjectionMatrix();const auto=renderer.autoClear;renderer.autoClear=false;renderer.clearDepth();renderer.render(viewScene,viewCamera);renderer.autoClear=auto},
     clear,
-    dispose(){clear();blocker?.dispose();if(staff){
+    dispose(){clear();impact?.dispose();blocker?.dispose();if(staff){
       staffGrip.removeFromParent();viewStaff.removeFromParent();staff.dispose();
       bolt.dispose();
     }if(axe){axe.removeFromParent();viewAxe.removeFromParent();axe.geometry.dispose();axe.material.dispose()}elbow.remove(wand.root);wand.dispose();viewWand.dispose();handGeometry.dispose();armGeometry.dispose();skin.dispose();cuffMaterial.dispose();glove.dispose();jacket.dispose()},
