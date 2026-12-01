@@ -1,6 +1,6 @@
 import { workshopModels } from '../world/repair-models.js?v=8';
 import { createBugEncounter } from '../world/bug-encounter.js?v=3';
-import { inWandArc } from './workshop.js?v=20';
+import { inWandArc } from './workshop.js?v=21';
 import { orangeBug, UNARMED_DAMAGE } from '../catalog/bugs.js';
 import { STAFF_ATTACK } from '../catalog/pulse-staff.js';
 import { diagnostics } from './forge-tasks.js';
@@ -79,10 +79,11 @@ export function createForgeBugs({scene,geometry,player,camera,state,dialog,pause
     },
     attack(wand=false,damage=UNARMED_DAMAGE){
       const i=nearBug(false,wand);
-      if(i<0 || performance.now()-lastHit<250)return;
+      if(i<0 || performance.now()-lastHit<250)return false;
       lastHit=performance.now();
       if(!wand)onHit();
       hit(i,damage);
+      return true;
     },
     pulseHit(caster,applyDamage){
       let nearest=caster.far, index=-1;

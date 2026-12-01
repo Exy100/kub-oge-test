@@ -274,10 +274,11 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
       if(state.bugs[j].phase!=='running')return false;
       return !withWand || inWandArc(player.position,player.rotation.y,bugs[j].g.position);
     },withWand?Infinity:3.2);
-    if(i<0){if(!withWand)notify('Подойди ближе к бегущему багу.');return}
-    if(time-lastHit<.25)return;
+    if(i<0){if(!withWand)notify('Подойди ближе к бегущему багу.');return false}
+    if(time-lastHit<.25)return false;
     lastHit=time;if(!withWand)onHit();
     damageBug(i,damage);
+    return true;
   }
   function pulseHit(caster,applyDamage){
     let nearest=caster.far, target=-1;
