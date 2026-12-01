@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.js';
+import {buildGrabber} from './grabber.js';
 import {createFace,makeSoftBox} from '../character-face.js?v=19';
 
 // Bake static pieces into one vertex-coloured surface per articulated part.
@@ -67,47 +68,7 @@ export function buildRescueModels(parent){
     geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
     return new T.Mesh(geometry,material);
   }
-  const hull=baked((p,plate)=>{
-    const side=(points,s)=>points.map(([x,y])=>[s*x,y]);
-    const cheek=[[.15,-.22],[.28,-.08],[.39,-.08],[.47,-.22],[.40,-.34],[.22,-.34]];
-    plate([[-.40,.24],[.40,.24],[.47,.01],[.32,-.33],[.20,-.43],[-.20,-.43],[-.32,-.33],[-.47,.01]],-.34,.25,0x423e37,.046);
-    plate([[-.49,.16],[-.36,.40],[-.22,.52],[.23,.52],[.41,.40],[.52,.16],[.43,.055],[.28,.07],[.18,.15],[-.17,.15],[-.29,.035],[-.44,.06]],-.31,.39,0xbab6ad,.04,-.57);
-    plate([[-.25,.515],[.20,.515],[.29,.47],[-.31,.47]],-.22,.35,0xcfc5ad,.014,-.57);
-    plate([[-.21,-.29],[.21,-.29],[.14,-.41],[-.14,-.41]],-.04,.34,steel,.016);
-    for(const s of [-1,1]){
-      plate(side(cheek,s),-.12,.35,0x777266,.026);
-      p(s*.305,-.345,.08,.19,.12,.20,ink,0,0,drum);
-      p(s*.305,-.41,.08,.16,.055,.16,brass,0,0,drum);
-      p(s*.44,.07,.14,.24,.15,.24,ink,0,Math.PI/2,drum);
-      for(let i=0;i<3;i++)p(s*.25,.18-i*.075,-.398,.18,.029,.025,ink);
-      // Fine exposed-metal cuts following the inclined forehead.
-      plate(side([[.29,.29],[.32,.32],[.40,.36],[.34,.314]],s),.432,.433,0x786d5c,0,-.57);
-      plate(side([[.31,.294],[.35,.322],[.39,.34]],s),.433,.434,edge,0,-.57);
-    }
-    // The emitter sits inside a deep stepped octagonal socket under the brow.
-    for(const [radius,z,color] of [[.398,.261,0x292724],[.35,.293,0x615548],[.302,.319,0x211e1b],[.26,.343,0xb37229]]){
-      p(0,-.043,z,radius,.042,radius,color,0,Math.PI/2,drum);
-    }
-  });
-  const claws=[-1,1].map(s=>baked((p,plate)=>{
-    function armour(contour,back,front,tint,bevel){
-      plate(contour.map(([x,y])=>[s*x,y]),back,front,tint,bevel);
-    }
-    armour([[-.055,.09],[.11,.17],[.33,.10],[.43,-.08],[.36,-.24],[.25,-.19],[.19,-.024],[.05,.015]],-.14,.11,ink,.028);
-    armour([[.052,.12],[.17,.23],[.33,.17],[.46,-.025],[.40,-.17],[.29,-.13],[.22,.015],[.045,.044]],-.16,.17,0xbfbab0,.03);
-    armour([[.32,-.11],[.46,-.075],[.49,-.26],[.36,-.50],[.29,-.46],[.29,-.30]],-.08,.16,0x817b70,.026);
-    armour([[.29,-.40],[.36,-.48],[.23,-.64],[-.092,-.714],[.10,-.565]],-.025,.205,0xb0a28a,.018);
-    armour([[.21,-.594],[.077,-.634],[.01,-.65],[.14,-.622]],.223,.224,0x5e5447,0);
-    p(s*.085,.048,.265,.23,.10,.23,0x56493a,0,Math.PI/2,drum);
-    p(s*.085,.048,.328,.195,.039,.195,brass,0,Math.PI/2,drum);
-    p(s*.085,.048,.359,.134,.024,.134,0xd0ad6b,0,Math.PI/2,drum);
-  }));
-  const emitters=baked(p=>{
-    for(const [w,z,color] of [[.24,.371,0xff8521],[.171,.383,0xffab28],[.109,.397,0xffe297]]){
-      p(0,-.043,z,w,.018,w,color,0,Math.PI/2,drum);
-    }
-    for(const s of [-1,1])p(s*.305,-.446,.08,.107,.018,.107,0xffad38,0,0,drum);
-  },new T.MeshBasicMaterial({vertexColors:true}));
+  const {hull,claws,optic}=buildGrabber(baked);
   // A radial contact shadow with transparent edges, shared by the entire squad.
   const canvas=document.createElement('canvas');canvas.width=canvas.height=32;
   const ctx=canvas.getContext('2d'),gradient=ctx.createRadialGradient(16,16,0,16,16,16);
@@ -120,10 +81,12 @@ export function buildRescueModels(parent){
   beam.add(new T.Mesh(new T.CylinderGeometry(.009,.009,1,6),new T.MeshBasicMaterial({color:0xfff3bc})));
   const drones=Array.from({length:5},(_,i)=>{
     const body=new T.Group();body.name='grabber-'+(i+1);
-    const hands=claws.map((m,j)=>{const hand=m.clone();hand.position.set((j?1:-1)*.47,.08,.01);body.add(hand);return hand});
-    const eye=emitters.clone(),binding=bindRing.clone();binding.rotation.x=1.2;body.add(hull.clone(),eye,binding);
+    const hands=claws.map(m=>m.clone());
+    const hooks=hands.map(hand=>hand.getObjectByName('grabber-hook'));
+    body.add(...hands);
+    const eye=optic.clone(),binding=bindRing.clone();eye.material=optic.material.clone();binding.rotation.x=1.2;body.add(hull.clone(),eye,binding);
     const shade=shadow.clone(),laser=beam.clone();laser.name='shield-beam';parent.add(body,shade,laser);
-    return {body,hands,eye,shade,laser,binding};
+    return {body,hands,hooks,eye,shade,laser,binding};
   });
 
   const pilot=new T.Group();pilot.name='engineer';

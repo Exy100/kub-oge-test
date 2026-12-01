@@ -1,4 +1,4 @@
-import { createMeadowDefense } from './quests/meadow-defense.js';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=2';
 import { createMeteorJournal } from './quests/meteor-journal.js?v=3';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';

@@ -30,6 +30,9 @@ const {chromium} = require('playwright');
           if(drawWorld)renderer.render(scene,camera);
         };
         window.battle=()=>stage.defense;
+        window.gripperAngles=()=>island.getObjectByName('meadow-defense').children
+          .filter(m=>m.name.startsWith('grabber-') && m.isGroup)
+          .map(m=>m.getObjectByName('grabber-hook').rotation.z);
         window.visibleBeams=()=>island.getObjectByName('meadow-defense').children.some(m=>m.name==='shield-beam' && m.visible);
         window.closeIn=i=>{
           const p=island.getObjectByName('grabber-'+(i+1)).position;
@@ -55,7 +58,10 @@ const {chromium} = require('playwright');
             const pilot=island.getObjectByName('engineer');
             shot.position.copy(pilot.position).add(new THREE.Vector3(1.2,1.48,1.8).applyAxisAngle(new THREE.Vector3(0,1,0),pilot.rotation.y));
             shot.lookAt(pilot.position.x,pilot.position.y+1.04,pilot.position.z);
-          }else if(subject==='robot'){shot.position.copy(m.position).add(new THREE.Vector3(.62,.32,2.35).applyAxisAngle(new THREE.Vector3(0,1,0),m.rotation.y));shot.lookAt(m.position)}
+          }else if(subject==='robot' || subject==='robot-front'){
+            const offset=subject==='robot'?new THREE.Vector3(1.4,.39,2):new THREE.Vector3(0,.05,2.45);
+            shot.position.copy(m.position).add(offset.applyAxisAngle(new THREE.Vector3(0,1,0),m.rotation.y));shot.lookAt(m.position);
+          }
           else {shot.position.set(stage.center+9,4.3,6.1);shot.lookAt(stage.center+2.4,1.3,-2)}
           renderer.render(scene,shot);
           return renderer.domElement.toDataURL('image/jpeg',.92).split(',')[1];
@@ -147,9 +153,15 @@ const {chromium} = require('playwright');
     await page.evaluate(()=>advance(80));
     assert.match(await action.innerText(),/пять «Захватов»/);
     assert.deepEqual((await page.evaluate(()=>battle())).robots.map(r=>r.hp),Array(5).fill(10));
-    if(process.env.DEFENSE_SHOT)
-      writeFileSync(process.env.DEFENSE_SHOT+'-robot.jpg',Buffer.from(await page.evaluate(()=>photo('robot')),'base64'));
-    await page.evaluate(()=>{viewBattle();advance(232)});
+    if(process.env.DEFENSE_SHOT){
+      for(const view of ['robot','robot-front'])
+        writeFileSync(process.env.DEFENSE_SHOT+'-'+view+'.jpg',Buffer.from(await page.evaluate(v=>photo(v),view),'base64'));
+    }
+    await page.evaluate(()=>{viewBattle();advance(147)});
+    const grips=await page.evaluate(()=>gripperAngles());
+    assert.equal(grips.length,5);
+    assert.ok(Math.max(...grips)-Math.min(...grips)>.10,'each drone braces its hooks on its own firing cadence');
+    await page.evaluate(()=>advance(85));
 
     await page.evaluate(()=>advance(2));
     const cast=await page.evaluate(()=>battle());
@@ -169,7 +181,9 @@ const {chromium} = require('playwright');
       if(process.env.DEFENSE_BENCH)console.log('Frame sample',await page.evaluate(()=>frameCosts()));
     }
     const held=cast.robots.findIndex(r=>r.until);
+    const heldAngle=await page.evaluate(i=>gripperAngles()[i],held);
     await page.evaluate(()=>advance(50));
+    assert.equal(await page.evaluate(i=>gripperAngles()[i],held),heldAngle);
     assert.equal((await page.evaluate(()=>battle())).robots[held].motion,cast.robots[held].motion);
     await page.evaluate(()=>advance(130));
     assert.ok((await page.evaluate(()=>battle())).robots[held].motion>cast.robots[held].motion);

@@ -2,7 +2,7 @@ import * as T from '../vendor/three.module.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {inWandArc} from './workshop.js?v=23';
-import {buildRescueModels} from '../world/meadow-rescue-models.js';
+import {buildRescueModels} from '../world/meadow-rescue-models.js?v=2';
 
 const firingAngles=[-1.19,-.69,-.235,.235,.84];
 const TAU=Math.PI*2, arrival=4, interval=10, hold=5;
@@ -66,7 +66,7 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
     pilot.updateWorldMatrix(true,false);
     target.set(-.18,1,.53).applyMatrix4(pilot.matrixWorld);
     for(const [i,drone] of drones.entries()){
-      const robot=state.robots[i], {body,shade,laser,hands}=drone;
+      const robot=state.robots[i], {body,shade,laser,hands,hooks,eye}=drone;
       body.visible=shade.visible=!!robot.hp;laser.visible=false;
       if(!robot.hp)continue;
       positionRobot(robot,i);
@@ -76,17 +76,29 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
       const turn=smooth((age-3-i*.11)/.62);
       face(body,mix(x,pilot.position.x,turn),mix(z,pilot.position.z,turn));
       body.rotation.z=frozen?-.19:reduced?0:.032*Math.sin(robot.motion*2+i);
-      hands.forEach((hand,j)=>{hand.rotation.z=(j?1:-1)*(frozen?.17:.025+.10*(1-turn))});
+      const cadence=(age+i*.47)%2.45;
+      const armed=state.phase==='fight' && !frozen && robot.motion>3;
+      const firing=armed && cadence<.38;
+      const charge=armed ? (firing?1:smooth((cadence-1.85)/.60)) : 0;
+      hands.forEach((hand,j)=>{
+        const side=j?1:-1;
+        hand.rotation.z=side*(frozen?.17:.025+.10*(1-turn));
+        hooks[j].rotation.z=side*(frozen?-.22:reduced?0:.055-.35*charge);
+      });
+      const hit=age<flashUntil && i===lastTarget;
+      eye.material.color.setRGB(1,.77+.23*charge,hit?1:.63+.35*charge);
+      eye.rotation.z=reduced?0:.14*charge;
+      const aperture=.92+.08*charge;
+      eye.scale.set(aperture,aperture,1);
       shade.position.set(body.position.x,.065,body.position.z);
       // Each emitter has its own cadence. Its beam terminates on the shield.
-      if(state.phase==='fight' && !frozen && robot.motion>3 && (age+i*.47)%2.45<.38){
-        emitter.set(0,-.043,.41);body.updateWorldMatrix(true,false);emitter.applyMatrix4(body.matrixWorld);
+      if(firing){
+        emitter.set(0,-.053,.37);body.updateWorldMatrix(true,false);emitter.applyMatrix4(body.matrixWorld);
         laser.position.copy(target).add(emitter).multiplyScalar(.5);
         emitter.subVectors(target,emitter);
         laser.scale.y=emitter.length();laser.quaternion.setFromUnitVectors(up,emitter.normalize());
         laser.visible=true;shield.material.opacity=.48;models.impact.visible=true;
       }
-      drone.eye.scale.setScalar(age<flashUntil && i===lastTarget?1.3:1);
     }
     const since=state.pulse?age-state.pulse.time:Infinity;
     field.visible=!victory && since<hold;
