@@ -19,8 +19,29 @@ const {chromium} = require('playwright');
       body:readFileSync(path.join(root,'game.js'),'utf8')+`
         window.openMeadow=()=>goToIsland(stages.find(s=>s.locationId==='island.meteor-meadow').index);
         window.loadedMineral=()=>{
-          const material=island.getObjectByName('meteor-crystal').material;
-          return [material.map,material.bumpMap].every(texture=>texture.image?.width===768);
+          const materials=island.getObjectByName('meteor-crystal').material;
+          return materials.every(m=>[m.map,m.bumpMap].every(t=>t.image?.width===768));
+        };
+        window.surfaceDetails=()=>{
+          const core=island.getObjectByName('meteor-crystal');
+          const horns=island.children.filter(mesh=>mesh.name==='meteor-horn');
+          const area=[0,0];
+          for(const mesh of [core,...horns]){
+            const vertices=mesh.geometry.attributes.position;
+            for(const group of mesh.geometry.groups){
+              const tri=new THREE.Triangle();
+              for(let i=group.start;i<group.start+group.count;i+=3){
+                tri.a.fromBufferAttribute(vertices,i);
+                tri.b.fromBufferAttribute(vertices,i+1);
+                tri.c.fromBufferAttribute(vertices,i+2);
+                area[group.materialIndex]+=tri.getArea();
+              }
+            }
+          }
+          const rim=new THREE.Box3().setFromObject(island.getObjectByName('meteor-impact-ring'));
+          const width=mesh=>new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()).x;
+          return {count:horns.length,stone:area[0]/(area[0]+area[1]),crown:horns.slice(0,2).map(width),
+            rim:rim.max.x-rim.min.x,lower:horns.slice(2).map(mesh=>new THREE.Box3().setFromObject(mesh).max.y)};
         };
         window.measureMeteor=firstPerson=>{
           third=!firstPerson;
@@ -41,6 +62,13 @@ const {chromium} = require('playwright');
     await page.locator('#play').click();
     await page.evaluate(()=>openMeadow());
     await page.waitForFunction(()=>loadedMineral(),null,{polling:50});
+    const details=await page.evaluate(()=>surfaceDetails());
+    console.log(details);
+    assert.equal(details.count,5);
+    assert.ok(Math.abs(details.stone-1/3)<.035);
+    assert.ok(details.crown.every(width=>width>4.4));
+    assert.ok(details.lower.every(y=>y<6.6));
+    assert.ok(details.rim>10);
     for(const firstPerson of [false,true]){
       const result=await page.evaluate(mode=>measureMeteor(mode),firstPerson);
       assert.ok(Math.abs(result.height-6*1.7)<1e-5);
