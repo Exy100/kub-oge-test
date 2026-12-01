@@ -1,6 +1,7 @@
-import { diagnostics } from './forge-tasks.js?v=2';
+import { memoryReference } from './memory-reference.js';
+import { diagnostics } from './forge-tasks.js?v=3';
 import { FORGE_GOLD } from '../catalog/blocker.js';
-import { forgeBrief } from '../forge-state.js?v=8';
+import { forgeBrief } from '../forge-state.js?v=9';
 import { renderWorkOrder } from './work-order.js?v=2';
 
 const questions=[
@@ -37,6 +38,10 @@ export function talkToRobokuznets(dialog,state,pause,changed){
       task:question?.text??forgeBrief(state),memo:'И 0, и 1 занимают один бит. Восемь битов образуют байт.',
       rewardTitle:finished?'Получено':'За четыре установленных байта',reward:'Блокиратор и '+FORGE_GOLD+' золотых монет.',
       action:state.unlocked?'К открытым вратам':finished?'К контроллерам':'В кузницу'});
+    const handbook=document.createElement('details');
+    handbook.className='smith-handbook';
+    handbook.innerHTML='<summary>Справочник устройства памяти</summary>'+memoryReference(true);
+    dialog.querySelector('.work-order-memo').append(handbook);
     const task=dialog.querySelector('.work-order-task');
     if(!question){
       if(finished){

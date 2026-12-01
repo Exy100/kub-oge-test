@@ -1,4 +1,4 @@
-import { diagnostics } from './quests/forge-tasks.js?v=2';
+import { diagnostics } from './quests/forge-tasks.js?v=3';
 import { orangeBug } from './catalog/bugs.js';
 
 function newBug() {
@@ -13,7 +13,11 @@ function checkGate(state) {
 export function answerBug(state, index, step, choice) {
   const bug = state.bugs[index];
   const task = diagnostics[index]?.tasks[step];
-  if (!bug || bug.hp !== 0 || bug.solved !== step || !task || choice !== task.answer) return false;
+  if (!bug || bug.hp !== 0 || bug.solved !== step || !task) return false;
+  if(task.kind==='calculation'){
+    if(!Array.isArray(choice) || choice.length!==task.fields.length ||
+      !task.fields.every((field,i)=>choice[i]===field[2]))return false;
+  }else if(choice!==task.answer)return false;
   bug.solved++;
   checkGate(state);
   return true;

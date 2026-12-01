@@ -1,3 +1,4 @@
+const solveCalculations=require('./counter-calculations.cjs');
 const {chromium}=require('playwright');
 const {spawn}=require('child_process');const fs=require('fs');const path=require('path');const repo=path.resolve(__dirname,'..');
 (async()=>{const server=spawn('python3',['-m','http.server','8050','--bind','127.0.0.1'],{cwd:repo,stdio:'ignore'});let browser;
@@ -218,6 +219,7 @@ for (const [i,answers] of [['16 бит','5 байтов'],['24 бита','13 б�
   await page.evaluate(i=>storyTest.approachForgeBug(i),i);await page.keyboard.press('e');
   const socket=smithDialog.getByRole('button',{name:'Ответ',exact:true});
   if(i===0){
+    await smithDialog.getByRole('button',{name:'К заданиям'}).click();
     await smithDialog.getByRole('button',{name:'8 бит',exact:true}).dragTo(socket);
     assert((await smithDialog.getByRole('status').innerText()).includes('Попробуй ещё раз'),'wrong answer offers a hint');
   }
@@ -226,12 +228,14 @@ for (const [i,answers] of [['16 бит','5 байтов'],['24 бита','13 б�
     await smithDialog.getByRole('button',{name:answer,exact:true}).dragTo(socket);
     if(step===0){
       await page.keyboard.press('Escape');await page.keyboard.press('e');
-      assert((await smithDialog.innerText()).includes('Задача 2 из 3'),'diagnostic resumes');
+      assert((await smithDialog.innerText()).includes(i===0?'Задача 2 из 6':'Задача 2 из 3'),'diagnostic resumes');
     }
   }
   if(i===0){
+    await smithDialog.getByRole('button',{name:'Дальше'}).click();
     await smithDialog.getByRole('button',{name:'Добавить байт'}).click();
     await smithDialog.getByRole('button',{name:'Записать показания'}).click();
+    await solveCalculations(smithDialog);
   }else{
     const fields=smithDialog.getByRole('group');
     await fields.nth(0).getByLabel('ОЗУ').check();await fields.nth(1).getByLabel('ПЗУ').check();

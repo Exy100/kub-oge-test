@@ -1,8 +1,8 @@
-import { createForgeBugs } from './quests/forge-bugs.js?v=3';
+import { createForgeBugs } from './quests/forge-bugs.js?v=4';
 import * as THREE from './vendor/three.module.js';
-import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue, forgeBrief } from './forge-state.js?v=8';
+import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue, forgeBrief } from './forge-state.js?v=9';
 import { createRobokuznets } from './world/robokuznets.js?v=4';
-import { talkToRobokuznets } from './quests/forge-smith.js?v=4';
+import { talkToRobokuznets } from './quests/forge-smith.js?v=5';
 import { FORGE_GOLD } from './catalog/blocker.js';
 import { createByteFactory } from './byte-model.js?v=7';
 

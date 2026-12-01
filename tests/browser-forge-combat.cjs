@@ -1,3 +1,4 @@
+const solveCalculations=require('./counter-calculations.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -67,6 +68,9 @@ const { chromium } = require('playwright');
       if(i<19)await page.waitForTimeout(260);
     }
     await page.keyboard.press('KeyE');
+    assert.match(await dialog.innerText(),/Лист 1 \/ 7/);
+    assert.equal(await dialog.getByRole('columnheader').count(),2);
+    await dialog.getByRole('button',{name:'К заданиям',exact:true}).click();
     const socket=dialog.getByRole('button',{name:'Ответ',exact:true});
     assert(await socket.isVisible());
     const bounds=await socket.boundingBox();
@@ -78,16 +82,28 @@ const { chromium } = require('playwright');
     await page.keyboard.press('Escape');
     await page.evaluate(()=>{combatTest.leave();combatTest.enter();combatTest.closeIn()});
     await page.keyboard.press('KeyE');
-    assert((await dialog.innerText()).includes('Задача 2 из 3'));
+    assert((await dialog.innerText()).includes('Задача 2 из 6'));
     for(const answer of ['5 байтов']){
       await dialog.getByRole('button',{name:answer,exact:true}).dragTo(socket);
     }
+    await dialog.getByRole('button',{name:'Дальше'}).click();
     const write=dialog.getByRole('button',{name:'Записать показания'});
     await write.click();assert.match(await dialog.getByRole('status').innerText(),/не поместилась/);
     const add=dialog.getByRole('button',{name:'Добавить байт'});
     await add.click();await add.click();await write.click();
     assert.match(await dialog.getByRole('status').innerText(),/освободить/);
     await dialog.getByRole('button',{name:'Убрать байт'}).click();await write.click();
+    await dialog.getByRole('button',{name:'Дальше'}).click();
+    const input=dialog.getByRole('textbox');await input.fill('192');
+    await dialog.getByRole('button',{name:'Проверить расчёт'}).click();
+    assert.equal(await input.getAttribute('aria-invalid'),'true');
+    await dialog.getByRole('button',{name:/Памятка\./}).click();
+    assert.match(await dialog.innerText(),/1 024/);
+    await dialog.getByRole('button',{name:/Задача 4\./}).click();
+    assert.equal(await input.inputValue(),'192');
+    await dialog.getByRole('button',{name:'Назад'}).click();
+    await solveCalculations(dialog);
+    assert.deepEqual(await page.evaluate(()=>combatTest.snapshot()),[[0,6],[20,0]]);
     await dialog.getByText('Вернуться в кузницу').click();
     await page.evaluate(()=>combatTest.closeIn(1));
     for(let i=0;i<20;i++){
@@ -115,6 +131,8 @@ const { chromium } = require('playwright');
     await page.evaluate(()=>combatTest.smith());await page.keyboard.press('KeyE');
     assert.match(await dialog.innerText(),/Путь на Остров трёх арок открыт/);
     assert.equal(await dialog.getByRole('button',{name:'Одно гнездо'}).count(),0);
+    await dialog.getByText('Справочник устройства памяти',{exact:true}).click();
+    assert.equal(await dialog.getByRole('table').count(),2);
     await dialog.getByRole('button',{name:'Повторить про биты'}).click();
     await dialog.getByRole('button',{name:'Одно гнездо'}).click();
     await dialog.getByRole('button',{name:'Шестнадцать битов'}).click();

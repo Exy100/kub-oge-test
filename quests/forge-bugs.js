@@ -3,8 +3,8 @@ import { createBugEncounter } from '../world/bug-encounter.js?v=3';
 import { inWandArc } from './workshop.js?v=21';
 import { orangeBug, UNARMED_DAMAGE } from '../catalog/bugs.js';
 import { STAFF_ATTACK } from '../catalog/pulse-staff.js';
-import { diagnostics } from './forge-tasks.js?v=2';
-import { openDiagnostic } from './forge-diagnostic.js?v=2';
+import { diagnostics } from './forge-tasks.js?v=3';
+import { openDiagnostic } from './forge-diagnostic.js?v=3';
 
 // The two copper beetles patrol opposite sides, clear of the press and both arches.
 const trails = [
