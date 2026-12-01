@@ -1,8 +1,8 @@
-import { createForgeBugs } from './quests/forge-bugs.js?v=2';
+import { createForgeBugs } from './quests/forge-bugs.js?v=3';
 import * as THREE from './vendor/three.module.js';
-import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue, forgeBrief } from './forge-state.js?v=7';
+import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue, forgeBrief } from './forge-state.js?v=8';
 import { createRobokuznets } from './world/robokuznets.js?v=4';
-import { talkToRobokuznets } from './quests/forge-smith.js?v=3';
+import { talkToRobokuznets } from './quests/forge-smith.js?v=4';
 import { FORGE_GOLD } from './catalog/blocker.js';
 import { createByteFactory } from './byte-model.js?v=7';
 
@@ -23,7 +23,8 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
   const prompt=document.querySelector('#forge-prompt');
   const bag=document.querySelector('#forge-bag');
   const geometry=new THREE.BoxGeometry(.6,.6,.6);
-  let lastSecond=-1;
+  let lastSecond=-1, feedTime=0;
+  state.slotDigits ??= Array.from({length:8},(_,i)=>i%2);
   function textureMaterial(text,size=110,color='#95b3c6') {
     const canvas=document.createElement('canvas');canvas.width=canvas.height=256;const ctx=canvas.getContext('2d');
     ctx.fillStyle='#4c6172';ctx.fillRect(0,0,256,256);ctx.fillStyle=color;ctx.fillRect(12,12,232,232);
@@ -70,6 +71,7 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
     const pad=box(x,.42,z,.74,.12,.74,padMaterial);pad.userData.cell=i;cells.push(pad);
     const rim=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(.76,.13,.76)),new THREE.LineBasicMaterial({color:forgeMetal.patina}));rim.position.copy(pad.position);scene.add(rim);
   }
+  const archLights=Array.from({length:4},(_,i)=>box(85.25+i*.5,3.12,-3.60,.32,.12,.06,forgeMetal.gunmetal));
   const bitPositions = [[76,2],[78,2],[80,2],[82,2],[84,2],[76,4],[80,4],[84,4]];
   function spawnBits(seeds = state.crafted < 4 ? bitPositions.keys() : []) {
     for (const i of seeds) {
@@ -87,9 +89,10 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
     document.querySelector('#bag-bits').textContent=state.bits;
     document.querySelector('#bag-bytes').textContent=state.bytes;
     machine.slots.forEach((m,i)=>{
-      m.material=state.slots[i]?digits[i%2]:emptyMaterial;
+      m.material=state.slots[i]?digits[state.slotDigits[i]]:emptyMaterial;
       m.scale.y=state.slots[i] ? .26 : .13;
     });
+    archLights.forEach((lamp,i)=>{lamp.material.color.setHex(state.cells[i]?0x8cefd6:forgeMetal.gunmetal)});
     setFloorIndicators(state.slots);
     machine.setReady(state.slots.every(Boolean) && !machine.busy());
     door.visible=!state.unlocked;gateway.visible=state.unlocked;
@@ -108,7 +111,12 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
     if (i===undefined || state.slots[i]!==remove) return false;
     if(remove && !canStore('bit'))return false;
     if(!toggleBit(state,i)){if(!state.bits)notify('Подбери куб-бит на острове.');return false}
-    onPlace();refresh();return true;
+    onPlace();refresh();
+    if(!remove && !state.crafted && state.slotDigits[i]===0 && !state.sawZero){
+      state.sawZero=true;
+      notify('Ноль занимает одно гнездо. Наведи прицел на бит и нажми E, чтобы изменить его значение.');
+    }
+    return true;
   }
   function showDeposit(i) {
     const model = bytes.create();
@@ -123,10 +131,19 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
   state.cells.forEach((filled,i) => { if (filled) showDeposit(i); });
   refresh();
   return {attack:enemies.attack,pulseHit:enemies.pulseHit,shoveVelocity:enemies.shoveVelocity,state,pickups,bytePickups,cells,deposited,cameraObstacles:[gateway],
-    interact(position){
+    interact(position,aim){
+      if(aim && near(position) && !machine.busy()){
+        const slot=aim.intersectObjects(machine.slots,false)[0];
+        const wall=slot && aim.intersectObjects(solids,false)[0];
+        const i=slot?.object.userData.forgeSlot;
+        if(state.slots[i] && (!wall || wall.distance>=slot.distance-.02)){
+          state.slotDigits[i]=1-state.slotDigits[i];refresh();
+          notify('Значение '+state.slotDigits[i]+'. Занято гнёзд: '+state.slots.filter(Boolean).length+' из 8.');return true;
+        }
+      }
       if(enemies.interact())return true;
       if(!nearSmith(position))return false;
-      talkToRobokuznets(dialog,state,pause);return true;
+      talkToRobokuznets(dialog,state,pause,onChange);return true;
     },
     collect(ray,position,remove=false){
       const hits=ray.intersectObjects([...pickups,...bytePickups,...cells,...machine.targets],true).filter(hit=>hit.point.distanceTo(position)<5);
@@ -138,7 +155,7 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
       let root=hit.object;while(root.parent&&!root.userData.bytePickup&&root.userData.cell===undefined&&!pickups.includes(root))root=root.parent;
       if(pickups.includes(root)){
         if(!canStore('bit'))return false;
-        scene.remove(root);pickups.splice(pickups.indexOf(root),1);onCollect(root);state.bits++;refresh();notify(`Бит в сумке · всего ${state.bits}`);return true;
+        scene.remove(root);pickups.splice(pickups.indexOf(root),1);(state.bitDigits??=[]).push(digits.indexOf(root.material[0]));onCollect(root);state.bits++;refresh();notify(`Бит в сумке · всего ${state.bits}`);return true;
       }
       if(root.userData.bytePickup){
         if(!canStore('byte')||!collectByte(state))return false;
@@ -149,29 +166,53 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
         const alreadyRewarded=state.rewardEarned;
         if(!insertByte(state,i)){notify('Сначала забери готовый байт с подставки у верстака.');return false}
         showDeposit(i);onPlace();refresh();
-        notify(state.cells.every(Boolean)?(alreadyRewarded?'':'Робокузнец вручает Блокиратор и '+FORGE_GOLD+' золотых. ')+forgeBrief(state):`Байт установлен · ${state.cells.filter(Boolean).length} из 4`);return true;
+        const count=state.cells.filter(Boolean).length;
+        if(count<4)notify(`У арки байтов: ${count} из 4 · ${count*8} бит`);
+        else {
+          const reward=alreadyRewarded?'':'Робокузнец вручает Блокиратор и '+FORGE_GOLD+' золотых. ';
+          const equip=reward && !state.unlocked?'Снаряжение → Бой → Оружие. ':'';
+          notify(reward+equip+forgeBrief(state));
+        }
+        return true;
       }
       return false;
     },
-    update(position,time,active,building=true,reduced=false,dt=0){
+    update(position,time,active,building=true,reduced=false,dt=0,feedHeld=false){
+      const canFeed=active && building && near(position) && state.crafted>=2 && state.bits>0 && !machine.busy();
+      if(feedHeld && canFeed){
+        feedTime+=dt;
+        if(feedTime>=.22){
+          feedTime=0;
+          const slot=state.slots.indexOf(false);
+          if(slot>=0)operate(machine.slots[slot],position,false);
+        }
+      }else feedTime=0;
       if(active)enemies.update(dt,reduced);
       const bugHint=active && enemies.prompt();
       const atSmith=nearSmith(position);
       prompt.hidden=!active||(!bugHint && !atSmith && (!building||!near(position)));bag.hidden=!active;
       if(!prompt.hidden){
         const filled=state.slots.filter(Boolean).length;
-        const hint=bugHint || (atSmith?'E · Поговорить с Робокузнецом':machine.busy()?'Идёт сборка байта':filled===8?'ЛКМ по зелёной кнопке · запустить катушки':state.crafted===4?'Четыре байта готовы':`ЛКМ по гнезду · вставить бит (${filled}/8) · ПКМ — забрать`);
+        let hint=bugHint;
+        if(!hint){
+          if(atSmith)hint='E · Поговорить с Робокузнецом';
+          else if(machine.busy())hint='Идёт сборка байта';
+          else if(state.pendingBytes)hint='Забери байт с подставки справа.';
+          else if(filled===8)hint='ЛКМ по зелёной кнопке · запустить катушки';
+          else if(state.crafted===4)hint=forgeBrief(state);
+          else if(canFeed)hint='Удерживай F для подачи битов · занято '+filled+'/8';
+          else hint=`Гнёзда · ${filled}/8 · ЛКМ вставить · E сменить 0/1 · ПКМ забрать`;
+        }
         if(prompt.textContent!==hint)prompt.textContent=hint;
       }
       if(!active)return;
       if(machine.tick(time,reduced,bytePickups.length) && craftByte(state)){
-        spawnByte();spawnBits();refresh();notify('Байт готов! Забери куб с подставки справа.');
+        spawnByte();spawnBits();refresh();notify('Байт готов! Забери куб с подставки справа.'+(state.crafted===2?' Автоподача открыта: удерживай F у станка.':''));
       }
-      smith.update(time,reduced,state.smithAnswers===0 || (state.smithAnswers===1 && state.crafted>0));
+      smith.update(time,reduced,!state.cells.every(Boolean) && (!state.metSmith || (state.smithAnswers===1 && state.crafted>0)));
       const second=Math.floor(time);
       if(second!==lastSecond){
         lastSecond=second;pickups.forEach(m=>m.material=Array(6).fill(digits[bitValue(second,m.userData.seed)]));
-        machine.slots.forEach((m,i)=>{if(state.slots[i])m.material=digits[bitValue(second,i)]});
       }
       pickups.forEach(m=>{const phase=m.userData.seed;m.rotation.y=time*.35+phase;m.position.y=.7+Math.sin(time*2+phase)*.08});
       for(const model of bytePickups)bytes.animate(model,time,reduced);
