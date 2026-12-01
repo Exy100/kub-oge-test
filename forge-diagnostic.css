@@ -143,3 +143,7 @@
 .calc-icon .byte-chip+.byte-chip {animation-delay:.55s}
 @keyframes chip-in {from{opacity:0;transform:translateX(-.45rem)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.calc-icon .byte-chip{animation:none}.replay-calc{display:none}}
+@media(max-width:420px){
+  .memory-reference td {white-space:normal}
+  .memory-reference th,.memory-reference td {padding:.3rem .2rem}
+}
