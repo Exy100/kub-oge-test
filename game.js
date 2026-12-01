@@ -1,3 +1,4 @@
+import { createMeteorJournal } from './quests/meteor-journal.js';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
 import { timberMaterial } from './world/timber.js';
@@ -49,7 +50,7 @@ const forgeState = createForgeState();
 const island = new THREE.Group();
 const box = createBoxBuilder(island, solids);
 const cameraObstacles = [];
-let workshop, signalStation, processorLab, timber;
+let workshop, signalStation, processorLab, meteorJournal, timber;
 let trunks=[],lastChop=-Infinity;
 let animateTerrain;
 let stage, forge, exitGlow, returnGlow, simpleArchEffect;
@@ -204,11 +205,12 @@ const panel=createPlayerPanel({bag,playerAccount,onEquipmentChange:refreshStrike
 $('#skill-slot').onclick = () => {
   if (!modalOpen() && $('#welcome').classList.contains('hidden')) openSkillList();
 };
+const journalDialog=$('#meteor-journal');
 const fieldDialog=$('#workshop-dialog');
 fieldDialog.querySelector('.paths-heading button').onclick=()=>fieldDialog.close();
 const restartDialog=$('#restart-dialog');
 let restartStage=null, extraDialog=null;
-function modalOpen(){return fieldDialog.open||skillList.open||scanDialog.open||extraDialog?.open||restartDialog.open||customizer.isOpen()||panel.isOpen()}
+function modalOpen(){return journalDialog.open||fieldDialog.open||skillList.open||scanDialog.open||extraDialog?.open||restartDialog.open||customizer.isOpen()||panel.isOpen()}
 
 const messageBox=$('#message');
 let messageTimer;
@@ -232,6 +234,7 @@ function spawnPickups(state){
   });
 }
 function unloadIsland() {
+  meteorJournal?.dispose();meteorJournal=null;
   workshop?.dispose(); signalStation?.dispose(); processorLab?.dispose(); workshop=signalStation=processorLab=null;
   panel.setStrike(null);
   scanner?.dispose();
@@ -312,6 +315,8 @@ function enterIsland(next) {
   }
   simpleArchEffect = exitGlow = returnGlow = null;
   const lab = stage.locationId === 'island.processor-lab';
+  const site=LOCATIONS[stage.index].meteor;
+  if(site) meteorJournal=createMeteorJournal({stage,site,box,player,pause:pauseForScanMenu,changed:update,notify});
   if (lab) processorLab=createProcessorLab({stage,box,player,dialog:fieldDialog,pause:pauseForScanMenu,changed:update,canStore:hasBagRoom,notify});
   if (lab) {
     exitGlow = processorLab.exitSurface;
@@ -398,6 +403,7 @@ function releaseStaffPulse(){
   }};
 }
 function currentQuestBrief() {
+  if(meteorJournal)return meteorJournal.brief();
   const complete = stage.locationId === 'island.data-forge' ? forgeState.unlocked : stage.unlocked;
   if (complete) return 'Пройди через открытый портал на следующий остров.';
   if(stage.locationId==='island.data-forge')return forgeBrief(forgeState);
@@ -439,7 +445,7 @@ function refreshMission(){
   controlStrip.querySelector('.forge-hint').hidden=stage.locationId!=='island.data-forge';
   const interact=controlStrip.querySelector('.interact-hint');
   interact.hidden=stage.arches.length>0 && !workshop;
-  interact.lastElementChild.textContent=workshop?'Черепаха / детали / портал':processorLab?'Ремонтик / портал':stage.locationId==='island.data-forge'?'Робокузнец / диагностика / портал':stage.locationId==='island.discovery-garden'?'Перейти через портал':'Вернуться через портал';
+  interact.lastElementChild.textContent=meteorJournal?'Дневник / следы / портал':workshop?'Черепаха / детали / портал':processorLab?'Ремонтик / портал':stage.locationId==='island.data-forge'?'Робокузнец / диагностика / портал':stage.locationId==='island.discovery-garden'?'Перейти через портал':'Вернуться через портал';
   select(selected);update();
 }
 function update(){
@@ -465,7 +471,12 @@ function update(){
   const meadow=stage.locationId==='island.meteor-meadow';
   const diagram=$('#quest-diagram');
   diagram.style.display=meadow?'none':'';
-  if(meadow) $('#count').textContent='';
+  if(meadow){
+    $('#count').textContent='';
+    $('#quest-action').textContent=currentQuestBrief();
+    $('.progress-label > span').textContent=stage.meteorJournal.traced?'Маршрут установлен':stage.meteorJournal.read?'Поиски пробы':'Записи экспедиции';
+    $('.tip').textContent=meteorJournal.tip();
+  }
   else drawQuestDiagram(diagram,stage,forgeState.cells);
   document.querySelectorAll('.slot b').forEach((el,i)=>el.textContent=isLimited(stage,i)?stage.inventory[i]:'∞');
   if (exitGlow) exitGlow.visible = stage.unlocked || stage.locationId === 'island.discovery-garden';
@@ -618,7 +629,7 @@ addEventListener('keydown',e=>{
       e.preventDefault();return;
     }
     if(forge && !panel.isBattle())ray.setFromCamera(centerAim,camera);
-    if (forge?.interact(player.position,panel.isBattle()?null:ray) || workshop?.interact() || signalStation?.interact() || processorLab?.interact()){e.preventDefault();return}
+    if (meteorJournal?.interact() || forge?.interact(player.position,panel.isBattle()?null:ray) || workshop?.interact() || signalStation?.interact() || processorLab?.interact()){e.preventDefault();return}
     if (!panel.isBattle() && scanner?.interact('open')) return;
     travel();
     return;
@@ -707,7 +718,7 @@ function restartWarning(){
   if(processorLab)return `Код вернётся в исходное состояние, портал закроется. Награда за ремонт (импульсный посох и ${LAB_REWARD_COINS} золотых монет) сбросится. Её можно будет получить снова.`;
   if(workshop)return 'Черепаха снова попросит о помощи. Ремонт компьютера, подарок черепахи и деревянная арка будут сброшены.';
   if(signalStation && stage.sentWood)return 'Сигнал, постройки и собранные на острове материалы будут сброшены.';
-  if(stage.locationId==='island.meteor-meadow')return 'Вы вернётесь ко входу на поляну. Постройки на поляне будут сброшены.';
+  if(stage.locationId==='island.meteor-meadow')return 'Вы вернётесь ко входу на поляну. Постройки, записи об осмотре и поиски пробы начнутся заново.';
   if(stage.locationId==='island.discovery-garden')return 'Вы вернётесь к началу сада. Прогресс других островов сохранится.';
   if(stage.locationId==='island.data-forge'){
     if(forgeState.bugs.some(b=>b.hits) || forgeState.smithAnswers || forgeState.crafted || forgeState.bits || forgeState.slots.some(Boolean))
@@ -738,7 +749,7 @@ $('#restart-confirm').onclick=e=>{
   restartStage=null;
   restartDialog.close();
   if(target!==stage)return;
-  if(workshop || signalStation || processorLab){
+  if(workshop || signalStation || processorLab || meteorJournal){
     if(workshop && bag.loadouts.build.tool==='wood-axe')bag.equip('build','tool','wand');
     stages[stage.index]=createStage(stage.index);
     goToIsland(stage.index,'Текущий остров начат заново.');return;
@@ -791,6 +802,7 @@ const showingGift=workshop?.presenting() && !customizer.isOpen();
 workshop?.tick(dt,active,reducedHandMotion.matches);
 if(showingGift){workshop.frameGift();player.visible=false}
 signalStation?.tick(dt,active,reducedHandMotion.matches);
+meteorJournal?.tick(active && !document.hidden);
 processorLab?.tick(active,dt,reducedHandMotion.matches);
 scanner?.update(now,active && !document.hidden && !third && !panel.isBattle(),reducedHandMotion.matches);
 panel.updatePortal(nearbyRoute(),active&&!document.hidden,now);
