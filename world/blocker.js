@@ -83,9 +83,9 @@ function jawCurrent(parent,side) {
         coord=uv;
         float t=uv.x, across=uv.y*2.-1.;
         float bend=sin(3.14159*t);
-        vec3 path=vec3(${side.toFixed(1)}*(.33*t+.075*bend),.40+.25*bend-.17*t,-.045-.38*t);
-        path.y+=across*(.029+.054*bend);
-        path.z+=across*.018;
+        vec3 path=vec3(${side.toFixed(1)}*(.45*t+.10*bend),.40+.34*bend-.20*t,-.045-.50*t);
+        path.y+=across*(.040+.074*bend);
+        path.z+=across*.024;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(path,1.);
       }`,
     fragmentShader:`
@@ -98,7 +98,7 @@ function jawCurrent(parent,side) {
         float core=exp(-5.*abs(v-.27*sin(8.*t)));
         float rail=exp(-13.*abs(v+.64));
         float tip=exp(-28.*abs(t-front+.075));
-        vec3 ink=mix(${side>0?'vec3(.06,.83,1.)':'vec3(1.,.50,.13)'},vec3(1.,.98,.85),min(1.,core*.83+tip));
+        vec3 ink=mix(${side>0?'vec3(.045,.72,.31)':'vec3(.28,.86,.22)'},vec3(.72,1.,.61),min(1.,core*.78+tip));
         gl_FragColor=vec4(ink,span*(core+.58*rail+.28*(1.-v*v)));
       }`});
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1,18,1),material);
@@ -131,13 +131,13 @@ function lockFrame(){
         float traced=confirm*(1.-smoothstep(front-.07,front+.07,path));
         float tip=confirm*exp(-24.*abs(path-front));
         float rails=max(corner*(.53+.34*closure),traced);
-        // A tight cyan runner draws in on each jaw before the copper hit.
+        // Light draws in along both jaws before the clamp lands.
         float charge=closure*(1.-confirm)*exp(-22.*abs(path-(.97-.77*closure)));
         float alpha=rails*(core+.25*halo)+tip*.60*halo+charge*(core+.30*halo);
-        vec3 ink=mix(vec3(.08,.76,.88),vec3(.82,1.,.98),clamp(tip+traced*.45,0.,1.));
+        vec3 ink=mix(vec3(.06,.70,.27),vec3(.70,1.,.56),clamp(tip+traced*.45,0.,1.));
         gl_FragColor=vec4(ink,clamp(alpha,0.,1.));
       }`});
-  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(.29,.29),material);
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(.34,.34),material);
   mesh.name='blocker-lock-frame';mesh.renderOrder=2;return mesh;
 }
 

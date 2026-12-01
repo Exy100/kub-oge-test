@@ -18,7 +18,7 @@ export function createBlockerImpact(scene){
         p=position.xy;
         vec4 center=modelViewMatrix*vec4(0.,0.,0.,1.);
         // Limit coverage at point-blank range in first person.
-        center.xy+=p*min(.75,.26*max(.0,-center.z))*mix(1.,.66,gentle);
+        center.xy+=p*min(.98,.32*max(.0,-center.z))*mix(1.,.53,gentle);
         gl_Position=projectionMatrix*center;
       }`,
     fragmentShader:`
@@ -32,34 +32,26 @@ export function createBlockerImpact(scene){
         r=mix(r,.46,gentle);
         float edge=abs(oct-r);
         float aa=max(fwidth(oct),.005);
-        float copper=(1.-smoothstep(.024,.024+aa,edge))*(1.-smoothstep(.03,.13,a.x));
-        // Opposing jaws leave a gap at the top and bottom of the expanding stamp.
         float jaws=smoothstep(.13,.34,a.x/max(r,.01));
-        float rim=(1.-smoothstep(.022,.022+aa,edge))*jaws;
-        float echo=exp(-abs(oct-r*.77)*54.)*jaws;
-        vec2 cut=mat2(.89,-.456,.456,.89)*p;
-        float slash=max(0.,1.-abs(cut.x)/.73-abs(cut.y)/.047);
-        float glint=max(slash,max(0.,1.-abs(cut.x)/.045-abs(cut.y)/.35));
-        glint*=1.-smoothstep(.02,.105,age);
-        // Two notched electrical filaments race outwards along the strike.
-        // The path stays coherent between frames, even at low frame rates.
-        float u=abs(cut.x);
-        float reach=.27+.55*smoothstep(.0,.095,age);
-        float zig=(1.-abs(2.*fract(u*4.6+.16)-1.))*min(1.,u*9.);
-        float wireDistance=abs(cut.y-sign(cut.x)*(.12*zig-.045)*min(1.,u*9.));
-        float wire=(1.-smoothstep(.009,.009+aa,wireDistance))
-          *smoothstep(.04,.16,u)*(1.-smoothstep(reach-.08,reach,u))
-          *(1.-smoothstep(.065,.18,age))*(1.-gentle);
+        float rim=(1.-smoothstep(.028,.028+aa,edge))*jaws;
+        float echo=exp(-abs(oct-r*.78)*42.)*jaws;
+        // Four square rivets slide into the corners of the impact seal.
+        float spacing=mix(.22,.43,smoothstep(.0,.115,age));
+        vec2 corner=abs(a-vec2(spacing));
+        float box=max(corner.x,corner.y);
+        float rivets=(1.-smoothstep(.044,.044+aa,box))*(1.-smoothstep(.11,.24,age))*(1.-gentle);
+        float center=max(a.x,a.y);
+        float glint=(1.-smoothstep(.045,.064+aa,center))*(1.-smoothstep(.025,.12,age));
         float fade=1.-smoothstep(.09,.34,age);
-        float corona=exp(-15.*length(cut*vec2(.8,1.45)))*(1.-smoothstep(.035,.185,age))*(1.-gentle);
-        float alpha=corona+fade*(rim+.46*echo+.65*copper)+glint+wire;
-        vec3 ink=mix(vec3(.10,.86,.99),vec3(1.,.63,.26),copper);
-        ink=mix(ink,vec3(1.,.96,.78),clamp(max(glint,wire*.78)+corona,0.,1.));
+        float border=(1.-smoothstep(.060,.060+aa,edge))*jaws;
+        vec3 ink=mix(vec3(.025,.25,.095),vec3(.09,.86,.30),rim+.52*echo);
+        ink=mix(ink,vec3(.76,1.,.60),max(rivets,glint));
+        float alpha=fade*max(.72*border,rim+.58*echo)+glint+rivets;
         gl_FragColor=vec4(ink,clamp(alpha*mix(1.,.72,gentle),0.,1.));
       }`}));
   root.add(stamp);
 
-  // Tapered slivers launched into the hemisphere facing the player. Their
+  // Square motes launched into the hemisphere facing the player. Their
   // velocities are in world space, so changing camera never flips their paths.
   const geometry=new THREE.BufferGeometry(),corners=[],seeds=[],indices=[];
   for(let i=0;i<10;i++){
@@ -75,7 +67,7 @@ export function createBlockerImpact(scene){
       varying vec2 facet; varying float opacity,hot;
       void main(){
         float phase=seed*2.39996+variation;
-        float speed=1.25+1.8*fract(seed*.618+.37);
+        float speed=1.60+2.35*fract(seed*.618+.37);
         vec3 localDir=vec3(cos(phase),sin(phase),.3+.52*fract(seed*.43+.1));
         vec3 velocity=mat3(modelMatrix)*localDir*speed;
         float t=max(0.,age-.009*mod(seed,3.));
@@ -87,21 +79,23 @@ export function createBlockerImpact(scene){
         float life=.20+.15*fract(seed*.73+.32);
         opacity=1.-smoothstep(life*.36,life,t);
         float scale=min(1.,max(.0,-eye.z)*1.1)*opacity;
-        eye.xy+=scale*(axis*position.x*(.032+.032*fract(seed*.31))+
-          vec2(-axis.y,axis.x)*position.y*.013);
+        float extent=.026+.021*fract(seed*.31);
+        eye.xy+=scale*extent*(axis*position.x+vec2(-axis.y,axis.x)*position.y);
         hot=mod(seed,3.);facet=position.xy;gl_Position=projectionMatrix*eye;
       }`,
     fragmentShader:`
       varying vec2 facet;varying float opacity,hot;
       void main(){
-        float width=1.-abs(facet.x);
-        float a=1.-smoothstep(width-.14,width+.04,abs(facet.y));
-        vec3 tint=hot<.5?vec3(.26,.90,1.):vec3(1.,.57,.19);
-        tint=mix(tint,vec3(1.,.96,.75),.65*step(0.,facet.y));
+        float edge=max(abs(facet.x),abs(facet.y));
+        float a=1.-smoothstep(.82,1.,edge);
+        vec3 tint=mix(vec3(.04,.43,.16),vec3(.33,.89,.26),hot*.5);
+        tint=mix(vec3(.02,.28,.10),tint,1.-smoothstep(.59,.87,edge));
+        float glint=1.-smoothstep(.25,.40,max(abs(facet.x+.20),abs(facet.y-.21)));
+        tint=mix(tint,vec3(.80,1.,.65),glint);
         gl_FragColor=vec4(tint,a*opacity);
       }`}));
   chips.frustumCulled=false;root.add(chips);
-  // One open octagonal sleeve. A cyan and a copper rail close from opposite
+  // One open octagonal sleeve. Two stepped green rails close from opposite
   // sides, interlock for a beat, then break into receding circuit segments.
   const cage=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,8,1,true),new THREE.ShaderMaterial({
     ...common,side:THREE.DoubleSide,forceSinglePass:true,
@@ -112,9 +106,9 @@ export function createBlockerImpact(scene){
         float close=smoothstep(0.,.115,age);
         float release=smoothstep(.235,.48,age);
         vec3 pos=position;
-        pos.xz*=1.25-.24*close+.19*release;
+        pos.xz*=1.58-.44*close+.30*release;
         pos.x*=.98;pos.z*=1.10;
-        pos.y=.67+pos.y*1.14;
+        pos.y=.67+pos.y*1.45;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
       }`,
     fragmentShader:`
@@ -127,7 +121,7 @@ export function createBlockerImpact(scene){
         float height=.32-.17*close+.10*release;
         float edge=abs(y)-height+.077*notch;
         float aa=max(.004,fwidth(edge));
-        float core=1.-smoothstep(.012,.012+aa,abs(edge));
+        float core=1.-smoothstep(.016,.016+aa,abs(edge));
         float lip=exp(-32.*abs(edge+.042));
         float bridge=(1.-smoothstep(.018,.09,tooth))*step(abs(y),height)*close;
         float d=abs(2.*fract(track.x+.5)-1.);
@@ -136,9 +130,10 @@ export function createBlockerImpact(scene){
         float chase=exp(-17.*abs(d-sweep+.07));
         float dissolve=1.-smoothstep(.13,.99,release+.24*tooth);
         float light=core+.68*lip+.88*bridge;
-        vec3 tint=y>=0.?vec3(.035,.79,.99):vec3(1.,.48,.12);
-        vec3 ink=mix(tint,vec3(1.,.98,.83),clamp(.42*core+.67*chase+.34*bridge,0.,1.));
+        vec3 tint=y>=0.?vec3(.055,.78,.30):vec3(.32,.83,.19);
+        vec3 ink=mix(tint,vec3(.66,1.,.54),clamp(.42*core+.67*chase+.34*bridge,0.,1.));
         float halo=exp(-16.*abs(edge));
+        ink=mix(vec3(.025,.24,.09),ink,clamp(light+.28*chase,0.,1.));
         gl_FragColor=vec4(ink,reveal*dissolve*min(1.,light+.24*halo)*(gl_FrontFacing?1.:.3));
       }`}));
   cage.name='blocker-shell-clamp';cage.matrixAutoUpdate=false;cage.frustumCulled=false;
