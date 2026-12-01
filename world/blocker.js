@@ -1,4 +1,4 @@
-import {chainGeometry,chainVaryings,chainFinish} from './blocker-chain.js';
+import {chainGeometry,chainVaryings,chainFinish} from './blocker-chain.js?v=2';
 import * as THREE from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js';
 
@@ -83,8 +83,10 @@ function jawCurrent(parent,side) {
       ${chainVaryings}
       void main(){
         float t=(link+.5)/${links.toFixed(1)},a=3.14159*t,side=${side.toFixed(1)};
-        vec3 path=vec3(side*(.45*t+.10*sin(a)),.40+.34*sin(a)-.20*t,-.045-.50*t);
-        vec3 derivative=vec3(side*(.45+.314*cos(a)),1.068*cos(a)-.20,-.50);
+        float pull=smoothstep(.08,.25,phase-.036*t);
+        float bow=.16+.20*pull;
+        vec3 path=vec3(side*(.45*t+.10*sin(a)),.40+bow*sin(a)-.20*t,-.045-(.35+.15*pull)*t);
+        vec3 derivative=vec3(side*(.45+.314*cos(a)),3.14159*bow*cos(a)-.20,-.35-.15*pull);
         vec3 tangent=normalize(derivative);
         vec3 depth=normalize(cross(tangent,vec3(0.,1.,0.)));
         vec3 up=cross(depth,tangent);
@@ -92,10 +94,10 @@ function jawCurrent(parent,side) {
         mat3 basis=mat3(tangent,up*cos(tilt)+depth*sin(tilt),depth*cos(tilt)-up*sin(tilt));
         vec3 scale=vec3(length(derivative)/${links.toFixed(1)},.19,.19);
         vec3 pos=path+basis*(position*scale);
-        enamel=position;eyeNormal=normalMatrix*(basis*(normal/scale));patina=mod(link,2.);
+        enamel=position;eyeNormal=normalMatrix*(basis*(normal/scale));patina=mix(.12,.92,t);
         float front=1.18*smoothstep(.07,.255,phase),back=1.14*smoothstep(.20,.39,phase);
         reveal=smoothstep(t-.13,t+.03,front)*(1.-smoothstep(t-.06,t+.12,back));
-        pulse=exp(-16.*abs(t-front+.12));
+        pulse=exp(-14.*abs(t-front+.12+position.x*.085));
         gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
       }`,fragmentShader:chainFinish});
   const mesh=new THREE.Mesh(chainGeometry(links),material);

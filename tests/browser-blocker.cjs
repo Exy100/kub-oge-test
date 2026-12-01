@@ -44,7 +44,12 @@ const {chromium}=require('playwright');
           const clamp=fx.getObjectByName('blocker-shell-clamp');
           return {clamp:clamp.visible,offset:clamp.getWorldPosition(new THREE.Vector3()).distanceTo(target.position),
             id:fx.uuid,age:fx.children[0].material.uniforms.age.value,
-            particles:fx.children[1].visible,distance:box.distanceToPoint(fx.position)};
+            sparks:fx.getObjectByName('blocker-chain-sparks').visible,distance:box.distanceToPoint(fx.position)};
+        },
+        impactDraws(){
+          const fx=scene.getObjectByName('blocker-shell-impact');
+          fx.visible=false;renderer.render(scene,camera);const base=renderer.info.render.calls;
+          fx.visible=true;renderer.render(scene,camera);return renderer.info.render.calls-base;
         },
         moveTarget(){island.getObjectByName('forge-bug-0').position.x+=.27},
         workshop(){
@@ -99,7 +104,7 @@ const {chromium}=require('playwright');
     const hit=await sample(.002,true);
     assert.equal(hit.hp,18);assert(hit.confirm>.98 && hit.closure>.99);
     const burst=await impact();
-    assert(burst && burst.clamp && burst.offset<1e-6 && burst.age<.005 && burst.particles && burst.distance<.07,'discharge sits on the struck shell');
+    assert(burst && burst.clamp && burst.offset<1e-6 && burst.age<.005 && !burst.sparks && burst.distance<.07,'discharge sits on the struck shell');
     await sample(.45,false,false);
     assert.deepEqual(await impact(),burst,'switching camera while paused preserves the impact');
     const latched=await pose();
@@ -110,10 +115,13 @@ const {chromium}=require('playwright');
     await sample(.046);
     assert.equal((await pose()).travel,1);
     assert.deepEqual((await pose()).frame.slice(0,2),[0,0],'the first-person frame stays on the sight');
+    await sample(.067,true);
+    assert.ok((await impact()).sparks,'sparks cross between the tightened loops');
+    assert.equal(await page.evaluate(()=>blockerTest.impactDraws()),3,'contact, both loops and all sparks use three draws');
     await page.evaluate(()=>blockerTest.moveTarget());
-    await sample(.29);
+    await sample(.223);
     const tail=await impact();
-    assert.ok(tail && tail.age>.37 && tail.offset<1e-6,'lock follows the shell through recovery');
+    assert.ok(tail && tail.age>.37 && !tail.sparks && tail.offset<1e-6,'lock follows the shell through recovery');
     await sample(.12);
     assert.equal(await impact(),null);
     const recovered=await pose();
@@ -137,7 +145,8 @@ const {chromium}=require('playwright');
     assert(Math.abs(gentle.left[2]-rest.left[2])<.5*Math.abs(brace.left[2]-rest.left[2]));
     assert.equal((await sample(.16,true,true,true)).hp,18);
     const quiet=await impact();
-    assert(quiet && !quiet.clamp && !quiet.particles && quiet.id===burst.id && quiet.distance<.07,'same burst reused in workshop');
+    assert(quiet && !quiet.clamp && !quiet.sparks && quiet.id===burst.id && quiet.distance<.07,'same burst reused in workshop');
+    assert.equal(await page.evaluate(()=>blockerTest.impactDraws()),1);
     await page.evaluate(()=>blockerTest.arrive());assert.equal(await impact(),null,'travel clears the effect');
     assert.deepEqual(await page.evaluate(()=>blockerSounds),['blocker-swing.wav','blocker-impact.wav','blocker-swing.wav','blocker-swing.wav','blocker-impact.wav']);
     assert.deepEqual(errors,[]);
