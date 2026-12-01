@@ -1,5 +1,4 @@
 import * as THREE from '../vendor/three.module.js';
-import { meteorArcs } from './meteor-arcs.js';
 import { impactFire } from './impact-fire.js';
 import { PLAYER_HEIGHT } from '../physics.js';
 
@@ -79,6 +78,7 @@ function triangle(data,vertices,tint,outward) {
   for(const v of ordered){
     data.position.push(v.p.x,v.p.y,v.p.z);
     data.uv.push(v.u,v.v);
+    if(data.charge) data.charge.push(...(v.charge??[0,1,0]));
     data.color.push(tint,tint,tint);
   }
 }
@@ -92,6 +92,7 @@ function crystalVertex(p){
 // the same rim vertices so the light stays inside the cut at any camera angle.
 function cutStone(rings,materials,light,seed){
   const crust=buffer(), crystal=buffer(), veins=buffer();
+  crystal.charge=[];
   for(let side=0;side<contour.length;side++){
     const cut=(side+seed)%3!==1;
     const strips=rings.map(({points,middle,flow,length},row)=>{
@@ -102,7 +103,7 @@ function cutStone(rings,materials,light,seed){
       return divisions.map((f,k)=>{
         const p=a.clone().lerp(b,f);
         if(cut && (k===2 || k===3)) p.lerp(middle,.045);
-        return {p,u:(side*.79+f*a.distanceTo(b))*.71,v:length*.71,flow};
+        return {p,u:(side*.79+f*a.distanceTo(b))*.71,v:length*.71,flow,charge:[side+f,length/rings.at(-1).length,seed]};
       });
     });
     for(let j=1;j<strips.length;j++){
@@ -120,7 +121,7 @@ function cutStone(rings,materials,light,seed){
         let quad=[lower[k],lower[k+1],upper[k+1],upper[k]];
         if(lit) quad=quad.map((v,i)=>({...v,u:i===0 || i===3?0:1,v:v.flow+(side%3)*.018}));
         const surface=lit ? veins : plate;
-        if(surface===crystal) quad=quad.map(v=>crystalVertex(v.p));
+        if(surface===crystal) quad=quad.map(v=>({...crystalVertex(v.p),charge:v.charge}));
         for(const indices of [[0,1,2],[0,2,3]])
           triangle(surface,indices.map(i=>quad[i]),tint,outward);
       }
@@ -133,6 +134,9 @@ function cutStone(rings,materials,light,seed){
   const crustCount=crust.position.length/3;
   for(const key of Object.keys(crust)) crust[key].push(...crystal[key]);
   const surface=geometry(crust);
+  const charge=new Float32Array(surface.attributes.position.count*3);
+  charge.set(crystal.charge,crustCount*3);
+  surface.setAttribute('chargeCoord',new THREE.BufferAttribute(charge,3));
   surface.addGroup(0,crustCount,0);
   surface.addGroup(crustCount,crystal.position.length/3,1);
   const shell=new THREE.Mesh(surface,materials);
@@ -226,15 +230,19 @@ function amethystMaterial(map,bumpMap){
     roughness:.26,metalness:.08,clearcoat:.52,clearcoatRoughness:.22,ior:1.54});
   // Composite growth zones along a refracted ray inside each facet. The depth buffer
   // still represents the solid mineral, including where two horns overlap.
+  const arcClock={value:0};
+  material.userData.arcClock=arcClock;
   material.onBeforeCompile=shader=>{
-    const varyings='varying vec3 crystalEye; varying vec3 crystalNormal;';
-    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\n'+varyings)
+    shader.uniforms.arcClock=arcClock;
+    const varyings='varying vec3 crystalEye; varying vec3 crystalNormal; varying vec3 arcCoord;';
+    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\n'+varyings+'\nattribute vec3 chargeCoord;')
       .replace('#include <project_vertex>',`
         #include <project_vertex>
         crystalEye=(-mvPosition.xyz)*mat3(modelViewMatrix);
         crystalNormal=normal;
+        arcCoord=chargeCoord;
       `);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\n'+varyings)
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\n'+varyings+'\nuniform float arcClock;')
       .replace('#include <map_fragment>',`
         vec3 facet=normalize(crystalNormal);
         vec3 ray=refract(-normalize(crystalEye),facet,1.0/1.54);
@@ -248,6 +256,25 @@ function amethystMaterial(map,bumpMap){
         float veilOpacity=.05+.37*smoothstep(.055,.19,veil.r);
         vec3 layered=mix(core,band*vec3(1.21,1.08,1.32),bandOpacity);
         diffuseColor.rgb*=mix(layered,veil*vec3(1.54,1.51,1.49),veilOpacity);
+      `).replace('#include <emissivemap_fragment>',`
+        #include <emissivemap_fragment>
+        // Coordinates follow the perimeter and length of the rock, including the seam at side eight.
+        float along=arcCoord.y, seed=arcCoord.z;
+        float zig=abs(fract(along*6.5+seed*.27)-.5)*.52
+                 +abs(fract(along*14.4+seed*.11)-.5)*.18;
+        float lane=arcCoord.x-1.15-zig-.54*sin(along*7.+seed)+seed*.68;
+        float d=abs(fract(lane*.25+.5)-.5)*4.;
+        float branch=abs(fract((lane-1.9*(along-.43))*.25+.5)-.5)*4.;
+        float fork=smoothstep(.42,.46,along)*(1.-smoothstep(.59,.70,along));
+        float aa=clamp(fwidth(lane)*.65,.002,.055);
+        float line=1.-smoothstep(.008,.028+aa,d);
+        line=max(line,fork*(1.-smoothstep(.004,.014+aa,branch)));
+        float halo=1.-smoothstep(.014,.078+aa,d);
+        float pass=mod(arcClock-seed*.71+8.,4.)/4.;
+        float wake=1.65*pass-.16-along;
+        float energy=smoothstep(-.07,.08,wake)*(1.-smoothstep(.11,.48,wake));
+        energy*=smoothstep(.04,.13,along)*(1.-smoothstep(.87,.97,along));
+        totalEmissiveRadiance+=energy*(line*vec3(.79,.48,1.)+halo*vec3(.22,.045,.49));
       `);
   };
   return material;
@@ -267,7 +294,7 @@ export function buildMeteor(root,box,obstacles,x,z){
     map,bumpMap:texture('relief.webp'),bumpScale:.105,vertexColors:true,roughness:.79,metalness:.12,
   });
   const burn=impactBed(root,x,z,map,mineral.bumpMap);
-  const shoulders=[],tips=[];
+  const shoulders=[];
   const light=veinMaterial();
   const amethystMap=texture('amethyst.webp');
   amethystMap.colorSpace=THREE.SRGBColorSpace;
@@ -292,20 +319,18 @@ export function buildMeteor(root,box,obstacles,x,z){
   addColliders(body);
   fragments.forEach((fragment,i)=>{
     const rings=fragmentRings(fragment);
-    tips.push(rings.at(-1).middle);
     const mesh=cutStone(rings,materials,light,i+1);
     mesh.name='meteor-horn';
     place(mesh);
     addColliders(rings);
     if(i<2) shoulders.push(rings.slice(1).map(r=>r.points.reduce((top,p)=>p.y>top.y?p:top)));
   });
-  const shimmer=meteorArcs(root,x,z,body.at(-1).middle,tips);
   const drift=crownDust(root,x,z,shoulders);
   return (seconds,reducedMotion)=>{
     const phase=reducedMotion?0:(seconds%8)/8;
     drift(phase,reducedMotion);
     burn(seconds,reducedMotion);
-    shimmer(seconds,reducedMotion);
+    amethyst.userData.arcClock.value=reducedMotion ? 2.15 : seconds%8;
     light.uniforms.cycle.value=phase;
     light.uniforms.motion.value=reducedMotion?0:1;
   };

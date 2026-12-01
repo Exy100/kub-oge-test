@@ -70,14 +70,30 @@ const {chromium} = require('playwright');
           renderer.render(scene,camera);
           return {dust:island.getObjectByName('meteor-dust').visible,pixels:renderer.domElement.toDataURL()};
         };
-        window.arcVisibleAt=seconds=>{
-          animateTerrain(seconds,reducedHandMotion.matches);
-          const arcs=island.getObjectByName('meteor-arcs');
-          function shot(){renderer.render(scene,camera);return renderer.domElement.toDataURL()}
-          arcs.visible=false;
-          const background=shot();
-          arcs.visible=true;
-          return shot()!==background;
+        window.checkSurfaceFlow=()=>{
+          const material=island.getObjectByName('meteor-crystal').material[1];
+          animateTerrain(3,false);
+          const canvas=document.createElement('canvas');
+          canvas.width=renderer.domElement.width;
+          canvas.height=renderer.domElement.height;
+          const ctx=canvas.getContext('2d',{willReadFrequently:true});
+          function shot(t){
+            material.userData.arcClock.value=t;
+            renderer.render(scene,camera);
+            ctx.drawImage(renderer.domElement,0,0);
+            return ctx.getImageData(0,0,canvas.width,canvas.height).data;
+          }
+          const first=shot(1.3),next=shot(2.4);
+          material.visible=false;
+          const bare=shot(2.4);
+          material.visible=true;
+          let moving=0;
+          for(let i=0;i<next.length;i+=4){
+            if(first[i]===next[i] && first[i+1]===next[i+1] && first[i+2]===next[i+2]) continue;
+            if(bare[i]===next[i] && bare[i+1]===next[i+1] && bare[i+2]===next[i+2]) return false;
+            moving++;
+          }
+          return moving>10;
         };
         window.leaveMeadow=()=>{goToIsland(stage.index-1);return typeof animateTerrain};
       `}));
@@ -98,8 +114,7 @@ const {chromium} = require('playwright');
       assert.equal(result.foot,0);
       assert.ok(result.tip[0]>0 && result.tip.every(value=>Math.abs(value)<1));
     }
-    assert.equal(await page.evaluate(()=>arcVisibleAt(0)),false);
-    for(const time of [.85,2.85,4.85,6.85]) assert.ok(await page.evaluate(t=>arcVisibleAt(t),time));
+    assert.ok(await page.evaluate(()=>checkSurfaceFlow()));
     const sample=time=>page.evaluate(seconds=>meteorFrame(seconds),time);
     const heights=t=>page.evaluate(seconds=>flameHeights(seconds),t);
     const frames=await page.evaluate(()=>Array.from({length:120},(_,i)=>flameHeights(i*.5)));
