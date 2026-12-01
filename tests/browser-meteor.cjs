@@ -48,7 +48,10 @@ const {chromium} = require('playwright');
           frame(last+16);
           const body=island.getObjectByName('meteor-crystal');
           const bounds=new THREE.Box3().setFromObject(body);
-          const tip=new THREE.Vector3(body.position.x+.62,bounds.max.y,body.position.z-.42).project(camera);
+          const vertices=body.geometry.attributes.position;
+          let highest=0;
+          for(let i=1;i<vertices.count;i++) if(vertices.getY(i)>vertices.getY(highest)) highest=i;
+          const tip=new THREE.Vector3().fromBufferAttribute(vertices,highest).applyMatrix4(body.matrixWorld).project(camera);
           return {height:bounds.max.y,foot:bounds.min.y,tip:[tip.x,tip.y,tip.z]};
         };
         window.meteorFrame=seconds=>{

@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { buildMeteorMeadow } from './meteor-meadow.js?v=5';
+import { buildMeteorMeadow } from './meteor-meadow.js?v=6';
 import { buildForgeSlabs } from './forge-floor.js?v=2';
 import { boardMaterial } from './board-material.js';
 import { createTreeRenderer } from './trees.js';
