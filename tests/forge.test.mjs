@@ -44,10 +44,17 @@ test('four finished bytes can wait on the tray and be collected as a batch',()=>
 
 import { diagnostics } from '../quests/forge-tasks.js';
 
-test('both diagnostic banks have three distinct choices and the intended school answers',()=>{
-  const expected=[['16 бит','5 байтов','13 бит'],['24 бита','3 байта','ОЗУ → ПЗУ']];
-  assert.deepEqual(diagnostics.map(bank=>bank.tasks.map(task=>task.choices[task.answer])),expected);
-  for(const {tasks} of diagnostics)for(const task of tasks)assert.equal(new Set(task.choices).size,3);
+test('each controller ends in a practical memory test',()=>{
+  const [counter,archive]=diagnostics;
+  assert.equal(counter.tasks[2].answer,Math.ceil(counter.tasks[2].bits/8));
+  assert.equal(archive.tasks[2].answer,'ram/rom');
+  for(const bank of diagnostics)for(const task of bank.tasks.slice(0,2))assert.equal(new Set(task.choices).size,3);
+});
+
+test('a stored zero occupies a slot and survives withdrawing and inserting it again',()=>{
+  const s=createForgeState();s.bits=1;s.bitDigits.push(0);
+  toggleBit(s,3);assert.equal(s.slots[3],true);assert.equal(s.slotDigits[3],0);
+  toggleBit(s,3);toggleBit(s,7);assert.equal(s.slotDigits[7],0);assert.equal(s.bits,0);
 });
 
 for(const bytesFirst of [false,true])test('gate requires both quests, bytes first = '+bytesFirst,()=>{

@@ -88,7 +88,7 @@ const {chromium} = require('playwright');
     assert.deepEqual(await lines(),[first,second], 'an open window defers the brief');
     await button('.guide-close');
     await tick(16);
-    assert.deepEqual(await lines(),[first,second,'Выложи четыре байта у арки и отладь двух оранжевых багов.']);
+    assert.deepEqual(await lines(),[first,second,'Поговори с Робокузнецом у верстака.']);
     await gate(true);
     await gate(true);
     await tick(3000);

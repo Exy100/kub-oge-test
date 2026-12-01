@@ -1,35 +1,58 @@
+import { diagnostics } from './forge-tasks.js?v=2';
 import { FORGE_GOLD } from '../catalog/blocker.js';
+import { forgeBrief } from '../forge-state.js?v=8';
 import { renderWorkOrder } from './work-order.js?v=2';
 
 const questions=[
-  {text:'Посмотри на один кубик: был 0, а теперь 1. Сколько битов в этом кубике?',answers:['Один бит','Два бита'],correct:0,
-    retry:'У кубика изменилось значение. Сам кубик по-прежнему один.'},
-  {text:'Один байт уже готов. Сколько битов понадобится для следующего?',answers:['Четыре бита','Восемь битов'],correct:1,
-    retry:'Вспомни верстак. Каждому из восьми гнёзд нужен один бит.'},
+  {text:'В гнезде лежит бит. Если поменять 0 на 1, сколько гнёзд будет занято этим битом?',answers:['Одно гнездо','Два гнезда'],correct:0,
+    retry:'Изменилось значение. Бит по-прежнему занимает одно гнездо.'},
+  {text:'Первый байт готов. Сколько битов поместится в двух байтах?',answers:['Восемь битов','Шестнадцать битов'],correct:1,
+    retry:'На один байт приходится восемь ячеек. Сложи две восьмёрки.'},
 ];
 
-export function talkToRobokuznets(dialog,state,pause){
+export function talkToRobokuznets(dialog,state,pause,changed){
   pause();
-  const reward='Блокиратор ближнего боя и '+FORGE_GOLD+' золотых монет. Врата откроются, когда байты будут на месте и оба оранжевых бага пройдут диагностику.';
+  state.metSmith=true;
+  changed();
+  let review=false;
+  let reviewStep=0;
   function show(){
-    const step=state.smithAnswers??0;
-    const question=(step===0 || state.crafted>0)?questions[step]:null;
-    const letter=step===0?'Я Робокузнец, хозяин кузницы. Бит может принимать одно из двух значений — 0 или 1. Вижу, ты заметил восемь гнёзд на верстаке. Вместе восемь битов составляют байт.':
-      state.unlocked?'Слышишь гул у арки? Все четыре байта на месте. Блокиратор твой, а золото уже в кошельке.':
-      state.cells.every(Boolean)?'Все четыре байта приняты. Осталось отладить оранжевых багов.':
-      step===1 && !state.crafted?'Верно, это один бит! Теперь собери восемь битов, заполни гнёзда и запусти катушки. Возвращайся с первым байтом.':
-      step===1?'Первый байт готов. Проверим, чему научила тебя кузница.':'Верно! Выложи четыре готовых байта на площадку у выходной арки.';
-    renderWorkOrder(dialog,{heading:'Заказ кузнеца',sender:'Робокузнец',title:'Четыре байта для врат',letter:[letter],
-      task:question?.text??('Установлено байтов у арки: '+state.cells.filter(Boolean).length+' из 4.'),
-      memo:'Один байт — это восемь битов.',rewardTitle:'Награда за четыре байта',reward,action:'К верстаку'});
-    if(!question)return;
+    const step=review?reviewStep:state.smithAnswers;
+    const delivered=state.cells.filter(Boolean).length;
+    const finished=state.unlocked || delivered===4;
+    const lessonReady=review || (!finished && (step===0 || state.crafted>0));
+    const question=lessonReady ? questions[step] : null;
+    const fixed=state.bugs.flatMap((bug,i)=>bug.solved===diagnostics[i].tasks.length?[diagnostics[i].name]:[]);
+    const letter=[];
+    if(state.unlocked)letter.push('Спасибо, мастер! Счётчик проверил объём команды, Архивариус сохранил прошивку. Путь на Остров трёх арок открыт.');
+    else if(finished)letter.push('Все четыре байта на месте. Блокиратор твой! Открой снаряжение и выбери «Бой» → «Оружие». '+forgeBrief(state));
+    else {
+      letter.push('Врата потеряли четыре байта команды открытия. Счётчик проверяет её объём, Архивариус хранит прошивку. Сбойных жуков можно остановить и открыть сервисную панель клавишей E.');
+      if(fixed.length)letter.push('Уже исправны: '+fixed.join(' и ')+'.');
+      if(state.crafted)letter.push('Уже выковано байтов: '+state.crafted+'. '+forgeBrief(state));
+      else if(state.bits || state.slots.some(Boolean))letter.push('В сумке битов: '+state.bits+'. На станке занято гнёзд: '+state.slots.filter(Boolean).length+' из 8.');
+      else letter.push('Начнём с одного байта. Подбери восемь кубиков и заполни ими гнёзда станка.');
+    }
+    renderWorkOrder(dialog,{heading:'Заказ кузнеца',sender:'Робокузнец',title:'Четыре байта для врат',letter,
+      task:question?.text??forgeBrief(state),memo:'И 0, и 1 занимают один бит. Восемь битов образуют байт.',
+      rewardTitle:finished?'Получено':'За четыре установленных байта',reward:'Блокиратор и '+FORGE_GOLD+' золотых монет.',
+      action:state.unlocked?'К открытым вратам':finished?'К контроллерам':'В кузницу'});
     const task=dialog.querySelector('.work-order-task');
+    if(!question){
+      if(finished){
+        const repeat=document.createElement('button');repeat.textContent='Повторить про биты';repeat.className='field-primary';
+        repeat.onclick=()=>{review=true;reviewStep=0;show()};task.append(repeat);
+      }
+      return;
+    }
     const hint=document.createElement('p');hint.setAttribute('role','status');
     question.answers.forEach((answer,i)=>{
       const button=document.createElement('button');button.type='button';button.className='field-primary';button.textContent=answer;
       button.onclick=()=>{
         if(i!==question.correct){hint.textContent=question.retry;return}
-        state.smithAnswers=step+1;show();
+        if(review){reviewStep++;if(reviewStep===questions.length)review=false}
+        else {state.smithAnswers=step+1;changed()}
+        show();
       };
       task.append(button);
     });

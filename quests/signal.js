@@ -19,7 +19,15 @@ export function createSignalStation({stage,box,player,pause,changed}) {
     const body=dialog.querySelector('.field-body');
     body.innerHTML='<p>Включи указатель к дереву. Каждая клавиша меняет один бит.</p><div class="signal-key"><span>01 · Песчаник</span><span>10 · Дерево</span><span>11 · Камень</span></div><div class="signal-bits"><button></button><button></button></div><p role="status"></p>';
     const buttons=[...body.querySelectorAll('.signal-bits button')];
+    const recall=document.createElement('details');
+    recall.innerHTML='<summary>Проверить память станции</summary><p>В буфере два байта. Поместится ли сообщение длиной 17 бит?</p><button type="button">Поместится</button> <button type="button">Нужен ещё байт</button><p aria-live="polite"></p>';
+    body.append(recall);
+    const replies=recall.querySelectorAll('button');
+    const explanation=recall.querySelector('[aria-live]');
+    replies[0].onclick=()=>{explanation.textContent='В двух строках по восемь ячеек. Где окажется семнадцатый бит?'};
+    replies[1].onclick=()=>{explanation.textContent='Верно. Два байта вмещают 16 бит. Для семнадцатого нужен третий байт.'};
     function display(){
+      recall.hidden=!stage.sentWood;
       buttons.forEach((b,i)=>{const value=(stage.signal>>(1-i))&1;b.textContent=value;b.setAttribute('aria-label',(i?'Правый':'Левый')+' бит · '+value);b.setAttribute('aria-pressed',String(!!value))});
       body.querySelector('[role=status]').textContent=names[stage.signal]+(stage.signal===2?' · сигнал принят!':'');
     }

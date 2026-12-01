@@ -3,7 +3,7 @@ import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v
 import { timberMaterial } from './world/timber.js';
 import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/workshop.js?v=21';
 import { createProcessorLab, LAB_REWARD_COINS } from './quests/processor-lab.js?v=13';
-import { createSignalStation } from './quests/signal.js';
+import { createSignalStation } from './quests/signal.js?v=2';
 import { pcParts } from './catalog/pc-parts.js';
 import { createScanStore, resetDailyFindings } from './skills/explorer-scan.js';
 import { createScanInteraction } from './skills/scan-interaction.js';
@@ -12,7 +12,7 @@ import { BUILD_MATERIALS } from './catalog/index.js';
 import { LOCATIONS } from './locations/index.js?v=7';
 import { createSimpleArchEffect } from './world/simple-arch.js';
 import { buildIslandTerrain } from './world/island-terrain.js?v=3';
-import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=7';
+import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=8';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=8';
 import { equipGatheringWand } from './gathering-wand.js?v=29';
@@ -20,7 +20,7 @@ import { createPlayerPanel } from './player-panel.js?v=44';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=5';
-import { createForge } from './forge.js?v=33';
+import { createForge } from './forge.js?v=34';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
 import { createFollowState, followCamera } from './follow-camera.js?v=2';
@@ -427,7 +427,7 @@ function refreshMission(){
   $('#quest-title').textContent=quest.title;
   $('#quest-action').textContent=quest.action;
   $('.progress-label > span').textContent=quest.goal;
-  $('.tip').textContent=stage.locationId==='island.data-forge'?'Поговори с Робокузнецом у верстака (E). За четыре байта у арки — Блокиратор и 50 золотых. '+quest.tip:quest.tip;
+  $('.tip').textContent=stage.locationId==='island.data-forge'?'За четыре байта у арки — Блокиратор и 50 золотых. '+quest.tip:quest.tip;
   document.body.classList.toggle('forge-mode',!stage.arches.length);
   document.body.classList.toggle('processor-lab',!!processorLab);
   refreshSkillSlot();
@@ -485,7 +485,7 @@ function travel(){
   const route=nearbyRoute();if(!route)return false;
   if(!route.ready)return true;
   const labReady=stages[route.to].locationId==='island.processor-lab' && stages[route.to].unlocked;
-  goToIsland(route.to, labReady?'Процессор работает. Северный портал открыт.':['Ты вернулся на первый остров.','Черепаха ждёт у разобранного компьютера.','Процессор остановлен. Поговори с Ремонтиком.','Кузница ждёт! Собери 8 сине-серых битов и подойди к верстаку.','Станция кодирования и три арки ждут тебя.','✦ Дверь открыта. Добро пожаловать в Сад открытий!'][route.to]);
+  goToIsland(route.to, labReady?'Процессор работает. Северный портал открыт.':['Ты вернулся на первый остров.','Черепаха ждёт у разобранного компьютера.','Процессор остановлен. Поговори с Ремонтиком.',forgeBrief(forgeState),'Станция кодирования и три арки ждут тебя.','✦ Дверь открыта. Добро пожаловать в Сад открытий!'][route.to]);
   return true;
 }
 function positionPlayerAtArrival(defaultZ){
@@ -607,7 +607,8 @@ addEventListener('keydown',e=>{
       else if(!wall.begin(wallRay()))wall.verify();
       e.preventDefault();return;
     }
-    if (forge?.interact(player.position) || workshop?.interact() || signalStation?.interact() || processorLab?.interact()){e.preventDefault();return}
+    if(forge && !panel.isBattle())ray.setFromCamera(centerAim,camera);
+    if (forge?.interact(player.position,panel.isBattle()?null:ray) || workshop?.interact() || signalStation?.interact() || processorLab?.interact()){e.preventDefault();return}
     if (!panel.isBattle() && scanner?.interact('open')) return;
     travel();
     return;
@@ -784,7 +785,7 @@ scanner?.update(now,active && !document.hidden && !third && !panel.isBattle(),re
 panel.updatePortal(nearbyRoute(),active&&!document.hidden,now);
 simpleArchEffect?.update(now, reducedHandMotion.matches);
 if (returnGlow) returnGlow.material.opacity=.4+Math.sin(now*.002)*.12;
-forge?.update(player.position,now/1000,active && !document.hidden,!panel.isBattle(),reducedHandMotion.matches,dt);
+forge?.update(player.position,now/1000,active && !document.hidden,!panel.isBattle(),reducedHandMotion.matches,dt,keys.KeyF);
 panel.update(dt,now/1000,active);
 const combatWand=panel.isBattle() && ['wand',BLOCKER_ID].includes(bag.loadouts.battle.weapon);
 const nearbyWall=worldWall();
