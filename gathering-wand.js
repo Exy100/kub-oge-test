@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 
-import {createBlocker} from './world/blocker.js?v=4';
-import {createBlockerImpact} from './world/blocker-impact.js';
+import {createBlocker} from './world/blocker.js?v=8';
+import {createBlockerImpact} from './world/blocker-impact.js?v=5';
 import {BLOCKER_ID} from './catalog/blocker.js';
 import {createWoodcuttingAxe} from './world/woodcutting-axe.js';
 
@@ -182,6 +182,7 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     const leftShoulder=body.children.find(p=>p.name==='shoulder' && p.position.x<0);
     const leftElbow=leftShoulder.getObjectByName('elbow');
     const leftView=model.left.clone(),rightView=model.right.clone(),frameView=model.frame.clone();
+    const currents=[...model.currents,leftView.getObjectByName('blocker-jaw-current'),rightView.getObjectByName('blocker-jaw-current')];
     const viewPivot=rightView.getObjectByName(model.pivot.name);
     // Mirror only the glove and sleeve. Each hand carries its own tool geometry.
     const mirror=new THREE.Group(),leftRig=new THREE.Group(),leftArm=armRoot.clone();
@@ -235,6 +236,10 @@ export function equipGatheringWand({character,camera,scene,renderer}){
       model.pivot.rotation.z=viewPivot.rotation.z=.39*gain*squeeze-.095*draw+.095*overrun+.12*latch;
       center(model.frame,model.left,model.right);
       frameView.position.set(0,0,-.83);frameView.scale.setScalar(size);
+      for(const current of currents){
+        current.visible=!reduced && strikeTime>.07 && strikeTime<.39;
+        current.material.uniforms.phase.value=strikeTime;
+      }
       const uniforms=model.frame.material.uniforms;
       uniforms.closure.value=squeeze;
       uniforms.confirm.value=confirmed?1-smooth(strikeTime,.39,.54):0;
@@ -292,11 +297,16 @@ export function equipGatheringWand({character,camera,scene,renderer}){
       if(axe)axe.visible=viewAxe.visible=chopping;
       if(active)elapsed=Math.min(1,elapsed+Math.max(0,dt));const power=combatWand || ranged?0:Math.sin(Math.PI*elapsed);
       if(!combatWand || !visible || strikeTool!==tool){strikeTime=strikeDuration;contact=null}
+      let impactStep=active?Math.max(0,dt):0;
       if(active && strikeTime<strikeDuration){
         strikeTime=Math.min(strikeDuration,strikeTime+Math.max(0,dt));
-        if(contact && strikeTime>=contactTime){const apply=contact;contact=null;confirmed=apply()===true}
+        if(contact && strikeTime>=contactTime){
+          const apply=contact;contact=null;confirmed=apply()===true;
+          if(confirmed && blocking)impactStep=strikeTime-contactTime;
+        }
       }
-      impact?.update(strikeTime-contactTime,reducedMotion);
+      if(blocking && combatWand)impact?.update(impactStep,reducedMotion);
+      else impact?.clear();
       let wind=0,cut=0,wristCut=0;
       if(!blocking && strikeTime<strikeDuration){
         const t=strikeTime,amplitude=reducedMotion?.32:1;
