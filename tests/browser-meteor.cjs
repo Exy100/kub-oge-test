@@ -54,6 +54,17 @@ const {chromium} = require('playwright');
           const tip=new THREE.Vector3().fromBufferAttribute(vertices,highest).applyMatrix4(body.matrixWorld).project(camera);
           return {height:bounds.max.y,foot:bounds.min.y,tip:[tip.x,tip.y,tip.z]};
         };
+        window.fireVisible=visible=>{
+          for(const name of ['meteor-flames','meteor-embers']) island.getObjectByName(name).visible=visible;
+        };
+        window.flameHeights=seconds=>{
+          animateTerrain(seconds,reducedHandMotion.matches);
+          const flames=island.getObjectByName('meteor-flames'),matrix=new THREE.Matrix4();
+          return Array.from({length:flames.count},(_,i)=>{
+            flames.getMatrixAt(i,matrix);
+            return new THREE.Vector3().setFromMatrixScale(matrix).y;
+          });
+        };
         window.meteorFrame=seconds=>{
           animateTerrain(seconds,reducedHandMotion.matches);
           renderer.render(scene,camera);
@@ -79,12 +90,21 @@ const {chromium} = require('playwright');
       assert.ok(result.tip[0]>0 && result.tip.every(value=>Math.abs(value)<1));
     }
     const sample=time=>page.evaluate(seconds=>meteorFrame(seconds),time);
+    const heights=t=>page.evaluate(seconds=>flameHeights(seconds),t);
+    const frames=await page.evaluate(()=>Array.from({length:120},(_,i)=>flameHeights(i*.5)));
+    assert.equal(frames[0].length,8);
+    const ranges=frames[0].map((_,index)=>frames.map(row=>row[index]));
+    for(const values of ranges)assert.ok(Math.max(...values)-Math.min(...values)>.10);
+    assert.ok(frames.some(row=>Math.max(...row)-Math.min(...row)>.32));
+    await page.evaluate(()=>fireVisible(false));
     const rest=await sample(0), rising=await sample(3), crest=await sample(5.6);
     assert.equal(rest.dust,false);
     assert.equal(crest.dust,true);
     assert.notEqual(rest.pixels,rising.pixels);
     assert.deepEqual(await sample(8),rest);
+    await page.evaluate(()=>fireVisible(true));
     await page.emulateMedia({reducedMotion:'reduce'});
+    assert.deepEqual(await heights(1),await heights(7));
     assert.deepEqual(await sample(2),await sample(5.6));
     assert.equal((await sample(6)).dust,false);
     assert.equal(await page.evaluate(()=>leaveMeadow()),'undefined');

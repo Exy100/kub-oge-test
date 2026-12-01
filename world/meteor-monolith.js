@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
+import { impactFire } from './impact-fire.js';
 import { PLAYER_HEIGHT } from '../physics.js';
 
 const height = 6 * PLAYER_HEIGHT;
@@ -170,6 +171,12 @@ function impactBed(root,x,z,map,bumpMap){
   const broken=new THREE.MeshStandardMaterial({map,bumpMap,bumpScale:.065,color:0xc4b5b1,roughness:.95});
   const bed=new THREE.InstancedMesh(stone,broken,24);
   const pose=new THREE.Object3D();
+  const sites=[];
+  const vertices=stone.attributes.position;
+  let top=0;
+  for(let j=1;j<vertices.count;j++) if(vertices.getY(j)>vertices.getY(top)) top=j;
+  const contact=new THREE.Vector3().fromBufferAttribute(vertices,top).multiplyScalar(.98);
+  const hotFragments=new Set([2,4,6,7,11,14,19,23]);
   for(let i=0;i<bed.count;i++){
     const a=i*2.4;
     const distance=i===0?0:1.45+(i%8)*.37;
@@ -179,9 +186,11 @@ function impactBed(root,x,z,map,bumpMap){
     pose.scale.set(size,i===0?.44:.15+.19*(i%3),size*.79);
     pose.updateMatrix();
     bed.setMatrixAt(i,pose.matrix);
+    if(hotFragments.has(i)) sites.push(contact.clone().applyMatrix4(pose.matrix));
   }
   bed.castShadow=bed.receiveShadow=true;
   root.add(bed);
+  return impactFire(root,sites);
 }
 
 function crownDust(root,x,z,shoulders){
@@ -256,7 +265,7 @@ export function buildMeteor(root,box,obstacles,x,z){
   const mineral=new THREE.MeshStandardMaterial({
     map,bumpMap:texture('relief.webp'),bumpScale:.105,vertexColors:true,roughness:.79,metalness:.12,
   });
-  impactBed(root,x,z,map,mineral.bumpMap);
+  const burn=impactBed(root,x,z,map,mineral.bumpMap);
   const shoulders=[];
   const light=veinMaterial();
   const amethystMap=texture('amethyst.webp');
@@ -292,6 +301,7 @@ export function buildMeteor(root,box,obstacles,x,z){
   return (seconds,reducedMotion)=>{
     const phase=reducedMotion?0:(seconds%8)/8;
     drift(phase,reducedMotion);
+    burn(seconds,reducedMotion);
     light.uniforms.cycle.value=phase;
     light.uniforms.motion.value=reducedMotion?0:1;
   };
