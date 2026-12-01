@@ -1,4 +1,5 @@
-import { createMeteorJournal } from './quests/meteor-journal.js?v=2';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=4';
+import { createMeteorJournal } from './quests/meteor-journal.js?v=4';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
 import { timberMaterial } from './world/timber.js';
@@ -50,7 +51,7 @@ const forgeState = createForgeState();
 const island = new THREE.Group();
 const box = createBoxBuilder(island, solids);
 const cameraObstacles = [];
-let workshop, signalStation, processorLab, meteorJournal, timber;
+let workshop, signalStation, processorLab, meteorJournal, meadowDefense, timber;
 let trunks=[],lastChop=-Infinity;
 let animateTerrain;
 let stage, forge, exitGlow, returnGlow, simpleArchEffect;
@@ -179,10 +180,14 @@ function hasBagRoom(id){
   notify('Инвентарь заполнен.');
   return false;
 }
-function buildSound(filename) {
+function loadSound(filename) {
   const clip = new Audio(new URL('./assets/audio/' + filename, import.meta.url).href);
   clip.preload = 'auto';
   clip.volume = 0.7;
+  return clip;
+}
+function buildSound(filename) {
+  const clip = loadSound(filename);
   return () => {
     clip.currentTime = 0;
     // Audio may be blocked by browser settings. Gameplay can still proceed.
@@ -196,6 +201,17 @@ const playBlockerImpact = buildSound('blocker-impact.wav');
 const playStaffLaunch = buildSound(STAFF_SOUNDS.launch);
 const staffDischarges = STAFF_SOUNDS.impacts.map(buildSound);
 let nextStaffDischarge = 0;
+
+// A separate voice per robot lets neighbouring shots overlap without restarting one another.
+const grabberVoices = [];
+function playGrabberShot(index,distance) {
+  const clip = grabberVoices[index] ??= loadSound('grabber-discharge.wav');
+  clip.volume = .48 / (1 + (distance / 7) ** 2);
+  clip.preservesPitch = false;
+  clip.playbackRate = [1.02,.95,1.06,.98,1][index];
+  clip.currentTime = 0;
+  clip.play().catch(() => {});
+}
 
 function onCollect(mesh){
   playPickup();
@@ -234,7 +250,7 @@ function spawnPickups(state){
   });
 }
 function unloadIsland() {
-  meteorJournal?.dispose();meteorJournal=null;
+  meteorJournal?.dispose();meteorJournal=null;meadowDefense=null;
   workshop?.dispose(); signalStation?.dispose(); processorLab?.dispose(); workshop=signalStation=processorLab=null;
   panel.setStrike(null);
   scanner?.dispose();
@@ -257,6 +273,7 @@ function unloadIsland() {
       if (!mats.includes(material)) resources.add(material);
       if (material.map) resources.add(material.map);
       if (material.bumpMap) resources.add(material.bumpMap);
+      if (material.matcap) resources.add(material.matcap);
     }
   });
   for (const resource of resources) resource.dispose();
@@ -316,7 +333,12 @@ function enterIsland(next) {
   simpleArchEffect = exitGlow = returnGlow = null;
   const lab = stage.locationId === 'island.processor-lab';
   const site=LOCATIONS[stage.index].meteor;
-  if(site) meteorJournal=createMeteorJournal({stage,site,box,player,pause:pauseForScanMenu,changed:update,notify});
+  if(site){
+    meteorJournal=createMeteorJournal({stage,site,box,player,pause:pauseForScanMenu,changed:update,notify});
+    meadowDefense=createMeadowDefense({stage,site,island,player,notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,
+      lookAtArrival(x,z){yaw=Math.atan2(player.position.x-x,player.position.z-z);pitch=-.22}
+    });
+  }
   if (lab) processorLab=createProcessorLab({stage,box,player,dialog:fieldDialog,pause:pauseForScanMenu,changed:update,canStore:hasBagRoom,notify});
   if (lab) {
     exitGlow = processorLab.exitSurface;
@@ -366,21 +388,21 @@ function refreshStrike(){
     bag.equip('battle','weapon',null);
   }
   const weapon=bag.loadouts.battle.weapon;
-  panel.setStrike(weapon || workshop || forge?battleStrike:null,weapon);
+  panel.setStrike(weapon || workshop || forge || meadowDefense?battleStrike:null,weapon);
 }
 function battleStrike(){
   if(!panel.isBattle() || modalOpen())return;
   if(['wand',BLOCKER_ID].includes(bag.loadouts.battle.weapon)){
     const blocker=bag.loadouts.battle.weapon===BLOCKER_ID;
     const started=gathering.strike(()=>{
-      const hit=(workshop ?? forge)?.attack(true,blocker ? BLOCKER_DAMAGE : undefined,blocker ? gathering.blockerImpact : undefined);
+      const hit=(workshop ?? forge ?? meadowDefense)?.attack(true,blocker ? BLOCKER_DAMAGE : undefined,blocker ? gathering.blockerImpact : undefined);
       if(blocker && hit)playBlockerImpact();
       return hit;
     },bag.loadouts.battle.weapon);
     if(blocker && started)playBlockerSwing();
   }else if(bag.loadouts.battle.weapon===STAFF_ID){
     gathering.fire(releaseStaffPulse);
-  }else (workshop ?? forge)?.attack();
+  }else (workshop ?? forge ?? meadowDefense)?.attack();
 }
 function releaseStaffPulse(){
   const origin=player.position.clone();
@@ -392,7 +414,7 @@ function releaseStaffPulse(){
     caster.far=STAFF_ATTACK.range;
     const obstacle=caster.intersectObjects(solids,false)[0];
     if(obstacle)caster.far=obstacle.distance;
-    const distance=(workshop ?? forge)?.pulseHit(caster,applyDamage)??caster.far;
+    const distance=(workshop ?? forge ?? meadowDefense)?.pulseHit(caster,applyDamage)??caster.far;
     return caster.ray.at(distance,new THREE.Vector3());
   }
   playStaffLaunch();
@@ -445,7 +467,7 @@ function refreshMission(){
   controlStrip.querySelector('.forge-hint').hidden=stage.locationId!=='island.data-forge';
   const interact=controlStrip.querySelector('.interact-hint');
   interact.hidden=stage.arches.length>0 && !workshop;
-  interact.lastElementChild.textContent=meteorJournal?'Дневник / следы / портал':workshop?'Черепаха / детали / портал':processorLab?'Ремонтик / портал':stage.locationId==='island.data-forge'?'Робокузнец / диагностика / портал':'Вернуться через портал';
+  interact.lastElementChild.textContent=meteorJournal?'Дневник / скол / портал':workshop?'Черепаха / детали / портал':processorLab?'Ремонтик / портал':stage.locationId==='island.data-forge'?'Робокузнец / диагностика / портал':'Вернуться через портал';
   select(selected);update();
 }
 function update(){
@@ -472,9 +494,9 @@ function update(){
   const diagram=$('#quest-diagram');
   diagram.style.display=meadow?'none':'';
   if(meadow){
-    $('#count').textContent='';
+    $('#count').textContent=['fight','won'].includes(stage.defense.phase)?meadowDefense.defeated()+' / 5':'';
     $('#quest-action').textContent=currentQuestBrief();
-    $('.progress-label > span').textContent=stage.meteorJournal.traced?'Маршрут установлен':stage.meteorJournal.read?'Поиски пробы':'Записи экспедиции';
+    $('.progress-label > span').textContent=stage.defense.phase==='won'?'Поляна защищена':stage.defense.phase==='fight'?'Отключено роботов':stage.meteorJournal.read?'Высадка инженера':'Записи экспедиции';
     $('.tip').textContent=meteorJournal.tip();
   }
   else drawQuestDiagram(diagram,stage,forgeState.cells);
@@ -638,7 +660,7 @@ addEventListener('keydown',e=>{
   if(e.code==='Space'&&!keys.Space)jumpRequested=true;
   keys[e.code]=true;
   if(/^Digit[1-6]$/.test(e.code)){
-    if(panel.isBattle() && (workshop || forge || bag.loadouts.battle.weapon) && e.code==='Digit1'){
+    if(panel.isBattle() && (workshop || forge || meadowDefense || bag.loadouts.battle.weapon) && e.code==='Digit1'){
       e.preventDefault();
       if(!e.repeat)battleStrike();
     }
@@ -654,7 +676,7 @@ addEventListener('keyup',e=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden)scanner?.cancel()});
 addEventListener('blur',()=>{processorLab?.wall.cancel();scanner?.cancel();resetBackPress();dragging=false;panel.input.clear();Object.keys(keys).forEach(k=>keys[k]=false);jumpRequested=false});
 function act(button){
-  if(panel.isBattle() && (workshop || forge || bag.loadouts.battle.weapon) && button===0){battleStrike();return}
+  if(panel.isBattle() && (workshop || forge || meadowDefense || bag.loadouts.battle.weapon) && button===0){battleStrike();return}
   if(panel.isBattle()){notify('Для строительства нажми L / Д или C + V.');return}
   if (button===0 && scanner?.interact('collect')) return;
   ray.setFromCamera(new THREE.Vector2(),camera);
@@ -718,7 +740,7 @@ function restartWarning(){
   if(processorLab)return `Код вернётся в исходное состояние, портал закроется. Награда за ремонт (импульсный посох и ${LAB_REWARD_COINS} золотых монет) сбросится. Её можно будет получить снова.`;
   if(workshop)return 'Черепаха снова попросит о помощи. Ремонт компьютера, подарок черепахи и деревянная арка будут сброшены.';
   if(signalStation && stage.sentWood)return 'Сигнал, постройки и собранные на острове материалы будут сброшены.';
-  if(stage.locationId==='island.meteor-meadow')return 'Вы вернётесь ко входу на поляну. Постройки, записи об осмотре и поиски пробы начнутся заново.';
+  if(stage.locationId==='island.meteor-meadow')return 'Вы вернётесь ко входу на поляну. Постройки, записи об осмотре и оборона метеорита начнутся заново.';
   if(stage.locationId==='island.discovery-garden')return 'Вы вернётесь к началу сада. Прогресс других островов сохранится.';
   if(stage.locationId==='island.data-forge'){
     if(forgeState.bugs.some(b=>b.hits) || forgeState.smithAnswers || forgeState.crafted || forgeState.bits || forgeState.slots.some(Boolean))
@@ -802,6 +824,7 @@ const showingGift=workshop?.presenting() && !customizer.isOpen();
 workshop?.tick(dt,active,reducedHandMotion.matches);
 if(showingGift){workshop.frameGift();player.visible=false}
 signalStation?.tick(dt,active,reducedHandMotion.matches);
+meadowDefense?.tick(dt,active && !document.hidden,reducedHandMotion.matches);
 meteorJournal?.tick(active && !document.hidden);
 processorLab?.tick(active,dt,reducedHandMotion.matches);
 scanner?.update(now,active && !document.hidden && !third && !panel.isBattle(),reducedHandMotion.matches);
