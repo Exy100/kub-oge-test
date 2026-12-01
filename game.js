@@ -15,7 +15,7 @@ import { buildIslandTerrain } from './world/island-terrain.js?v=3';
 import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=8';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=8';
-import { equipGatheringWand } from './gathering-wand.js?v=30';
+import { equipGatheringWand } from './gathering-wand.js?v=31';
 import { createPlayerPanel } from './player-panel.js?v=44';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';

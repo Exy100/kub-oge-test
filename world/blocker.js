@@ -72,6 +72,41 @@ function plate(parent,name,outline,depth,material,z=0,bevel=.011,recess){
   mesh.name=name;mesh.position.z=z-depth/2;mesh.castShadow=true;parent.add(mesh);return mesh;
 }
 
+// A pair of curved current sheets runs from the tool heads into the closing gap.
+function jawCurrent(parent,side) {
+  const material=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false,
+    uniforms:{phase:{value:0}},
+    vertexShader:`
+      varying vec2 coord;
+      void main(){
+        coord=uv;
+        float t=uv.x, across=uv.y*2.-1.;
+        float bend=sin(3.14159*t);
+        vec3 path=vec3(${side.toFixed(1)}*(.33*t+.075*bend),.40+.25*bend-.17*t,-.045-.38*t);
+        path.y+=across*(.029+.054*bend);
+        path.z+=across*.018;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(path,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 coord; uniform float phase;
+      void main(){
+        float t=coord.x, v=coord.y*2.-1.;
+        float front=smoothstep(.07,.255,phase)*1.16;
+        float back=smoothstep(.205,.39,phase)*1.1;
+        float span=smoothstep(back-.11,back+.02,t)*(1.-smoothstep(front-.10,front,t));
+        float core=exp(-5.*abs(v-.27*sin(8.*t)));
+        float rail=exp(-13.*abs(v+.64));
+        float tip=exp(-28.*abs(t-front+.075));
+        vec3 ink=mix(${side>0?'vec3(.06,.83,1.)':'vec3(1.,.50,.13)'},vec3(1.,.98,.85),min(1.,core*.83+tip));
+        gl_FragColor=vec4(ink,span*(core+.58*rail+.28*(1.-v*v)));
+      }`});
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1,18,1),material);
+  mesh.name='blocker-jaw-current';mesh.visible=false;mesh.frustumCulled=false;
+  parent.add(mesh);
+  return mesh;
+}
+
 function lockFrame(){
   // The idle corners and both contact traces share one transparent quad.
   const material=new THREE.ShaderMaterial({
@@ -182,6 +217,7 @@ export function createBlocker(){
       block(.045,.355,side*.099,.023,.005,.004,0xaf793d,.001);
     }
   });
+  const currents=[jawCurrent(left,1),jawCurrent(right,-1)];
   const frame=lockFrame();
   // First-person fingers curl across the front of the handles. The body rig
   // already has its own gloves at the wrist joints.
@@ -192,5 +228,5 @@ export function createBlocker(){
     }
     block(.045,.036,.053,.041,.073,.047,0x956f4e,.009,-.52);
   });
-  return {left,right,frame,pivot,fingers};
+  return {left,right,frame,pivot,fingers,currents};
 }

@@ -1,8 +1,8 @@
 import * as THREE from '../vendor/three.module.js';
 
-const lifetime=.35;
+const lifetime=.48;
 
-// One billboard for the contact and one batched mesh for the flying metal.
+// The contact and the chips stay at the strike point. The clamp follows the shell.
 // The shell surface is sampled once per hit. Menus and both cameras then
 // share the same burst, driven by the existing melee clock.
 export function createBlockerImpact(scene){
@@ -18,7 +18,7 @@ export function createBlockerImpact(scene){
         p=position.xy;
         vec4 center=modelViewMatrix*vec4(0.,0.,0.,1.);
         // Limit coverage at point-blank range in first person.
-        center.xy+=p*min(.60,.22*max(.0,-center.z))*mix(1.,.66,gentle);
+        center.xy+=p*min(.75,.26*max(.0,-center.z))*mix(1.,.66,gentle);
         gl_Position=projectionMatrix*center;
       }`,
     fragmentShader:`
@@ -51,9 +51,10 @@ export function createBlockerImpact(scene){
           *smoothstep(.04,.16,u)*(1.-smoothstep(reach-.08,reach,u))
           *(1.-smoothstep(.065,.18,age))*(1.-gentle);
         float fade=1.-smoothstep(.09,.34,age);
-        float alpha=fade*(rim+.46*echo+.65*copper)+glint+wire;
+        float corona=exp(-15.*length(cut*vec2(.8,1.45)))*(1.-smoothstep(.035,.185,age))*(1.-gentle);
+        float alpha=corona+fade*(rim+.46*echo+.65*copper)+glint+wire;
         vec3 ink=mix(vec3(.10,.86,.99),vec3(1.,.63,.26),copper);
-        ink=mix(ink,vec3(1.,.96,.78),max(glint,wire*.78));
+        ink=mix(ink,vec3(1.,.96,.78),clamp(max(glint,wire*.78)+corona,0.,1.));
         gl_FragColor=vec4(ink,clamp(alpha*mix(1.,.72,gentle),0.,1.));
       }`}));
   root.add(stamp);
@@ -100,6 +101,49 @@ export function createBlockerImpact(scene){
         gl_FragColor=vec4(tint,a*opacity);
       }`}));
   chips.frustumCulled=false;root.add(chips);
+  // One open octagonal sleeve. A cyan and a copper rail close from opposite
+  // sides, interlock for a beat, then break into receding circuit segments.
+  const cage=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,8,1,true),new THREE.ShaderMaterial({
+    ...common,side:THREE.DoubleSide,forceSinglePass:true,
+    vertexShader:`
+      varying vec2 track;uniform float age;
+      void main(){
+        track=uv;
+        float close=smoothstep(0.,.115,age);
+        float release=smoothstep(.235,.48,age);
+        vec3 pos=position;
+        pos.xz*=1.25-.24*close+.19*release;
+        pos.x*=.98;pos.z*=1.10;
+        pos.y=.67+pos.y*1.14;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 track;uniform float age;
+      void main(){
+        float close=smoothstep(.0,.115,age),release=smoothstep(.235,.48,age);
+        float y=track.y-.5;
+        float tooth=abs(2.*fract(track.x*8.+.5)-1.);
+        float notch=smoothstep(.54,.82,tooth);
+        float height=.32-.17*close+.10*release;
+        float edge=abs(y)-height+.077*notch;
+        float aa=max(.004,fwidth(edge));
+        float core=1.-smoothstep(.012,.012+aa,abs(edge));
+        float lip=exp(-32.*abs(edge+.042));
+        float bridge=(1.-smoothstep(.018,.09,tooth))*step(abs(y),height)*close;
+        float d=abs(2.*fract(track.x+.5)-1.);
+        float sweep=1.14*smoothstep(0.,.135,age)+.09;
+        float reveal=1.-smoothstep(sweep-.10,sweep,d);
+        float chase=exp(-17.*abs(d-sweep+.07));
+        float dissolve=1.-smoothstep(.13,.99,release+.24*tooth);
+        float light=core+.68*lip+.88*bridge;
+        vec3 tint=y>=0.?vec3(.035,.79,.99):vec3(1.,.48,.12);
+        vec3 ink=mix(tint,vec3(1.,.98,.83),clamp(.42*core+.67*chase+.34*bridge,0.,1.));
+        float halo=exp(-16.*abs(edge));
+        gl_FragColor=vec4(ink,reveal*dissolve*min(1.,light+.24*halo)*(gl_FrontFacing?1.:.3));
+      }`}));
+  cage.name='blocker-shell-clamp';cage.matrixAutoUpdate=false;cage.frustumCulled=false;
+  root.add(cage);
+  let target=null;
   const aim=new THREE.Vector3(),normal=new THREE.Vector3(),forward=new THREE.Vector3(0,0,1);
   const ray=new THREE.Raycaster();
   return {
@@ -114,15 +158,22 @@ export function createBlockerImpact(scene){
       root.position.copy(hit?.point??aim).addScaledVector(normal,.06);
       root.quaternion.setFromUnitVectors(forward,normal);
       uniforms.variation.value=(uniforms.variation.value+1.72)%(Math.PI*2);
-      root.visible=true;
+      uniforms.age.value=0;target=body;root.visible=true;
     },
-    update(age,reduced){
+    update(dt,reduced){
       if(!root.visible)return;
-      root.visible=age>=0 && age<lifetime;
+      const age=uniforms.age.value+dt;
+      root.visible=age<lifetime;
+      if(!root.visible){target=null;return}
       uniforms.age.value=age;uniforms.gentle.value=Number(reduced);
-      chips.visible=!reduced;
+      chips.visible=cage.visible=!reduced;
+      if(cage.visible){
+        root.updateWorldMatrix(true,false);target.updateWorldMatrix(true,false);
+        cage.matrix.copy(root.matrixWorld).invert().multiply(target.matrixWorld);
+        cage.matrixWorldNeedsUpdate=true;
+      }
     },
-    clear(){root.visible=false},
-    dispose(){root.removeFromParent();for(const mesh of [stamp,chips]){mesh.geometry.dispose();mesh.material.dispose()}}
+    clear(){root.visible=false;target=null},
+    dispose(){root.removeFromParent();for(const mesh of [stamp,chips,cage]){mesh.geometry.dispose();mesh.material.dispose()}}
   };
 }
