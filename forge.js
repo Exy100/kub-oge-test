@@ -1,4 +1,4 @@
-import { buildImprintGate } from './world/imprint-gate.js';
+import { buildImprintGate } from './world/imprint-gate.js?v=2';
 import { createForgeBugs } from './quests/forge-bugs.js?v=6';
 import * as THREE from './vendor/three.module.js';
 import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue, forgeBrief } from './forge-state.js?v=9';
@@ -8,8 +8,9 @@ import { FORGE_GOLD } from './catalog/blocker.js';
 import { createByteFactory } from './byte-model.js?v=7';
 
 import { buildForgeWorkFloor } from './world/forge-floor.js?v=2';
+import { fitImprintHardware } from './world/imprint-hardware.js';
 import { socketFace } from './world/forge-finishes.js?v=2';
-import { buildInductionForge } from './world/induction-forge.js?v=4';
+import { buildInductionForge } from './world/induction-forge.js?v=5';
 
 const forgeMetal = {
   graphite: 0x303e48,
@@ -50,17 +51,13 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
   box(82.5,.45,-2,1.25,.9,1.6,forgeMetal.graphite,true);box(82.5,.96,-2,1.35,.12,1.7,forgeMetal.blueSteel,true);
   const imprint=buildImprintGate(scene,box,solids);
   // Raised 2x2 offering platform beside the arch, with four individually targetable sockets.
-  box(89,.12,-2.45,2.05,.24,2.05,0x60545a,true);
-  box(89,.27,-2.45,1.9,.14,1.9,0x836b64,true);
+  const tray={x:89,z:-2.45};
+  box(tray.x,.12,tray.z,2.05,.24,2.05,0x60545a,true);
+  box(tray.x,.27,tray.z,1.9,.14,1.9,0x836b64,true);
+  fitImprintHardware(scene,imprint.position,tray,machine.reflection);
   for(let i=0;i<4;i++){
-    const x=89+(i%2? .43:-.43),z=-2.45+(i<2?-.43:.43);
+    const x=tray.x+(i%2? .43:-.43),z=tray.z+(i<2?-.43:.43);
     const pad=box(x,.35,z,.74,.045,.74,padMaterial);pad.userData.cell=i;cells.push(pad);
-    const rim=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(.76,.13,.76)),new THREE.LineBasicMaterial({color:0xaa8a7b}));rim.position.copy(pad.position);scene.add(rim);
-  }
-  const bronze=new THREE.MeshStandardMaterial({color:0x896d69,metalness:.38,roughness:.68});
-  for(const offset of [-.88,0,.88]){
-    box(89+offset,.39,-2.45,.09,.18,1.84,bronze);
-    box(89,.39,-2.45+offset,1.84,.18,.09,bronze);
   }
   const bitPositions = [[76,2],[78,2],[80,2],[82,2],[84,2],[76,4],[80,4],[84,4]];
   function spawnBits(seeds = state.crafted < 4 ? bitPositions.keys() : []) {
