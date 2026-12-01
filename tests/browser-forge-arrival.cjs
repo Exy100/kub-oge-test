@@ -20,8 +20,8 @@ const { chromium } = require('playwright');
             stage.unlocked=true;update();
             player.position.set(processorLab.exitArch.x,0,processorLab.exitArch.z);
           },
-          returnFromArches(){
-            goToIsland(stages.find(s=>s.locationId==='island.three-arches').index);
+          returnFromMeadow(){
+            goToIsland(stages.find(s=>s.locationId==='island.meteor-meadow').index);
             player.position.set(returnGlow.position.x,0,returnGlow.position.z);
           },
           snapshot(){return {island:stage.locationId,position:player.position.toArray(),
@@ -41,7 +41,7 @@ const { chromium } = require('playwright');
     await page.evaluate(()=>forgeArrivalTest.exitLab());
     await page.keyboard.press('KeyE');
     const first=await checkArrival();
-    await page.evaluate(()=>forgeArrivalTest.returnFromArches());
+    await page.evaluate(()=>forgeArrivalTest.returnFromMeadow());
     await page.keyboard.press('KeyE');
     assert.deepEqual(await checkArrival(),first);
     await page.evaluate(()=>document.exitPointerLock());

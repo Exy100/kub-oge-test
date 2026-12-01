@@ -17,9 +17,10 @@ const {chromium} = require('playwright');
     await page.addInitScript(() => { requestAnimationFrame=()=>0; localStorage.setItem('kub.navigator.v1','27') });
     await page.route('**/game.js*', route => route.fulfill({contentType:'text/javascript',
       body:readFileSync(path.join(root,'game.js'),'utf8')+`
-        window.gardenGate=()=>{
-          goToIsland(stages.find(s=>s.locationId==='island.discovery-garden').index);
-          player.position.set(exitGlow.position.x,0,exitGlow.position.z+1);
+        window.forgeGate=()=>{
+          goToIsland(stages.find(s=>s.locationId==='island.data-forge').index);
+          forgeState.unlocked=true;
+          player.position.set(forge.exit.x,0,forge.exit.z+1);
         };
         window.advance=steps=>{
           const draw=renderer.render;
@@ -33,7 +34,7 @@ const {chromium} = require('playwright');
     await page.goto('http://127.0.0.1:8377/game.html');
     await page.locator('#play').click();
     async function enterMeadow() {
-      await page.evaluate(()=>gardenGate());
+      await page.evaluate(()=>forgeGate());
       await page.keyboard.press('KeyE');
       await page.evaluate(()=>advance(1));
     }
@@ -108,6 +109,6 @@ const {chromium} = require('playwright');
     assert.deepEqual(await page.evaluate(()=>journalState()),{read:false,traced:false,page:0,zoom:2,turned:false});
     assert.match(await action.innerText(),/Осмотри свежий скол/);
     assert.deepEqual(errors,[]);
-    console.log('PASS garden portal, walking to the chip, all journal pages, lens, thermal experiment, trail, re-entry, narrow viewports and island restart.');
+    console.log('PASS forge portal, walking to the chip, all journal pages, lens, thermal experiment, trail, re-entry, narrow viewports and island restart.');
   } finally { await browser?.close();server.kill(); }
 })().catch(error=>{console.error(error);process.exitCode=1});
