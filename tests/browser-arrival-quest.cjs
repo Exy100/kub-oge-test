@@ -35,7 +35,7 @@ const {chromium} = require('playwright');
           if (forward) {
             if (forge) forge.state.unlocked = true;
             else stage.unlocked = true;
-            player.position.set([0,160,193,86,40][stage.index],0,[-1,-6,-7,-4,-2][stage.index]);
+            player.position.set([0,160,193,86,233,40][stage.index],0,[-1,-6,-7,-4,-8,-2][stage.index]);
           } else player.position.set(returnGlow.position.x,0,returnGlow.position.z);
         };
       `}));
@@ -89,6 +89,7 @@ const {chromium} = require('playwright');
     await button('.guide-close');
     await tick(16);
     assert.deepEqual(await lines(),[first,second,'Поговори с Робокузнецом у верстака.']);
+    await gate(true);
     await gate(true);
     await gate(true);
     await tick(3000);

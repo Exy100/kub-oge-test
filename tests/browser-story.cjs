@@ -48,7 +48,7 @@ window.storyTest={
    forge.attack(true,BLOCKER_DAMAGE);
    return forgeState.bugs[i].hp;
  },
- nextGate(){player.position.set(stage.index===4?40:86,0,stage.index===4?-1:-3)},
+ nextGate(){player.position.set(exitGlow?.position.x??86,0,exitGlow?.position.z??-3)},
  operate(slot,mouse=0){
    const target=slot===8?island.getObjectByName('forge-start'):island.children.find(m=>m.userData.forgeSlot===slot);
    player.position.set(80,0,-.35);camera.position.set(80,1.5,-.35);camera.lookAt(target.position);
@@ -242,6 +242,8 @@ for (const [i,answers] of [['16 бит','5 байтов'],['24 бита','13 б�
 assert((await page.evaluate(()=>storyTest.forgeSnapshot())).unlocked,'bytes and both diagnostics unlock arch');
 await page.evaluate(()=>window.storyTest.viewArch());await page.waitForTimeout(200);await page.screenshot({path:'/tmp/kub-byte-arch.png'});
 await page.evaluate(()=>storyTest.nextGate());await page.keyboard.press('e');
+assert((await page.evaluate(()=>storyTest.snapshot())).index===4,'forge opens onto the meadow');
+await page.evaluate(()=>storyTest.nextGate());await page.keyboard.press('e');
 assert((await page.evaluate(()=>storyTest.snapshot())).pickups===21,'three arches have three sets of materials');
 await page.evaluate(()=>storyTest.at(40,2));await page.keyboard.press('e');
 const switches=page.locator('.signal-bits button');
@@ -260,7 +262,7 @@ for(let i=0;i<21;i++)await page.evaluate(i=>window.storyTest.build(i),i);
 s=await page.evaluate(()=>window.storyTest.snapshot());assert(s.built===21&&s.unlocked,'three arches complete');
 await page.evaluate(()=>window.storyTest.remove(8));s=await page.evaluate(()=>window.storyTest.snapshot());assert(s.built===20&&s.inventory[2]===1,'refund wood on removal');
 await page.evaluate(()=>window.storyTest.build(8));
-await page.evaluate(()=>window.storyTest.nextGate());await page.keyboard.press('e');assert((await page.evaluate(()=>window.storyTest.snapshot())).index===5,'door enters next location');
+await page.evaluate(()=>window.storyTest.nextGate());await page.keyboard.press('e');assert((await page.evaluate(()=>window.storyTest.snapshot())).index===6,'door enters next location');
 assert(await page.evaluate(()=>storyTest.currentIslandOnly()),'garden contains no forge objects');
 await restart.click();
 assert((await confirmation.innerText()).includes('Прогресс других островов сохранится'),'garden warning matches scope');
@@ -268,6 +270,8 @@ await confirm.click();
 assert((await page.evaluate(()=>storyTest.forgeSnapshot())).unlocked,'garden restart preserves adjacent gate');
 await page.evaluate(()=>storyTest.nearGate());await page.keyboard.press('e');
 assert((await page.evaluate(()=>storyTest.snapshot())).built===21,'return preserves three arches');
+await page.evaluate(()=>storyTest.nearGate());await page.keyboard.press('e');
+assert((await page.evaluate(()=>storyTest.snapshot())).index===4,'return to meadow');
 await page.evaluate(()=>storyTest.nearGate());await page.keyboard.press('e');
 assert((await page.evaluate(()=>storyTest.snapshot())).index===3,'return to forge');
 assert((await page.evaluate(()=>window.storyTest.forgeSnapshot())).unlocked,'forge progress retained');
@@ -297,10 +301,12 @@ await restart.click();await confirm.click();
 const resetArches=await page.evaluate(()=>storyTest.snapshot());
 assert(resetArches.pickups===21 && !resetArches.unlocked,'reset restores arch materials and closes portal');
 await page.evaluate(()=>storyTest.nearGate());await page.keyboard.press('e');
+assert((await page.evaluate(()=>storyTest.snapshot())).index===4,'return via meadow');
+await page.evaluate(()=>storyTest.nearGate());await page.keyboard.press('e');
 assert(JSON.stringify(await page.evaluate(()=>storyTest.forgeSnapshot()))===JSON.stringify(partialForge),'forge progress restored on entry');
 assert(await page.evaluate(()=>storyTest.worldCounts().tray===1), 'physical byte restored to tray');
 await restart.click();await confirm.click();
 assert(JSON.stringify(await page.evaluate(()=>storyTest.forgeSnapshot()))===JSON.stringify(cleanForge) && (await page.evaluate(()=>storyTest.worldCounts())).tray===0,'reset clears occupied bench slots and physical byte tray');
 await page.reload();assert(await page.locator('#paths-button,#paths-dialog,#chosen-path,#portal-prompt').count()===0,'learning path UI stays absent after reload');
-console.log(JSON.stringify({result:'no learning portals, 28 placements, five islands, 32 bits, animated faces, four tiled bytes collected into bag and offered to arch, locked/open gate, return and reset passed',errors}));if(errors.length)throw Error(errors.join(';'));
+console.log(JSON.stringify({result:'no learning portals, 28 placements, seven islands, 32 bits, animated faces, four tiled bytes collected into bag and offered to arch, locked/open gate, return and reset passed',errors}));if(errors.length)throw Error(errors.join(';'));
 }finally{if(browser)await browser.close();server.kill()}})().catch(e=>{console.error(e);process.exitCode=1});

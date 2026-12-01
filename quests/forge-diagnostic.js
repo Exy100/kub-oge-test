@@ -1,6 +1,6 @@
 import { registerRows, allocationPanel, powerPanel } from './forge-memory-panel.js';
 import { diagnostics } from './forge-tasks.js?v=2';
-import { answerBug, forgeBrief } from '../forge-state.js?v=8';
+import { answerBug, forgeBrief } from '../forge-state.js?v=9';
 
 export function openDiagnostic(dialog, state, index, pause, changed) {
   const {name, role, tasks} = diagnostics[index];

@@ -129,6 +129,7 @@ const {chromium} = require('playwright');
     await page.keyboard.press('e');
     await page.evaluate(()=>window.atGate(true));
     await page.keyboard.press('e');
+    await page.evaluate(()=>window.atGate(true));await page.keyboard.press('e');
     await page.waitForFunction(()=>document.querySelector('#location-banner:not([hidden])')?.textContent==='Сад открытий');
     assert(await helpHint.isVisible() && !await forgeHint.isVisible() && !await buildHint.isVisible());
     await strip.waitFor({state:'hidden',timeout:16000});
