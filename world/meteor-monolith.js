@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
+import { meteorArcs } from './meteor-arcs.js';
 import { impactFire } from './impact-fire.js';
 import { PLAYER_HEIGHT } from '../physics.js';
 
@@ -266,7 +267,7 @@ export function buildMeteor(root,box,obstacles,x,z){
     map,bumpMap:texture('relief.webp'),bumpScale:.105,vertexColors:true,roughness:.79,metalness:.12,
   });
   const burn=impactBed(root,x,z,map,mineral.bumpMap);
-  const shoulders=[];
+  const shoulders=[],tips=[];
   const light=veinMaterial();
   const amethystMap=texture('amethyst.webp');
   amethystMap.colorSpace=THREE.SRGBColorSpace;
@@ -291,17 +292,20 @@ export function buildMeteor(root,box,obstacles,x,z){
   addColliders(body);
   fragments.forEach((fragment,i)=>{
     const rings=fragmentRings(fragment);
+    tips.push(rings.at(-1).middle);
     const mesh=cutStone(rings,materials,light,i+1);
     mesh.name='meteor-horn';
     place(mesh);
     addColliders(rings);
     if(i<2) shoulders.push(rings.slice(1).map(r=>r.points.reduce((top,p)=>p.y>top.y?p:top)));
   });
+  const shimmer=meteorArcs(root,x,z,body.at(-1).middle,tips);
   const drift=crownDust(root,x,z,shoulders);
   return (seconds,reducedMotion)=>{
     const phase=reducedMotion?0:(seconds%8)/8;
     drift(phase,reducedMotion);
     burn(seconds,reducedMotion);
+    shimmer(seconds,reducedMotion);
     light.uniforms.cycle.value=phase;
     light.uniforms.motion.value=reducedMotion?0:1;
   };
