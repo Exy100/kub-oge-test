@@ -34,20 +34,12 @@ const horns=[
 
 function wingRings({bearing,level,span,rise,depth}) {
   const dx=Math.cos(bearing), dz=Math.sin(bearing);
-  // Each crest ends in a steep cleavage face. The underside follows its own broken edge.
-  const profile=[
-    [.06,.65,-.71,.85],[.28,.92,-.91,1],[.41,1.34,-.52,.77],
-    [.435,.30,-.55,.67],[.59,.98,-.48,.61],[.617,.13,-.37,.49],
-    [.79,.78,-.24,.41],[.817,.06,-.18,.29],[1,1.04,.99,.025],
-  ];
-  return profile.map(([reach,crest,keel,breadth])=>{
-    const midY=(crest+keel)/2;
-    const middle=new THREE.Vector3(.23+dx*reach*span,height*level+midY*rise,-.29+dz*reach*span);
-    const halfHeight=(crest-keel)/2;
-    const section=[[crest,.12],[midY+.18*halfHeight,-1],[keel,-.38],
-      [keel+.17*halfHeight,.76],[midY+.15*halfHeight,.95]];
-    const points=section.map(([y,lateral])=>new THREE.Vector3(
-      middle.x-dz*lateral*breadth*depth,height*level+y*rise,middle.z+dx*lateral*breadth*depth));
+  const profile=[[.09,0,.84,.95],[.29,.04,1,1],[.49,-.07,.81,.79],[.68,-.10,.66,.61],
+    [.81,.04,.53,.48],[.93,.32,.31,.3],[1,.81,.035,.055]];
+  return profile.map(([reach,lift,thickness,breadth])=>{
+    const middle=new THREE.Vector3(.23+dx*reach*span,height*level+lift*rise,-.29+dz*reach*span);
+    const points=contour.map(([cy,cz])=>new THREE.Vector3(
+      middle.x-dz*cz*breadth*depth,middle.y+cy*thickness*rise,middle.z+dx*cz*breadth*depth));
     return {middle,points,flow:level+.22*reach,length:span*reach};
   });
 }
@@ -78,39 +70,11 @@ function crystalVertex(p){
   return {p,u:.23*p.x+.19*p.z,v:.17*p.y+.06*p.z};
 }
 
-function innerGeometry(rings,seed){
-  const data=buffer();
-  const inner=rings.map(({middle,points},index)=>points.map((p,i)=>{
-    const inset=.66+.07*Math.cos(i*1.73+index*.87+seed);
-    const position=middle.clone().lerp(p,inset);
-    if(index===rings.length-1) position.lerp(rings[index-1].middle,.28);
-    const v=crystalVertex(position);
-    v.u=v.u*1.27+.19;
-    v.v=v.v*.76+.27;
-    return v;
-  }));
-  const last=inner.length-1;
-  for(let j=1;j<=last;j++){
-    for(let i=0;i<inner[j].length;i++){
-      const next=(i+1)%inner[j].length;
-      const a=inner[j-1][i],b=inner[j-1][next],c=inner[j][next],d=inner[j][i];
-      const outward=a.p.clone().lerp(b.p,.5).sub(rings[j-1].middle);
-      const tint=.68+.22*Math.sin(i*2.3+j*.61);
-      triangle(data,[a,b,c],tint,outward);
-      triangle(data,[a,c,d],tint,outward);
-      if(j===last) triangle(data,[d,c,crystalVertex(rings[j].middle.clone().lerp(rings[j-1].middle,.28))],tint,
-        rings[j].middle.clone().sub(rings[j-1].middle));
-    }
-  }
-  return geometry(data);
-}
-
 // Each fissure is a recessed strip between two bevelled crust plates. Both use
 // the same rim vertices so the light stays inside the cut at any camera angle.
-function cutStone(rings,materials,light,interior,seed){
-  const sides=rings[0].points.length;
+function cutStone(rings,materials,light,seed){
   const crust=buffer(), crystal=buffer(), veins=buffer();
-  for(let side=0;side<sides;side++){
+  for(let side=0;side<contour.length;side++){
     const cut=(side+seed)%3!==1;
     const strips=rings.map(({points,middle,flow,length},row)=>{
       const a=points[side], b=points[(side+1)%points.length];
@@ -128,7 +92,7 @@ function cutStone(rings,materials,light,interior,seed){
       const outward=lower[0].p.clone().lerp(lower.at(-1).p,.5).sub(rings[j-1].middle);
       // The rind survives in connected plates around the foot and on sheltered faces.
       const level=(j-.5)/(rings.length-1);
-      const exposure=Math.cos(side*2*Math.PI/sides+level*3.7+seed*.63)+.68*level;
+      const exposure=Math.cos(side*Math.PI/4+level*3.7+seed*.63)+.68*level;
       const stone=exposure < -.33 || (seed===0 && j===1);
       const plate=stone ? crust : crystal;
       for(let k=0;k<lower.length-1;k++){
@@ -145,8 +109,8 @@ function cutStone(rings,materials,light,interior,seed){
     }
   }
   const cap=rings.at(-1), outward=cap.middle.clone().sub(rings.at(-2).middle);
-  for(let i=0;i<sides;i++){
-    triangle(crystal,[cap.middle,cap.points[i],cap.points[(i+1)%sides]].map(crystalVertex),.95,outward);
+  for(let i=0;i<contour.length;i++){
+    triangle(crystal,[cap.middle,cap.points[i],cap.points[(i+1)%contour.length]].map(crystalVertex),.95,outward);
   }
   const crustCount=crust.position.length/3;
   for(const key of Object.keys(crust)) crust[key].push(...crystal[key]);
@@ -155,9 +119,7 @@ function cutStone(rings,materials,light,interior,seed){
   surface.addGroup(crustCount,crystal.position.length/3,1);
   const shell=new THREE.Mesh(surface,materials);
   shell.castShadow=shell.receiveShadow=true;
-  const kernel=new THREE.Mesh(innerGeometry(rings,seed),interior);
-  kernel.name='amethyst-interior';
-  shell.add(kernel,new THREE.Mesh(geometry(veins),light));
+  shell.add(new THREE.Mesh(geometry(veins),light));
   return shell;
 }
 
@@ -233,19 +195,6 @@ function crownDust(root,x,z){
   };
 }
 
-// Pick one envelope per time window. Looking at the same instant always gives the same light,
-// independently of frame rate. The idle margins keep neighbouring envelopes continuous.
-function pulseAt(seconds,seed){
-  const window=Math.floor(seconds/9);
-  function pick(salt){
-    const value=Math.sin(window*71.31+seed+salt)*14781.17;
-    return value-Math.floor(value);
-  }
-  const delay=.35+2.1*pick(17), duration=3.6+2.55*pick(29);
-  const t=THREE.MathUtils.clamp((seconds-window*9-delay)/duration,0,1);
-  return (.62+.46*pick(43))*Math.sin(Math.PI*t)**2;
-}
-
 export function buildMeteor(root,box,obstacles,x,z){
   const loader=new THREE.TextureLoader();
   function texture(file){
@@ -264,20 +213,10 @@ export function buildMeteor(root,box,obstacles,x,z){
   const light=veinMaterial();
   const amethystMap=texture('amethyst.webp');
   amethystMap.colorSpace=THREE.SRGBColorSpace;
-  const relief=texture('amethyst-relief.webp');
-  const amethyst=new THREE.MeshPhysicalMaterial({map:amethystMap,bumpMap:relief,
-    bumpScale:.023,roughness:.22,metalness:.06,clearcoat:.7,clearcoatRoughness:.17,
-    transparent:true,opacity:.43,depthWrite:false,vertexColors:true});
+  const amethyst=new THREE.MeshStandardMaterial({map:amethystMap,bumpMap:texture('amethyst-relief.webp'),
+    bumpScale:.035,roughness:.29,metalness:.19,vertexColors:true});
   const materials=[mineral,amethyst];
-  const glowMap=texture('inclusions.webp');
-  const interiors=[];
-  function interiorMaterial(){
-    const material=new THREE.MeshStandardMaterial({map:amethystMap,vertexColors:true,
-      roughness:.46,metalness:.1,emissive:0xad73ff,emissiveMap:glowMap,emissiveIntensity:.18});
-    interiors.push(material);
-    return material;
-  }
-  const core=cutStone(bodyRings(),materials,light,interiorMaterial(),0);
+  const core=cutStone(bodyRings(),materials,light,0);
   core.name='meteor-crystal';
   function place(mesh){
     mesh.position.set(x,0,z);
@@ -287,7 +226,7 @@ export function buildMeteor(root,box,obstacles,x,z){
   place(core);
   horns.forEach((horn,i)=>{
     const rings=wingRings(horn);
-    const mesh=cutStone(rings,materials,light,interiorMaterial(),i+1);
+    const mesh=cutStone(rings,materials,light,i+1);
     mesh.name='meteor-horn';
     place(mesh);
     // Short boxes track the curve without closing the gap under an overhang.
@@ -301,13 +240,8 @@ export function buildMeteor(root,box,obstacles,x,z){
     [.29,6.9,-.28,2.05,2.2,1.35],[.46,8.92,-.37,1.3,1.85,.95]]){
     box(x+dx,y,z+dz,w,h,d,0x302d39,true).visible=false;
   }
-  const glowSeed=Math.random()*1024;
   return (seconds,reducedMotion)=>{
     const phase=reducedMotion?0:(seconds%8)/8;
-    interiors.forEach((material,i)=>{
-      const wave=reducedMotion ? .19 : pulseAt(seconds-i*.19,glowSeed);
-      material.emissiveIntensity=.16+wave*1.7;
-    });
     drift(phase,reducedMotion);
     light.uniforms.cycle.value=phase;
     light.uniforms.motion.value=reducedMotion?0:1;
