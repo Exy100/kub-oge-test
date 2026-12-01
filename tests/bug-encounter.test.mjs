@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {BoxGeometry,Group,Vector3} from '../vendor/three.module.js';
 import {createPhysicsState,movePlayer,PLAYER_RADIUS} from '../physics.js';
 import {workshopModels} from '../world/repair-models.js';
-import {createBugEncounter} from '../world/bug-encounter.js';
+import {adjacentCells,createBugEncounter} from '../world/bug-encounter.js';
 import {createBugPatrol} from '../world/bug-patrol.js';
 
 test('orange braces on contact and on either hit, then resumes from the same spot',()=>{
@@ -116,4 +116,49 @@ test('an orange shove stops at a solid or at the island boundary',()=>{
     }
     assert.ok(Math.abs(player.z-(solids.length?1-PLAYER_RADIUS:1))<1e-7);
   }
+});
+
+test('all eight adjacent tiles and the occupied tile count, including across negative grid coordinates',()=>{
+  const bug=new Vector3(-2.49,0,2.49);
+  for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){
+    const player=new Vector3(-2+dx+.49,3,2+dz-.49);
+    assert.equal(adjacentCells(bug,player),Math.max(Math.abs(dx),Math.abs(dz))<=1);
+  }
+});
+
+test('both beetles turn from behind, track a moving player and keep their heading at coincidence',()=>{
+  for(const i of [0,1]){
+    const bug=workshopModels(new Group(),new BoxGeometry()).bug(i,0,0);
+    const encounter=createBugEncounter(i,bug,0),g=bug.g,start=g.rotation.y;
+    const player=g.position.clone().add(new Vector3(-.8*Math.sin(start),0,-.8*Math.cos(start)));
+    encounter.update(1/60,player,false);
+    assert.ok(Math.abs(g.rotation.y-start)>0 && Math.abs(g.rotation.y-start)<.3);
+    for(let n=0;n<20;n++)encounter.update(1/60,player,false);
+    assert.ok(Math.cos(g.rotation.y-start)<-.9999);
+    const held=g.rotation.y;
+    encounter.update(.01,g.position.clone(),false);
+    assert.equal(g.rotation.y,held);
+    for(let n=0;n<90;n++){
+      const yaw=start+Math.PI+.035*n;
+      player.copy(g.position).add(new Vector3(.8*Math.sin(yaw),0,.8*Math.cos(yaw)));
+      encounter.update(1/60,player,false);
+      const target=Math.atan2(player.x-g.position.x,player.z-g.position.z);
+      assert.ok(Math.cos(g.rotation.y-target)>.999);
+    }
+  }
+});
+
+test('alert is a single pulse, tolerates boundary jitter and quiets moving effects for reduced motion',()=>{
+  const bug=workshopModels(new Group(),new BoxGeometry()).bug(0,0,0);
+  const fx=bug.g.getObjectByName('bug-alert'),[floor,visor,sparks]=fx.children;
+  const tick=(near,seconds,reduced=false)=>bug.alert.update(near,seconds,reduced);
+  assert.equal(fx.visible,false);
+  tick(true,.1);assert.ok(fx.visible && floor.visible && visor.visible && sparks.visible);
+  tick(true,0);assert.equal(floor.material.uniforms.age.value,.1);
+  tick(true,.5);tick(false,.09);tick(true,.02);assert.equal(fx.visible,false);
+  tick(false,.4);tick(true,.06,true);
+  assert.ok(fx.visible && !floor.visible && visor.visible && !sparks.visible);
+  bug.alert.clear();assert.equal(fx.visible,false);
+  bug.g.position.y=.48;tick(true,.1);
+  assert.ok(floor.visible && Math.abs(floor.position.y+bug.g.position.y-.052)<1e-8);
 });

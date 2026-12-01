@@ -4,9 +4,9 @@ import {workbenchView,bindWorkbench} from './workbench.js?v=3';
 import {CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Vector3} from '../vendor/three.module.js';
 import {createTurtleMechanic} from '../world/turtle-mechanic.js?v=4';
 import {pcParts} from '../catalog/pc-parts.js';
-import {workshopModels} from '../world/repair-models.js?v=8';
+import {workshopModels} from '../world/repair-models.js?v=9';
 
-import {createBugEncounter} from '../world/bug-encounter.js?v=2';
+import {adjacentCells,createBugEncounter} from '../world/bug-encounter.js?v=4';
 
 const puzzles = [
   {enemy:orangeBug, color:'оранжевого', parts:[0,1], lines:[
@@ -25,9 +25,7 @@ const repairHints = {
   range:'Здесь нужна последовательность чисел.',
 };
 export function inWandArc(origin,yaw,target){
-  const cellX=Math.round(target.x)-Math.round(origin.x);
-  const cellZ=Math.round(target.z)-Math.round(origin.z);
-  if(Math.abs(cellX)>1 || Math.abs(cellZ)>1)return false;
+  if(!adjacentCells(origin,target))return false;
   const dx=target.x-origin.x,dz=target.z-origin.z;
   return -Math.sin(yaw)*dx-Math.cos(yaw)*dz>=.35*Math.hypot(dx,dz);
 }
@@ -147,6 +145,7 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
     state.bugs.forEach((b,i)=>{
       const {g,hp,fill}=bugs[i];
       g.visible=b.phase==='running'||b.phase==='stopped';
+      if(b.phase!=='running')bugs[i].alert.clear();
       hp.visible=b.phase==='running';fill.scale.x=.93*b.hp/puzzles[i].enemy.maxHp;fill.position.x=(fill.scale.x-.93)/2;
       if(b.phase!=='running' && !settling[i]){
         g.position.set(b.x,0,b.z);g.rotation.y=b.yaw??0;

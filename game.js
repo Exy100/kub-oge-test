@@ -1,7 +1,7 @@
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
 import { timberMaterial } from './world/timber.js';
-import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/workshop.js?v=22';
+import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/workshop.js?v=23';
 import { createProcessorLab, LAB_REWARD_COINS } from './quests/processor-lab.js?v=13';
 import { createSignalStation } from './quests/signal.js?v=2';
 import { pcParts } from './catalog/pc-parts.js';
@@ -20,7 +20,7 @@ import { createPlayerPanel } from './player-panel.js?v=44';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=5';
-import { createForge } from './forge.js?v=35';
+import { createForge } from './forge.js?v=36';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
 import { createFollowState, followCamera } from './follow-camera.js?v=2';

@@ -1,6 +1,6 @@
-import { workshopModels } from '../world/repair-models.js?v=8';
-import { createBugEncounter } from '../world/bug-encounter.js?v=3';
-import { inWandArc } from './workshop.js?v=22';
+import { workshopModels } from '../world/repair-models.js?v=9';
+import { createBugEncounter } from '../world/bug-encounter.js?v=4';
+import { inWandArc } from './workshop.js?v=23';
 import { orangeBug, UNARMED_DAMAGE } from '../catalog/bugs.js';
 import { STAFF_ATTACK } from '../catalog/pulse-staff.js';
 import { diagnostics } from './forge-tasks.js?v=2';
@@ -29,6 +29,7 @@ export function createForgeBugs({scene,geometry,player,camera,state,dialog,pause
       fill.scale.x = .93*bug.hp/orangeBug.maxHp;
       fill.position.x = (fill.scale.x-.93)/2;
       if(bug.stoppedAt) {
+        bugs[i].alert.clear();
         const {x,z,yaw} = bug.stoppedAt;
         g.position.set(x,0,z);g.rotation.y=yaw;pose(1,0,true);
       }
