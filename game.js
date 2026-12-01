@@ -9,9 +9,9 @@ import { createScanStore, resetDailyFindings } from './skills/explorer-scan.js';
 import { createScanInteraction } from './skills/scan-interaction.js';
 import { installCheatMenu } from './dev/cheat-menu.js';
 import { BUILD_MATERIALS } from './catalog/index.js';
-import { LOCATIONS } from './locations/index.js?v=8';
+import { LOCATIONS } from './locations/index.js?v=9';
 import { createSimpleArchEffect } from './world/simple-arch.js';
-import { buildIslandTerrain } from './world/island-terrain.js?v=4';
+import { buildIslandTerrain } from './world/island-terrain.js?v=5';
 import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=8';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=8';
@@ -24,7 +24,7 @@ import { createForge } from './forge.js?v=36';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
 import { createFollowState, followCamera } from './follow-camera.js?v=2';
-import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=10';
+import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=11';
 const $=s=>document.querySelector(s), scene=new THREE.Scene();scene.background=new THREE.Color('#c9dfda');scene.fog=new THREE.Fog('#c9dfda',35,85);
 const renderer=new THREE.WebGLRenderer({canvas:$('#world'),antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,140);scene.add(new THREE.HemisphereLight(0xf6ffe6,0x788974,2.5));const sun=new THREE.DirectionalLight(0xffeed0,3);sun.position.set(-10,25,10);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22});sun.shadow.normalBias=.03;scene.add(sun);
@@ -51,6 +51,7 @@ const box = createBoxBuilder(island, solids);
 const cameraObstacles = [];
 let workshop, signalStation, processorLab, timber;
 let trunks=[],lastChop=-Infinity;
+let animateTerrain;
 let stage, forge, exitGlow, returnGlow, simpleArchEffect;
 scene.add(island);
 const character=createCharacter(loadAppearance(EXPLORER), EXPLORER), player=character.root;scene.add(player);
@@ -252,6 +253,7 @@ function unloadIsland() {
       if(material===timber)continue;
       if (!mats.includes(material)) resources.add(material);
       if (material.map) resources.add(material.map);
+      if (material.bumpMap) resources.add(material.bumpMap);
     }
   });
   for (const resource of resources) resource.dispose();
@@ -286,7 +288,7 @@ function enterIsland(next) {
   if (stage) unloadIsland();
   stage = next;
   island.name = stage.locationId;
-  buildIslandTerrain(LOCATIONS[stage.index], stage.index, island, geo, box, solids, cameraObstacles);
+  animateTerrain=buildIslandTerrain(LOCATIONS[stage.index], stage.index, island, geo, box, solids, cameraObstacles);
   trunks=solids.filter(mesh=>mesh.name==='island-tree-trunk' || mesh.name==='tree-trunk');
   if(stage.locationId==='island.turtle')timber=timberMaterial();
   stage.placed = [];
@@ -499,6 +501,7 @@ function positionPlayerAtArrival(defaultZ){
   const arrival=LOCATIONS[stage.index].arrival;
   player.position.set(stage.center+(arrival?.x ?? 0),0,arrival?.z ?? defaultZ);
   yaw=arrival?.yaw ?? 0;
+  if (arrival?.pitch !== undefined) pitch=arrival.pitch;
 }
 function goToIsland(index, message){
   enterIsland(stages[index]);followState=createFollowState();
@@ -751,8 +754,8 @@ $('#restart-confirm').onclick=e=>{
   stage.placed.length=0;
   stage.pickups.forEach(m=>island.remove(m));stage.pickups.length=0;stage.ghosts.forEach(m=>m.visible=true);
   stage.inventory.fill(0);stage.built.clear();stage.unlocked=false;stage.collected.clear();spawnPickups(stage);
-  positionPlayerAtArrival(stage.index===0?6:3);Object.assign(physics,createPhysicsState());jumpRequested=false;
-  pitch=.23;select(0);update();announceLocation('Текущий остров начат заново.');
+  pitch=.23;positionPlayerAtArrival(stage.index===0?6:3);Object.assign(physics,createPhysicsState());jumpRequested=false;
+  select(0);update();announceLocation('Текущий остров начат заново.');
 };
 enterIsland(stages[0]);
 refreshMission();
@@ -792,6 +795,7 @@ processorLab?.tick(active,dt,reducedHandMotion.matches);
 scanner?.update(now,active && !document.hidden && !third && !panel.isBattle(),reducedHandMotion.matches);
 panel.updatePortal(nearbyRoute(),active&&!document.hidden,now);
 simpleArchEffect?.update(now, reducedHandMotion.matches);
+animateTerrain?.(now/1000,reducedHandMotion.matches);
 if (returnGlow) returnGlow.material.opacity=.4+Math.sin(now*.002)*.12;
 forge?.update(player.position,now/1000,active && !document.hidden,!panel.isBattle(),reducedHandMotion.matches,dt,keys.KeyF);
 panel.update(dt,now/1000,active);

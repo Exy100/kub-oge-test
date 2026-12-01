@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { buildMeteorMeadow } from './meteor-meadow.js';
+import { buildMeteorMeadow } from './meteor-meadow.js?v=2';
 import { buildForgeSlabs } from './forge-floor.js?v=2';
 import { boardMaterial } from './board-material.js';
 import { createTreeRenderer } from './trees.js';
@@ -55,9 +55,8 @@ export function buildIslandTerrain(location, index, root, geo, box, solids, came
     box(center,-1.6,0,width,2.5,21*depthScale,center===80?0x6e7b86:0x9c967b);
     box(center,-3.4,0,20*widthScale,1.5,18*depthScale,0x727e80);box(center,-4.7,0,15*widthScale,1.2,14*depthScale,0x8c9690);
     if (location.meteor) {
-      buildMeteorMeadow(root,geo,box,cameraObstacles,location,width,21*depthScale);
       location.trees.forEach(renderTree);
-      return;
+      return buildMeteorMeadow(root,geo,box,cameraObstacles,location,width,21*depthScale);
     }
     if (location.scanSurface === 'board') {
       const board = box(center,-.17,0,23,.36,21,boardMaterial());
