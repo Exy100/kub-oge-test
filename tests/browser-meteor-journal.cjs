@@ -15,7 +15,15 @@ const {chromium} = require('playwright');
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('response', res => { if(res.status() >= 400 && res.url().includes('/meteor/')) errors.push(res.url()) });
-    await page.addInitScript(() => { requestAnimationFrame=()=>0; localStorage.setItem('kub.navigator.v1','27') });
+    await page.addInitScript(() => {
+      requestAnimationFrame=()=>0; localStorage.setItem('kub.navigator.v1','27');
+      window.droneSounds=[];
+      const play=HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play=function(){
+        if(this.src.endsWith('/grabber-discharge.wav'))droneSounds.push(this);
+        return play.call(this);
+      };
+    });
     await page.route('**/game.js*', route => route.fulfill({contentType:'text/javascript',
       body:readFileSync(path.join(root,'game.js'),'utf8')+`
         window.forgeGate=()=>{
@@ -33,6 +41,7 @@ const {chromium} = require('playwright');
         window.gripperAngles=()=>island.getObjectByName('meadow-defense').children
           .filter(m=>m.name.startsWith('grabber-') && m.isGroup)
           .map(m=>m.getObjectByName('grabber-hook').rotation.z);
+        window.islandForTest=()=>island.getObjectByName('meadow-defense');
         window.visibleBeams=()=>island.getObjectByName('meadow-defense').children.some(m=>m.name==='shield-beam' && m.visible);
         window.closeIn=i=>{
           const p=island.getObjectByName('grabber-'+(i+1)).position;
@@ -157,7 +166,24 @@ const {chromium} = require('playwright');
       for(const view of ['robot','robot-front'])
         writeFileSync(process.env.DEFENSE_SHOT+'-'+view+'.jpg',Buffer.from(await page.evaluate(v=>photo(v),view),'base64'));
     }
-    await page.evaluate(()=>{viewBattle();advance(147)});
+    const volley=await page.evaluate(()=>{
+      const group=islandForTest(), beams=group.children.filter(o=>o.name==='shield-beam');
+      const chassis=group.getObjectByName('grabber-1').getObjectByName('grabber-chassis');
+      viewBattle();
+      let flashes=0,matched=true,maxForward=0,maxKick=0;
+      for(let i=0;i<147;i++){
+        const visible=beams.map(o=>o.visible), heard=droneSounds.length;
+        advance(1,false);
+        const starts=beams.filter((o,j)=>o.visible && !visible[j]).length;
+        flashes+=starts;matched &&= droneSounds.length-heard===starts;
+        maxForward=Math.max(maxForward,chassis.position.z);maxKick=Math.min(maxKick,chassis.position.z);
+      }
+      return {flashes,matched,maxForward,maxKick,voices:new Set(droneSounds).size};
+    });
+    assert.ok(volley.matched && volley.flashes>=5,'one sound per beam onset');
+    assert.equal(volley.voices,5,'independent audio for overlapping shots');
+    assert.ok(volley.maxForward>.04 && volley.maxKick<-.09,'wind-up and recoil');
+    await page.waitForFunction(()=>droneSounds.every(clip=>clip.ended),null,{polling:50,timeout:5000});
     const grips=await page.evaluate(()=>gripperAngles());
     assert.equal(grips.length,5);
     assert.ok(Math.max(...grips)-Math.min(...grips)>.10,'each drone braces its hooks on its own firing cadence');

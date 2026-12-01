@@ -2,16 +2,17 @@ import * as T from '../vendor/three.module.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {inWandArc} from './workshop.js?v=23';
-import {buildRescueModels} from '../world/meadow-rescue-models.js?v=3';
+import {buildRescueModels} from '../world/meadow-rescue-models.js?v=4';
 
 const firingAngles=[-1.19,-.69,-.235,.235,.84];
 const TAU=Math.PI*2, arrival=4, interval=10, hold=5;
+const shotInterval=2.45, windup=.60, discharge=.38;
 const clamp=n=>Math.max(0,Math.min(1,n));
 const smooth=n=>{const t=clamp(n);return t*t*(3-2*t)};
 const mix=T.MathUtils.lerp;
 const radio='Инженер Марья: «Помоги отбить кристалл! Я держу щит. Пока роботы связаны полем, бей!»';
 
-export function createMeadowDefense({stage,site,island,player,notify,changed,lookAtArrival,onPunch}){
+export function createMeadowDefense({stage,site,island,player,notify,changed,lookAtArrival,onPunch,onDroneShot}){
   const state=stage.defense??={phase:'quiet',time:0,nextPulse:arrival+interval,
     robots:Array.from({length:5},()=>({hp:greenBug.maxHp,motion:0,until:0}))};
   const x=stage.center+site.x,z=site.z;
@@ -65,7 +66,7 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
     models.pose(age,jump,victory,since,reduced);
     shield.visible=!victory && flight>.2;
     shield.material.opacity=.23;models.impact.visible=false;
-    models.impact.getWorldPosition(target);
+    group.worldToLocal(models.impact.getWorldPosition(target));
     for(const [i,drone] of drones.entries()){
       const robot=state.robots[i], {body,shade,laser,hands,hooks,eye}=drone;
       body.visible=shade.visible=!!robot.hp;laser.visible=false;
@@ -77,27 +78,42 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
       const turn=smooth((age-3-i*.11)/.62);
       face(body,mix(x,pilot.position.x,turn),mix(z,pilot.position.z,turn));
       body.rotation.z=frozen?-.19:reduced?0:.032*Math.sin(robot.motion*2+i);
-      const cadence=(age+i*.47)%2.45;
-      const armed=state.phase==='fight' && !frozen && robot.motion>3;
-      const firing=armed && cadence<.38;
-      const charge=armed ? (firing?1:smooth((cadence-1.85)/.60)) : 0;
+      // After immobilisation the entire wind-up is shown again, even on re-entry.
+      const start=Math.max(arrival+3,robot.until)+i*.47;
+      const elapsed=age-start;
+      const armed=state.phase==='fight' && !frozen && elapsed>=0;
+      const cycle=Math.floor(elapsed/shotInterval);
+      const release=start+cycle*shotInterval+windup;
+      const t=age-release;
+      const firing=armed && t>=0 && t<discharge;
+      drone.shotTime=release;
+      const charge=armed?smooth((t+windup)/windup)*(1-smooth(t/.36)):0;
+      const kick=armed?smooth(t/.065)*(1-smooth((t-.065)/.29)):0;
+      const motion=reduced?0:1;
+      const {chassis}=drone;
+      chassis.position.z=motion*(.065*charge-.20*kick);
+      chassis.rotation.x=motion*(-.09*charge+.17*kick);
       hands.forEach((hand,j)=>{
         const side=j?1:-1;
-        hand.rotation.z=side*(frozen?.17:.025+.10*(1-turn));
-        hooks[j].rotation.z=side*(frozen?-.22:reduced?0:.055-.35*charge);
+        hand.rotation.z=side*(frozen?.17:.025+.10*(1-turn)+motion*(.17*charge+.13*kick));
+        hand.rotation.x=motion*(-.26*charge+.24*kick);
+        hooks[j].rotation.z=side*(frozen?-.22:motion*(.055-.54*charge+.18*kick));
       });
       const hit=age<flashUntil && i===lastTarget;
-      eye.material.color.setRGB(1,.77+.23*charge,hit?1:.63+.35*charge);
-      eye.rotation.z=reduced?0:.14*charge;
-      const aperture=.92+.08*charge;
+      eye.material.color.setRGB(1+.65*charge,.77+.60*charge,hit?1:.63+.47*charge);
+      eye.rotation.z=motion*.39*charge;
+      const aperture=.92+.17*charge-.12*kick;
       eye.scale.set(aperture,aperture,1);
       shade.position.set(body.position.x,.065,body.position.z);
-      // Each emitter has its own cadence. Its beam terminates on the shield.
       if(firing){
-        emitter.set(0,-.053,.37);body.updateWorldMatrix(true,false);emitter.applyMatrix4(body.matrixWorld);
+        // Both endpoints follow their articulated mounts throughout the recoil.
+        eye.localToWorld(emitter.set(0,0,.024));
+        group.worldToLocal(emitter);
         laser.position.copy(target).add(emitter).multiplyScalar(.5);
         emitter.subVectors(target,emitter);
-        laser.scale.y=emitter.length();laser.quaternion.setFromUnitVectors(up,emitter.normalize());
+        const width=reduced?1:.65+1.15*(1-smooth(t/discharge));
+        laser.scale.set(width,emitter.length(),width);
+        laser.quaternion.setFromUnitVectors(up,emitter.normalize());
         laser.visible=true;shield.material.opacity=.48;models.impact.visible=true;
       }
     }
@@ -120,6 +136,7 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
       notify('Западнее метеорита снижается самолёт экспедиции. С востока заходят пять «Захватов»!',4200);
     }
     models??=buildRescueModels(group);
+    const previousTime=state.time;
     state.time+=dt;
     if(state.phase==='arrival' && state.time>=arrival){
       state.phase='fight';notify(radio,8500);changed();
@@ -130,6 +147,10 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
     display(reduced);
     if(state.phase==='fight' && state.time>=state.nextPulse){
       cast();state.nextPulse+=interval;display(reduced);
+    }
+    for(const [i,drone] of models.drones.entries()){
+      if(drone.laser.visible && drone.shotTime>previousTime && drone.shotTime<=state.time)
+        onDroneShot(i,player.position.distanceTo(drone.body.position));
     }
   }
   function damage(i,amount){

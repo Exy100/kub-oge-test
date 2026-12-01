@@ -1,4 +1,4 @@
-import { createMeadowDefense } from './quests/meadow-defense.js?v=3';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=4';
 import { createMeteorJournal } from './quests/meteor-journal.js?v=4';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
@@ -180,10 +180,14 @@ function hasBagRoom(id){
   notify('Инвентарь заполнен.');
   return false;
 }
-function buildSound(filename) {
+function loadSound(filename) {
   const clip = new Audio(new URL('./assets/audio/' + filename, import.meta.url).href);
   clip.preload = 'auto';
   clip.volume = 0.7;
+  return clip;
+}
+function buildSound(filename) {
+  const clip = loadSound(filename);
   return () => {
     clip.currentTime = 0;
     // Audio may be blocked by browser settings. Gameplay can still proceed.
@@ -197,6 +201,17 @@ const playBlockerImpact = buildSound('blocker-impact.wav');
 const playStaffLaunch = buildSound(STAFF_SOUNDS.launch);
 const staffDischarges = STAFF_SOUNDS.impacts.map(buildSound);
 let nextStaffDischarge = 0;
+
+// A separate voice per robot lets neighbouring shots overlap without restarting one another.
+const grabberVoices = [];
+function playGrabberShot(index,distance) {
+  const clip = grabberVoices[index] ??= loadSound('grabber-discharge.wav');
+  clip.volume = .48 / (1 + (distance / 7) ** 2);
+  clip.preservesPitch = false;
+  clip.playbackRate = [1.02,.95,1.06,.98,1][index];
+  clip.currentTime = 0;
+  clip.play().catch(() => {});
+}
 
 function onCollect(mesh){
   playPickup();
@@ -320,7 +335,7 @@ function enterIsland(next) {
   const site=LOCATIONS[stage.index].meteor;
   if(site){
     meteorJournal=createMeteorJournal({stage,site,box,player,pause:pauseForScanMenu,changed:update,notify});
-    meadowDefense=createMeadowDefense({stage,site,island,player,notify,changed:update,onPunch:()=>character.react(),
+    meadowDefense=createMeadowDefense({stage,site,island,player,notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,
       lookAtArrival(x,z){yaw=Math.atan2(player.position.x-x,player.position.z-z);pitch=-.22}
     });
   }

@@ -32,7 +32,7 @@ export function buildRescueModels(parent){
   ctxMetal.putImageData(pixels,0,0);
   metal.matcap=new T.CanvasTexture(swatch);metal.matcap.colorSpace=T.SRGBColorSpace;
   const fabric=new T.MeshStandardMaterial({vertexColors:true,roughness:.92,flatShading:true});
-  const amber=new T.MeshBasicMaterial({color:0xffae29});
+  const amber=new T.MeshBasicMaterial({color:0xffae29,transparent:true,opacity:.52,depthWrite:false});
   const ink=0x303942, steel=0x606c70, shell=0xc7bba6, edge=0xe4dac3, brass=0xba8e42, teal=0x367e83;
   function baked(describe,material=metal){
     const pos=[],nor=[],uv=[],colors=[],pose=new T.Object3D();
@@ -84,10 +84,11 @@ export function buildRescueModels(parent){
     const body=new T.Group();body.name='grabber-'+(i+1);
     const hands=claws.map(m=>m.clone());
     const hooks=hands.map(hand=>hand.getObjectByName('grabber-hook'));
-    body.add(...hands);
-    const eye=optic.clone(),binding=bindRing.clone();eye.material=optic.material.clone();binding.rotation.x=1.2;body.add(hull.clone(),eye,binding);
+    const chassis=new T.Group();chassis.name='grabber-chassis';body.add(chassis);
+    chassis.add(...hands);
+    const eye=optic.clone(),binding=bindRing.clone();eye.material=optic.material.clone();binding.rotation.x=1.2;chassis.add(hull.clone(),eye);body.add(binding);
     const shade=shadow.clone(),laser=beam.clone();laser.name='shield-beam';parent.add(body,shade,laser);
-    return {body,hands,hooks,eye,shade,laser,binding};
+    return {body,chassis,hands,hooks,eye,shade,laser,binding};
   });
 
   const {pilot,shieldMount,castHand,pose}=buildMarya(baked,fabric,drum);
