@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 
-import {createBlocker} from './world/blocker.js';
+import {createBlocker} from './world/blocker.js?v=2';
 import {BLOCKER_ID} from './catalog/blocker.js';
 import {createWoodcuttingAxe} from './world/woodcutting-axe.js';
 
@@ -120,7 +120,7 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     }else staff.tip.getWorldPosition(muzzle);
     return muzzle;
   }
-  let axe,viewAxe,blocker,viewBlocker;
+  let axe,viewAxe,blocker;
   function equipAxe(){
     axe=createWoodcuttingAxe();axe.position.copy(wand.root.position);axe.rotation.copy(wand.root.rotation);elbow.add(axe);
     viewAxe=axe.clone();viewAxe.position.set(0,0,0);viewAxe.rotation.set(0,Math.PI,0);viewRig.add(viewAxe);
@@ -139,9 +139,9 @@ export function equipGatheringWand({character,camera,scene,renderer}){
   // Times in seconds. The forearm leads the diagonal cut, the wrist follows
   // through a little later. Both cameras sample the same clock.
   const contactTime=.27, strikeDuration=.64;
-  let strikeTime=strikeDuration,contact=null;
+  let strikeTime=strikeDuration,contact=null,strikeTool='wand',confirmed=false;
   const smooth=THREE.MathUtils.smoothstep;
-  function poseArm(motion,power,wind=0,cut=0,wristCut=0){
+  function poseArm(motion,power,wind=0,cut=0,wristCut=0,blocking=false){
     const narrow=Math.min(1,camera.aspect/1.42),size=.42*Math.max(.6,Math.min(1,camera.aspect/1.1));
     viewRig.scale.setScalar(size);viewRig.position.set(.28*narrow+motion.x,-.1+motion.y+power*.025,-.83+motion.z-power*.055);
     viewRig.rotation.set(-.2-power*.13,.12,.16+motion.roll-power*.035);
@@ -158,6 +158,12 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     viewRig.position.z+=.055*cast.draw-.135*cast.extend+.055*cast.recoil;
     viewRig.rotation.x+=.20*cast.draw-.77*cast.extend+.21*cast.recoil;
     viewRig.rotation.z+=-.19*cast.draw+.16*cast.extend-.08*cast.recoil;
+    if(blocking){
+      viewRig.position.x=(.395+.075*wind-.10*cut)*size+motion.x*.3;
+      viewRig.position.y=-.175+motion.y+.008*wind;
+      viewRig.position.z=-.83+motion.z-.035*cut;
+      viewRig.rotation.set(-.09-.09*wind,.035,.045-.075*cut);
+    }
     viewRig.updateMatrixWorld(true);wrist.set(.05,-.065,.09);viewRig.localToWorld(wrist);
     origin.set(.72*Math.max(.5,narrow),-.38,-.04);bend.set(.58*Math.max(.5,narrow),-.25,-.34);
     bend.x+=narrow*(.035*wind-.15*cut);bend.y+=.055*wind-.015*cut;
@@ -169,6 +175,59 @@ export function equipGatheringWand({character,camera,scene,renderer}){
   }
   poseArm({x:0,y:0,z:0,roll:0},0);
   for(let i=0;i<3;i++){const finger=new THREE.Mesh(handGeometry,glove);finger.scale.set(.025,.025,.055);finger.position.set(-.035,-.065+i*.035,-.014);viewRig.add(finger)}
+  function equipBlocker(){
+    const model=createBlocker();
+    const leftShoulder=body.children.find(p=>p.name==='shoulder' && p.position.x<0);
+    const leftElbow=leftShoulder.getObjectByName('elbow');
+    const leftView=model.left.clone(),rightView=model.right.clone(),frameView=model.frame.clone();
+    const viewPivot=rightView.getObjectByName(model.pivot.name);
+    // Mirror only the glove and sleeve. Each hand carries its own tool geometry.
+    const mirror=new THREE.Group(),leftRig=new THREE.Group(),leftArm=armRoot.clone();
+    mirror.scale.x=-1;mirror.add(leftRig,leftArm);viewScene.add(mirror);
+    for(const mesh of viewRig.children.filter(item=>item.material===glove))leftRig.add(mesh.clone());
+    leftView.scale.x=-1;leftRig.add(leftView,model.fingers.clone());viewRig.add(rightView,model.fingers);viewScene.add(frameView);
+    leftElbow.add(model.left);elbow.add(model.right);body.add(model.frame);
+    for(const half of [model.left,model.right])half.position.set(0,-.235,-.025);
+    const point=new THREE.Vector3(),other=new THREE.Vector3();
+    function center(frame,left,right){
+      point.set(0,.39,0);other.copy(point);
+      left.localToWorld(point);right.localToWorld(other);
+      frame.position.copy(frame.parent.worldToLocal(point.lerp(other,.5)));
+    }
+    const parts=[model.left,model.right,model.frame,mirror,rightView,frameView,model.fingers];
+    function visible(show){for(const part of parts)part.visible=show}
+    return {visible,pose(time,wind,cut,reduced){
+      const snap=smooth(strikeTime,.15,contactTime)-smooth(strikeTime,.35,.61);
+      // First person: squeeze both halves towards the centre. The left arm
+      // takes the load while the right jaw closes against its fixed stop.
+      const size=viewRig.scale.x;
+      leftRig.position.copy(viewRig.position);leftRig.rotation.copy(viewRig.rotation);leftRig.scale.copy(viewRig.scale);
+      for(let i=0;i<armRoot.children.length;i++){
+        const from=armRoot.children[i],to=leftArm.children[i];
+        to.position.copy(from.position);to.quaternion.copy(from.quaternion);to.scale.copy(from.scale);
+      }
+      for(const [joint,fore,half,side] of [[leftShoulder,leftElbow,model.left,-1],[shoulder,elbow,model.right,1]]){
+        joint.rotation.set(.87+.27*cut-.09*wind,0,side*(-.07-.27*cut));
+        fore.rotation.set(.56-.2*cut,0,0);
+        half.quaternion.copy(joint.quaternion).multiply(fore.quaternion).invert();
+        half.rotateX(-.12);
+      }
+      model.pivot.rotation.z=viewPivot.rotation.z=(reduced?.16:.38)*snap;
+      center(model.frame,model.left,model.right);center(frameView,leftView,rightView);
+      frameView.scale.setScalar(size);
+      const uniforms=model.frame.material.uniforms;
+      uniforms.clock.value=reduced?0:time*.9+snap*.8;
+      uniforms.closure.value=snap;
+      uniforms.confirm.value=confirmed?1-smooth(strikeTime,contactTime,.52):0;
+    },dispose(){
+      const resources=new Set();
+      for(const part of [model.left,model.right,model.frame,model.fingers])part.traverse(mesh=>{
+        if(mesh.geometry){resources.add(mesh.geometry);resources.add(mesh.material)}
+      });
+      for(const m of [...resources])for(const key of ['map','bumpMap','roughnessMap'])if(m[key])resources.add(m[key]);
+      parts.forEach(part=>part.removeFromParent());resources.forEach(resource=>resource.dispose());
+    }};
+  }
   const flights=[];const endpoint=new THREE.Vector3();let elapsed=1,enabled=true,firstPerson=false;
   function destination(){if(firstPerson){viewScene.updateMatrixWorld(true);viewWand.tip.getWorldPosition(endpoint);camera.updateMatrixWorld(true);camera.localToWorld(endpoint)}else{character.root.updateMatrixWorld(true);wand.tip.getWorldPosition(endpoint)}return endpoint}
   function clear(){staffCycle.clear();bolt?.clear();strikeTime=strikeDuration;contact=null;for(const f of flights)scene.remove(f.mesh);flights.length=0;elapsed=1}
@@ -180,9 +239,9 @@ export function equipGatheringWand({character,camera,scene,renderer}){
         bolt.launch(muzzlePosition(),shot.end);
       },()=>bolt.impact(shot.hit()));
     },
-    strike(onContact){
+    strike(onContact,weapon='wand'){
       if(strikeTime<strikeDuration)return false;
-      strikeTime=0;contact=onContact;
+      strikeTime=0;contact=onContact;strikeTool=weapon;confirmed=false;
       return true;
     },
     chop(){elapsed=0},
@@ -191,11 +250,8 @@ export function equipGatheringWand({character,camera,scene,renderer}){
       firstPerson=!third;enabled=visible;
       const chopping=visible && tool==='wood-axe';
       const blocking=visible && tool===BLOCKER_ID;
-      if(blocking && !blocker){
-        blocker=createBlocker();blocker.position.copy(wand.root.position);elbow.add(blocker);
-        viewBlocker=blocker.clone();viewBlocker.position.set(0,0,0);viewBlocker.rotation.y=Math.PI;viewRig.add(viewBlocker);
-      }
-      if(blocker)blocker.visible=viewBlocker.visible=blocking;
+      if(blocking && !blocker)blocker=equipBlocker();
+      blocker?.visible(blocking);
       const ranged=visible && tool===STAFF_ID;
       if(ranged && !staff)equipStaff();
       const fill=staffCycle.update(active?dt:0,ranged);
@@ -211,10 +267,10 @@ export function equipGatheringWand({character,camera,scene,renderer}){
       wand.root.visible=viewWand.root.visible=visible && !chopping && !ranged && !blocking;
       if(axe)axe.visible=viewAxe.visible=chopping;
       if(active)elapsed=Math.min(1,elapsed+Math.max(0,dt));const power=combatWand || ranged?0:Math.sin(Math.PI*elapsed);
-      if(!combatWand || !visible){strikeTime=strikeDuration;contact=null}
+      if(!combatWand || !visible || strikeTool!==tool){strikeTime=strikeDuration;contact=null}
       if(active && strikeTime<strikeDuration){
         strikeTime=Math.min(strikeDuration,strikeTime+Math.max(0,dt));
-        if(contact && strikeTime>=contactTime){const apply=contact;contact=null;apply()}
+        if(contact && strikeTime>=contactTime){const apply=contact;contact=null;confirmed=apply()===true}
       }
       let wind=0,cut=0,wristCut=0;
       if(strikeTime<strikeDuration){
@@ -225,7 +281,7 @@ export function equipGatheringWand({character,camera,scene,renderer}){
       }
       if(visible){shoulder.rotation.x=THREE.MathUtils.lerp(shoulder.rotation.x,.25+power*.6,.85);elbow.rotation.x=.4+power*.2;wand.root.rotation.x=-.85-power*.7}
       wand.root.rotation.z=-.15;
-      if(combatWand && visible){
+      if(combatWand && visible && !blocking){
         body.rotation.y+=.22*wind-.34*cut;
         shoulder.rotation.x+=-.09*wind+1.03*cut;
         shoulder.rotation.y+=-.8*wind+.24*cut;
@@ -244,13 +300,13 @@ export function equipGatheringWand({character,camera,scene,renderer}){
         staffGrip.rotation.x=-.85-.16*cast.draw-1.63*cast.extend+.22*cast.recoil-.64*aimPitch;
         staffGrip.rotation.z=-.15-.16*cast.draw+.13*cast.extend;
       }
-      if(blocking)blocker.rotation.copy(wand.root.rotation);
       if(chopping){
         const swing=reducedMotion?0:Math.sin(Math.PI*Math.min(1,elapsed*2.6));
         axe.rotation.x=-.85-swing*.9;viewAxe.rotation.x=-swing*.82;
       }
       if(active)armClock+=Math.max(0,dt);
-      poseArm(handMotion({dt,dx,dz,yaw,pitch,grounded,active,reducedMotion}),power,wind,cut,wristCut);
+      poseArm(handMotion({dt,dx,dz,yaw,pitch,grounded,active,reducedMotion}),power,wind,cut,wristCut,blocking);
+      if(blocking)blocker.pose(armClock,wind,cut,reducedMotion);
       if(staff){
         if(ranged)staff.setFill(fill,reducedMotion?0:armClock);
         if(staffCycle.elapsed<STAFF_ATTACK.effectEnd){
@@ -263,7 +319,7 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     },
     render(){if(!firstPerson||!enabled)return;viewCamera.aspect=camera.aspect;viewCamera.updateProjectionMatrix();const auto=renderer.autoClear;renderer.autoClear=false;renderer.clearDepth();renderer.render(viewScene,viewCamera);renderer.autoClear=auto},
     clear,
-    dispose(){clear();if(blocker){blocker.removeFromParent();viewBlocker.removeFromParent();blocker.geometry.dispose();blocker.material.dispose()}if(staff){
+    dispose(){clear();blocker?.dispose();if(staff){
       staffGrip.removeFromParent();viewStaff.removeFromParent();staff.dispose();
       bolt.dispose();
     }if(axe){axe.removeFromParent();viewAxe.removeFromParent();axe.geometry.dispose();axe.material.dispose()}elbow.remove(wand.root);wand.dispose();viewWand.dispose();handGeometry.dispose();armGeometry.dispose();skin.dispose();cuffMaterial.dispose();glove.dispose();jacket.dispose()},

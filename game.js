@@ -15,7 +15,7 @@ import { buildIslandTerrain } from './world/island-terrain.js?v=3';
 import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=7';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=8';
-import { equipGatheringWand } from './gathering-wand.js?v=27';
+import { equipGatheringWand } from './gathering-wand.js?v=28';
 import { createPlayerPanel } from './player-panel.js?v=44';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
@@ -366,7 +366,8 @@ function battleStrike(){
     const started=gathering.strike(()=>{
       const hit=(workshop ?? forge)?.attack(true,blocker ? BLOCKER_DAMAGE : undefined);
       if(blocker && hit)playBlockerImpact();
-    });
+      return hit;
+    },bag.loadouts.battle.weapon);
     if(blocker && started)playBlockerSwing();
   }else if(bag.loadouts.battle.weapon===STAFF_ID){
     gathering.fire(releaseStaffPulse);
