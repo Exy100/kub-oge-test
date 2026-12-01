@@ -16,7 +16,7 @@ const pages=[
 ];
 
 export function createMeteorJournal({stage,site,box,player,pause,changed,notify}){
-  const state=stage.meteorJournal??={page:0,read:false,traced:false,zoom:2,turned:false};
+  const state=stage.meteorJournal??={page:0,inspected:false,read:false,traced:false,zoom:2,turned:false};
   const dialog=document.querySelector('#meteor-journal');
   const prompt=document.querySelector('#field-action');
   const body=dialog.querySelector('.mj-entry'), picture=dialog.querySelector('.mj-art');
@@ -68,7 +68,9 @@ export function createMeteorJournal({stage,site,box,player,pause,changed,notify}
   function brief(){
     if(state.traced)return 'Первая проба отправлена на Северный разъезд.';
     if(state.read)return 'Найди, куда увезли первую пробу.';
-    return state.page===3?'Осмотри крышку футляра в полевом дневнике.':'Осмотри свежий скол на метеорите.';
+    if(state.page===3)return 'Осмотри крышку футляра в полевом дневнике.';
+    if(state.inspected || state.page>0)return 'Прочитай полевой дневник на ноутбуке у метеорита.';
+    return 'Осмотри свежий скол на метеорите.';
   }
   function near(point,radius){
     return player.position.y<2.5 && Math.hypot(player.position.x-point.x,player.position.z-point.z)<radius;
@@ -138,7 +140,10 @@ export function createMeteorJournal({stage,site,box,player,pause,changed,notify}
   function interact(){
     if(dialog.open)return false;
     const which=target();if(!which)return false;
-    if(which==='trail'){
+    if(which==='chip'){
+      if(!state.inspected){state.inspected=true;changed()}
+      notify('На светлой грани видны следы зубила. Здесь откололи пробу. Записи экспедиции — на ноутбуке у полевого стола.',7500);
+    }else if(which==='trail'){
       if(!state.traced){state.traced=true;changed()}
       notify('На бирке указан пункт назначения — Северный разъезд.',7500);
     }else{
@@ -158,13 +163,15 @@ export function createMeteorJournal({stage,site,box,player,pause,changed,notify}
   };
   prompt.onclick=interact;
   return {brief,interact,tip(){
-    if(state.traced)return 'Пункт назначения записан. Дневник остаётся у свежего скола.';
-    return state.read?'У полевого стола начинаются две колеи. Проследи, где они заканчиваются.':'Светлая грань на стороне входа отмечает место, где экспедиция взяла пробу.';
+    if(state.traced)return 'Пункт назначения записан. Дневник можно перечитать на ноутбуке.';
+    if(state.read)return 'У полевого стола начинаются две колеи. Проследи, где они заканчиваются.';
+    if(state.inspected || state.page>0)return 'Ноутбук стоит на полевом столе рядом с метеоритом.';
+    return 'Светлая грань на стороне входа отмечает место, где экспедиция взяла пробу.';
   },tick(active){
     const which=active&&target();
     prompt.hidden=!which;
     if(which){
-      const label=which==='trail'?'E · Прочитать бирку':which==='chip'?'E · Осмотреть скол':'E · Открыть дневник';
+      const label=which==='trail'?'E · Прочитать бирку':which==='chip'?'E · Осмотреть скол':'E · Открыть ноутбук';
       if(prompt.textContent!==label)prompt.textContent=label;
     }
   },dispose(){
