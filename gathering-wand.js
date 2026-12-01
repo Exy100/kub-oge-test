@@ -181,8 +181,9 @@ export function equipGatheringWand({character,camera,scene,renderer}){
       },()=>bolt.impact(shot.hit()));
     },
     strike(onContact){
-      if(strikeTime<strikeDuration)return;
+      if(strikeTime<strikeDuration)return false;
       strikeTime=0;contact=onContact;
+      return true;
     },
     chop(){elapsed=0},
     collect(mesh){elapsed=0;const start=mesh.position.clone(),scale=mesh.scale.clone();scene.add(mesh);flights.push({mesh,start,scale,age:0});if(flights.length>24)scene.remove(flights.shift().mesh)},

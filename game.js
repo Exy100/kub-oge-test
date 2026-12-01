@@ -1,7 +1,7 @@
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
 import { timberMaterial } from './world/timber.js';
-import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/workshop.js?v=20';
+import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/workshop.js?v=21';
 import { createProcessorLab, LAB_REWARD_COINS } from './quests/processor-lab.js?v=13';
 import { createSignalStation } from './quests/signal.js';
 import { pcParts } from './catalog/pc-parts.js';
@@ -15,12 +15,12 @@ import { buildIslandTerrain } from './world/island-terrain.js?v=3';
 import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=7';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=8';
-import { equipGatheringWand } from './gathering-wand.js?v=26';
+import { equipGatheringWand } from './gathering-wand.js?v=27';
 import { createPlayerPanel } from './player-panel.js?v=44';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=5';
-import { createForge } from './forge.js?v=32';
+import { createForge } from './forge.js?v=33';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
 import { createFollowState, followCamera } from './follow-camera.js?v=2';
@@ -189,6 +189,8 @@ function buildSound(filename) {
 }
 const playPickup = buildSound('pickup.wav');
 const playPlacement = buildSound('place.wav');
+const playBlockerSwing = buildSound('blocker-swing.wav');
+const playBlockerImpact = buildSound('blocker-impact.wav');
 const playStaffLaunch = buildSound(STAFF_SOUNDS.launch);
 const staffDischarges = STAFF_SOUNDS.impacts.map(buildSound);
 let nextStaffDischarge = 0;
@@ -360,8 +362,12 @@ function refreshStrike(){
 function battleStrike(){
   if(!panel.isBattle() || modalOpen())return;
   if(['wand',BLOCKER_ID].includes(bag.loadouts.battle.weapon)){
-    const damage=bag.loadouts.battle.weapon===BLOCKER_ID ? BLOCKER_DAMAGE : undefined;
-    gathering.strike(()=>(workshop ?? forge)?.attack(true,damage));
+    const blocker=bag.loadouts.battle.weapon===BLOCKER_ID;
+    const started=gathering.strike(()=>{
+      const hit=(workshop ?? forge)?.attack(true,blocker ? BLOCKER_DAMAGE : undefined);
+      if(blocker && hit)playBlockerImpact();
+    });
+    if(blocker && started)playBlockerSwing();
   }else if(bag.loadouts.battle.weapon===STAFF_ID){
     gathering.fire(releaseStaffPulse);
   }else (workshop ?? forge)?.attack();
