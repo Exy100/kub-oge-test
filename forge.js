@@ -1,4 +1,4 @@
-import { buildImprintGate } from './world/imprint-gate.js?v=2';
+import { buildRiftGate } from './world/rift-gate.js';
 import { createForgeBugs } from './quests/forge-bugs.js?v=6';
 import * as THREE from './vendor/three.module.js';
 import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue, forgeBrief } from './forge-state.js?v=9';
@@ -8,7 +8,7 @@ import { FORGE_GOLD } from './catalog/blocker.js';
 import { createByteFactory } from './byte-model.js?v=7';
 
 import { buildForgeWorkFloor } from './world/forge-floor.js?v=2';
-import { fitImprintHardware } from './world/imprint-hardware.js';
+import { fitRiftHardware } from './world/rift-hardware.js';
 import { socketFace } from './world/forge-finishes.js?v=2';
 import { buildInductionForge } from './world/induction-forge.js?v=5';
 
@@ -49,12 +49,12 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
   const setFloorIndicators=buildForgeWorkFloor(scene);
   const machine=buildInductionForge(scene,box,emptyMaterial,bytes);
   box(82.5,.45,-2,1.25,.9,1.6,forgeMetal.graphite,true);box(82.5,.96,-2,1.35,.12,1.7,forgeMetal.blueSteel,true);
-  const imprint=buildImprintGate(scene,box,solids);
+  const rift=buildRiftGate(scene,box,solids);
   // Raised 2x2 offering platform beside the arch, with four individually targetable sockets.
   const tray={x:89,z:-2.45};
   box(tray.x,.12,tray.z,2.05,.24,2.05,0x60545a,true);
   box(tray.x,.27,tray.z,1.9,.14,1.9,0x836b64,true);
-  fitImprintHardware(scene,imprint.position,tray,machine.reflection);
+  fitRiftHardware(scene,rift.position,tray,machine.reflection);
   for(let i=0;i<4;i++){
     const x=tray.x+(i%2? .43:-.43),z=tray.z+(i<2?-.43:.43);
     const pad=box(x,.35,z,.74,.045,.74,padMaterial);pad.userData.cell=i;cells.push(pad);
@@ -79,7 +79,7 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
       m.material=state.slots[i]?digits[state.slotDigits[i]]:emptyMaterial;
       m.scale.y=state.slots[i] ? .26 : .13;
     });
-    imprint.sync(state);
+    rift.sync(state);
     setFloorIndicators(state.slots);
     machine.setReady(state.slots.every(Boolean) && !machine.busy());
     padMaterial.emissiveIntensity=state.bytes>0?.42:.12;onChange();
@@ -115,7 +115,7 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
   for (let i = 0; i < state.pendingBytes; i++) spawnByte();
   state.cells.forEach((filled,i) => { if (filled) showDeposit(i); });
   refresh();
-  return {attack:enemies.attack,pulseHit:enemies.pulseHit,shoveVelocity:enemies.shoveVelocity,state,pickups,bytePickups,cells,deposited,exit:imprint.position,cameraObstacles:imprint.obstacles,
+  return {attack:enemies.attack,pulseHit:enemies.pulseHit,shoveVelocity:enemies.shoveVelocity,state,pickups,bytePickups,cells,deposited,exit:rift.position,
     interact(position,aim){
       if(aim && near(position) && !machine.busy()){
         const slot=aim.intersectObjects(machine.slots,false)[0];
@@ -202,7 +202,7 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
       pickups.forEach(m=>{const phase=m.userData.seed;m.rotation.y=time*.35+phase;m.position.y=.7+Math.sin(time*2+phase)*.08});
       for(const model of bytePickups)bytes.animate(model,time,reduced);
       for(const model of deposited)bytes.animate(model,time,reduced);
-      imprint.tick(dt,reduced);
+      rift.tick(dt,reduced);
     },
     dispose(resources) {
       // Some pickups may already have flown out of the scene.
