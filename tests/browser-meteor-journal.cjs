@@ -185,9 +185,10 @@ const {chromium} = require('playwright');
         if(squad[0].visible && !settled[0])poses.push(squad[0].getObjectByName('grabber-hook').rotation.z);
         earlyShot ||= visibleBeams();
       }
-      return {loaded,released,settled,poses,earlyShot,phase:battle().phase};
+      return {loaded,released,settled,poses,earlyShot,scale:carrier.scale.toArray(),phase:battle().phase};
     });
     assert.equal(entry.phase,'fight');
+    assert.deepEqual(entry.scale,[1.25,1.25,1.25]);
     assert.equal(entry.loaded.length,5);
     assert.equal(entry.settled.length,5);
     for(let i=0;i<5;i++){

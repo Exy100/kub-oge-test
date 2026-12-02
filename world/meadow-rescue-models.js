@@ -1,6 +1,6 @@
 import { buildMemoryPulse, clawBindings } from './memory-pulse.js';
 import * as T from '../vendor/three.module.js';
-import {buildHorseshoe} from './horseshoe-carrier.js';
+import {buildHorseshoe} from './horseshoe-carrier.js?v=2';
 import {buildGrabber} from './grabber.js';
 import {buildMarya} from './marya.js?v=2';
 import {makeSoftBox} from '../character-face.js?v=19';

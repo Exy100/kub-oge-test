@@ -9,7 +9,7 @@ const stations = [
 const enamel = [0xe9a631,0xffcf67,0xf4b536,0xd39028,0xbd8c46,0xae9065,0xb3a189,0xe0ad59];
 const start = .20, end = Math.PI*.86, sections = 6;
 function wingPanel(side, from, to, skin) {
-  const positions=[], colors=[];
+  const positions=[], colors=[], uv=[];
   function section(angle) {
     return stations.map(([radius,height])=>{
       const r=skin ? radius : 1.65+(radius-1.65)*.94;
@@ -19,6 +19,14 @@ function wingPanel(side, from, to, skin) {
   const a=section(from), b=section(to);
   function triangle(p,q,r,tint){
     positions.push(...p,...q,...r);
+    // Project the wear texture in model units onto the dominant plane of each facet.
+    const [ax,ay,az]=q.map((v,i)=>v-p[i]), [bx,by,bz]=r.map((v,i)=>v-p[i]);
+    const nx=Math.abs(ay*bz-az*by), ny=Math.abs(az*bx-ax*bz), nz=Math.abs(ax*by-ay*bx);
+    for(const [x,y,z] of [p,q,r]){
+      if(ny>=nx && ny>=nz)uv.push(x,z);
+      else if(nx>=nz)uv.push(z,y);
+      else uv.push(x,y);
+    }
     const {r:red,g,b:blue}=new T.Color(tint);
     for(let i=0;i<3;i++)colors.push(red,g,blue);
   }
@@ -35,6 +43,7 @@ function wingPanel(side, from, to, skin) {
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   geometry.computeVertexNormals();return geometry;
 }
 
@@ -49,6 +58,7 @@ function wingDetail(side,angle,radius,y,width,height,length,offset=0){
 
 export function buildHorseshoe(baked){
   const carrier=new T.Group();carrier.name='horseshoe-carrier';
+  carrier.scale.setScalar(1.25);
   const hull=baked((piece,plate,append)=>{
     for(const side of [-1,1]){
       // Separate dark backing per panel follows the same chords as the armour.

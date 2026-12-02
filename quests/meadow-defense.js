@@ -2,7 +2,7 @@ import * as T from '../vendor/three.module.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {inWandArc} from './workshop.js?v=23';
-import {buildRescueModels} from '../world/meadow-rescue-models.js?v=6';
+import {buildRescueModels} from '../world/meadow-rescue-models.js?v=7';
 
 import { MEMORY_PULSE as program, insideMemoryField } from '../catalog/memory-pulse.js';
 
@@ -72,7 +72,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,no
     const feed=smooth((releaseAge+.49)/.49)*(1-smooth((releaseAge-.04)/.18));
     const open=smooth((releaseAge+.10)/.14)*(1-smooth((releaseAge-.07)/.15));
     clamps.forEach((jaw,j)=>{
-      jaw.position.set((j?1:-1)*(.47+.24*open),0,mix(-.99,-.44,feed));
+      jaw.position.set((j?1:-1)*(.47/carrier.scale.x+.24*open),0,mix(-.99,-.44,feed));
     });
     signal(age<=lastRelease?cycle-Math.floor(cycle):1,reduced);
   }
@@ -88,12 +88,13 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,no
     // The carrier hovers level from loading the first robot until the last clears the rim.
     const feed=smooth((sinceRelease+.49)/.49);
     const eject=smooth(sinceRelease/.43);
-    const bayZ=mix(-.99,-.44,feed)+.94*eject;
+    const scale=models.dropship.carrier.scale;
+    const bayZ=(mix(-.99,-.44,feed)+.94*eject)*scale.z;
     const startX=x+hoverX+Math.sin(carrierYaw)*bayZ;
     const startZ=z+hoverZ+Math.cos(carrierYaw)*bayZ;
     const glide=smooth((sinceRelease-.24)/(descent-.24));
     const fall=clamp(sinceRelease/.99);
-    const bayY=hoverY-.20-.14*feed;
+    const bayY=hoverY-(.20+.14*feed)*scale.y;
     // Gravity first, then the hover drive brakes and eases the robot into its slot.
     const y=mix(bayY-2.30*fall*fall,1.24,smooth((sinceRelease-.59)/(descent-.59)));
     // Fan out around the meteor; a straight chord would carry the far robots through it.
