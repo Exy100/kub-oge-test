@@ -1,5 +1,5 @@
 import { createPlayerReturn } from './world/player-return.js';
-import { createMeadowDefense } from './quests/meadow-defense.js?v=7';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=8';
 import { createMeteorJournal } from './quests/meteor-journal.js?v=5';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
@@ -207,7 +207,18 @@ let nextStaffDischarge = 0;
 
 // A separate voice per robot lets neighbouring shots overlap without restarting one another.
 const grabberVoices = [];
-let runeSealVoice;
+let runeSealVoice,flightSoundUrl;
+function loadCarrierSound(){
+  const clip=new Audio(),url=new URL('./assets/audio/horseshoe-flight.mp3',import.meta.url);
+  clip.preload='auto';
+  // The full, short soundtrack remains seekable on static hosts without byte ranges.
+  flightSoundUrl??=fetch(url).then(response=>{
+    if(!response.ok)throw new Error(response.statusText);
+    return response.blob();
+  }).then(blob=>URL.createObjectURL(blob)).catch(()=>{flightSoundUrl=null;return url.href});
+  flightSoundUrl.then(src=>{clip.src=src});
+  return clip;
+}
 function playRuneSeal(distance){
   runeSealVoice.volume=.78/(1+(distance/9)**2);
   runeSealVoice.currentTime=0;
@@ -352,8 +363,12 @@ function enterIsland(next) {
   if(site){
     runeSealVoice??=loadSound('marya-rune-seal.wav');
     meteorJournal=createMeteorJournal({stage,site,box,player,pause:pauseForScanMenu,changed:update,notify});
-    meadowDefense=createMeadowDefense({stage,site,island,player,camera,callClip:loadSound('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,solids,
-      lookAtArrival(x,z){yaw=Math.atan2(player.position.x-x,player.position.z-z);pitch=-.22}
+    meadowDefense=createMeadowDefense({stage,site,island,player,camera,flightClip:loadCarrierSound(),callClip:loadSound('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,solids,
+      lookAtArrival(x,y,z){
+        const dx=player.position.x-x,dz=player.position.z-z;
+        yaw=Math.atan2(dx,dz);
+        pitch=-Math.atan2(y-player.position.y-1.5,Math.hypot(dx,dz));
+      }
     });
   }
   if (lab) processorLab=createProcessorLab({stage,box,player,dialog:fieldDialog,pause:pauseForScanMenu,changed:update,canStore:hasBagRoom,notify});

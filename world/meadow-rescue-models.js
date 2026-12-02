@@ -1,5 +1,6 @@
 import { buildMemoryPulse, clawBindings } from './memory-pulse.js';
 import * as T from '../vendor/three.module.js';
+import {buildHorseshoe} from './horseshoe-carrier.js?v=2';
 import {buildGrabber} from './grabber.js';
 import {buildMarya} from './marya.js?v=2';
 import {makeSoftBox} from '../character-face.js?v=19';
@@ -109,6 +110,7 @@ export function buildRescueModels(parent){
     for(const s of [-1,1]){p(.13,-.02,s*1.12,.82,.3,.33,steel);p(.54,-.02,s*1.12,.08,.75,.09,ink,.13)}
     p(.05,-.02,.35,.48,.4,.035,ink);
   });plane.name='expedition-plane';parent.add(plane);
+  const dropship=buildHorseshoe(baked);parent.add(dropship.carrier);
   const pulse=buildMemoryPulse(parent);box.dispose();drum.dispose();
-  return {pilot,plane,shield,impact,pulse,drones,castHand,pose};
+  return {pilot,plane,dropship,shield,impact,pulse,drones,castHand,pose};
 }
