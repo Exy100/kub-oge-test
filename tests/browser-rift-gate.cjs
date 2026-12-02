@@ -57,6 +57,24 @@ const {chromium}=require('playwright');
             return ray.intersectObjects(solids,false)[0]?.object.name || null;
           }));
         },
+        rearHardware(){
+          const names=['rift-basalt','rift-amethyst','rift-strap','rift-bolt-shoe','rift-washer','rift-bolt'];
+          const parts=names.flatMap(name=>island.getObjectsByProperty('name',name));
+          island.updateMatrixWorld(true);
+          const result=[];
+          for(const side of [-1,1]){
+            const x=forge.exit.x+(side<0?-1.63:1.76),y=side<0?1.24:1.73;
+            for(const angle of [-.23,0,.23]){
+              const dir=new THREE.Vector3(angle,0,1).normalize();
+              // Scan the exposed strap on both sides of the shoe, then the shoe and bolt itself.
+              for(const offset of [-.38,.09,0,-.14]){
+                const origin=new THREE.Vector3(x+side*offset,y,forge.exit.z-.69).addScaledVector(dir,-2);
+                result.push(new THREE.Raycaster(origin,dir).intersectObjects(parts,false)[0]?.object.name);
+              }
+            }
+          }
+          return result;
+        },
         cameraDistance(x,side){
           const eye=new THREE.Vector3(forge.exit.x+x,1.62,forge.exit.z+1.65*side);
           const facing=new THREE.Vector3(0,0,side),state=createFollowState();
@@ -82,6 +100,9 @@ const {chromium}=require('playwright');
     const reference=[[70,60,68],[117,72,123],[89,53,98]];
     palette.forEach((rgb,i)=>rgb.forEach((channel,j)=>
       assert.ok(Math.abs(channel-reference[i][j])<=18,'rendered palette '+JSON.stringify(palette))));
+    assert.deepEqual(await page.evaluate(()=>riftTest.rearHardware()),
+      Array.from({length:6},()=>['rift-strap','rift-strap','rift-bolt-shoe','rift-bolt']).flat(),
+      'both rear straps and bolt heads remain visible above the basalt from three angles');
     const faces=await page.evaluate(()=>riftTest.silhouette());
     for(const view of faces)assert.deepEqual(view,[null,null,null,null,'rift-amethyst',null,'rift-amethyst','rift-amethyst','rift-basalt']);
     for(const side of [-1,1])assert.ok(await page.evaluate(s=>riftTest.walk(0,s)>0,side),'closed threshold is solid');

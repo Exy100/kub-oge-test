@@ -8,7 +8,7 @@ import { FORGE_GOLD } from './catalog/blocker.js';
 import { createByteFactory } from './byte-model.js?v=7';
 
 import { buildForgeWorkFloor } from './world/forge-floor.js?v=2';
-import { fitRiftHardware } from './world/rift-hardware.js';
+import { fitRiftHardware } from './world/rift-hardware.js?v=2';
 import { socketFace } from './world/forge-finishes.js?v=2';
 import { buildInductionForge } from './world/induction-forge.js?v=5';
 
