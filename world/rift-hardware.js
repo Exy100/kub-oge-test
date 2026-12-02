@@ -12,7 +12,7 @@ function castPlate(shape,depth,bevel){
 }
 
 // Both castings and the four-socket frame use the same workshop reflection.
-export function fitImprintHardware(scene,gate,tray,reflection){
+export function fitRiftHardware(scene,gate,tray,reflection){
   const bronze=brushedFinish(0xb08a7d,.63,.37,reflection);
   bronze.envMapIntensity=.50;
   bronze.map.wrapS=bronze.map.wrapT=THREE.RepeatWrapping;
@@ -31,15 +31,17 @@ export function fitImprintHardware(scene,gate,tray,reflection){
   // return is open and the raised shoe takes the load of the captive bolt.
   const shoe=castPlate(new THREE.Shape(chamferedLoop(0,0,.37,.215,.046)),.038,.012);
   for(const side of [-1,1]){
-    const x=gate.x+side*1.81,y=side<0?1.64:1.26;
+    const x=gate.x+(side<0?-1.63:1.76),y=side<0?1.24:1.73;
+    const width=side<0?1.70:1.48;
     const strap=new THREE.Shape([
-      [-.30,-.53],[.26,-.53],[.32,-.47],[.32,.47],[.26,.53],[-.30,.53],
-      [-.30,.446],[.205,.446],[.233,.418],[.233,-.418],[.205,-.446],[-.30,-.446]
-    ].map(([u,v])=>new THREE.Vector2(side*u,v)));
+      [-.30,-.53],[.12,-.52],[.31,-.30],[.33,-.13],[.32,.20],[.20,.43],[.075,.53],[-.30,.53],
+      [-.30,.446],[.055,.446],[.15,.37],[.255,.175],[.255,-.16],[.235,-.28],[.087,-.446],[-.30,-.446]
+    ].map(([u,v])=>new THREE.Vector2(side*u*width,v)));
     fit(castPlate(strap,.145,.015),x,y-.073,gate.z,-Math.PI/2);
     for(const face of [-1,1]){
-      fit(shoe,x,y,gate.z+face*.535,face>0?0:Math.PI);
-      placements.push([x,y,gate.z+face*.58,face*Math.PI/2,.101]);
+      const shoeX=x-side*.14;
+      fit(shoe,shoeX,y,gate.z+face*.535,face>0?0:Math.PI);
+      placements.push([shoeX,y,gate.z+face*.58,face*Math.PI/2,.101]);
     }
   }
 
