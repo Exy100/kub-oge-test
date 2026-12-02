@@ -50,3 +50,38 @@
 @keyframes mj-streak{0%,15%{opacity:0;transform:translate(-45%,-15px) rotate(25deg)}42%{opacity:1}74%,100%{opacity:0;transform:translate(65%,22px) rotate(25deg)}}
 @media(max-width:680px){.mj-spread{grid-template-columns:1fr;gap:15px}.mj-art{max-height:32dvh}.mj-binding{padding:14px}.mj-nav{position:sticky;bottom:-6px;background:#f3e8cd;padding:8px 0;margin:6px 0 0}.mj-mast{font-size:10px}}
 @media(prefers-reduced-motion:reduce){#meteor-journal *,#meteor-journal *::after{animation-duration:.001s!important;transition:none!important;}}
+
+/* Keep the speech tail on the engineer when the card approaches a screen edge. */
+.marya-call {
+  --width: min(244px, calc(100vw - 20px));
+  --left: clamp(10px, calc(var(--anchor-x) - var(--width) / 2), calc(100vw - var(--width) - 10px));
+  position: fixed;
+  left: var(--left);
+  width: var(--width);
+  transform: translateY(calc(-100% - 9px));
+  z-index: 3;
+  pointer-events: none;
+  padding: 10px 14px;
+  border: 1px solid #9cb9a2;
+  border-radius: 15px;
+  background: #faf6df;
+  color: #223f3b;
+  box-shadow: 0 3px 10px #173b3647;
+  font: 650 15px/1.35 Manrope, Arial, sans-serif;
+  text-align: center;
+}
+.marya-call::after {
+  content: '';
+  position: absolute;
+  left: clamp(5px, calc(var(--anchor-x) - var(--left) - 5px), calc(100% - 15px));
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  background: inherit;
+  border: solid #9cb9a2;
+  border-width: 0 1px 1px 0;
+}
+
+.marya-call.below { transform: translateY(9px); }
+.marya-call.below::after { top: -6px; bottom: auto; transform: rotate(225deg); }

@@ -6,6 +6,8 @@ import {buildRescueModels} from '../world/meadow-rescue-models.js?v=5';
 
 import { MEMORY_PULSE as program, insideMemoryField } from '../catalog/memory-pulse.js';
 
+import {createMaryaCall, callAt, callEndsAt} from './marya-call.js';
+
 const firingAngles=[-1.19,-.69,-.235,.235,.84];
 const TAU=Math.PI*2, arrival=4;
 const shotInterval=2.45, windup=.60, discharge=.38;
@@ -14,9 +16,10 @@ const smooth=n=>{const t=clamp(n);return t*t*(3-2*t)};
 const mix=T.MathUtils.lerp;
 const radio='Инженер Марья: «Прикрой кристалл! Я бросаю ядро с кодом. Одна команда блокирует шесть ячеек сразу. Как только захлопнутся скобы — бей!»';
 
-export function createMeadowDefense({stage,site,island,player,notify,changed,lookAtArrival,onPunch,onDroneShot,onRuneCast,onPlayerHit,solids}){
+export function createMeadowDefense({stage,site,island,player,camera,callClip,notify,changed,lookAtArrival,onPunch,onDroneShot,onRuneCast,onPlayerHit,solids}){
   const state=stage.defense??={phase:'quiet',time:0,nextPulse:arrival+program.interval,
     robots:Array.from({length:5},()=>({hp:greenBug.maxHp,motion:0,until:0}))};
+  const call=createMaryaCall(camera,callClip);
   const x=stage.center+site.x,z=site.z;
   const group=new T.Group();group.name='meadow-defense';island.add(group);
   let models,lastHit=-Infinity,flashUntil=0,reduceMotion=false;
@@ -180,7 +183,7 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
   }
   let lastTarget=-1;
   function tick(dt,active,reduced){
-    if(!active)return;
+    if(!active){call.pause();return}
     reduceMotion=reduced;
     if(state.phase==='quiet'){
       if(!stage.meteorJournal?.finishedReading && !stage.meteorJournal?.read)return;
@@ -190,13 +193,18 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
     models??=buildRescueModels(group);
     const previousTime=state.time;
     state.time+=dt;
+    if(previousTime<callAt && state.time>=callAt)call.start();
     if(state.phase==='arrival' && state.time>=arrival){
-      state.phase='fight';notify(radio,8500);changed();
+      state.phase='fight';changed();
     }
     if(state.phase==='fight'){
       state.robots.forEach(robot=>{if(robot.hp)robot.motion+=Math.max(0,state.time-Math.max(previousTime,robot.until))});
     }
     display(reduced);
+    if(previousTime<callEndsAt && state.time>=callEndsAt){
+      call.stop();
+      if(state.phase==='fight')notify(radio,8500);
+    }else call.update(models.pilot);
     if(state.phase==='fight' && state.time>=state.nextPulse){
       cast(reduced);state.nextPulse+=program.interval;display(reduced);
     }
@@ -215,7 +223,7 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
     robot.hp=Math.max(0,robot.hp-amount);
     engaged=robot.hp?i:-1;lastTarget=i;flashUntil=state.time+.22;
     if(defeated()===5){
-      state.phase='won';
+      state.phase='won';call.stop();
       notify('Марья: «Чисто. Кристалл цел! Ты вовремя сбил последнего. Я останусь на поляне охранять пробу».',8500);
     }else notify(robot.hp?'Захват · '+robot.hp+' / '+greenBug.maxHp:'Захват отключён · '+defeated()+' / 5',1600);
     display(reduceMotion);changed();
@@ -247,5 +255,5 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
     if(applyDamage && index>=0)damage(index,STAFF_ATTACK.damage);
     return distance;
   }
-  return {tick,attack,pulseHit,defeated};
+  return {tick,attack,pulseHit,defeated,pause:call.pause,dispose:call.stop};
 }
