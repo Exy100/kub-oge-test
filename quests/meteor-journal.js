@@ -1,3 +1,4 @@
+import { MEMORY_PULSE } from '../catalog/memory-pulse.js';
 const pages=[
   {title:'Три дня назад',art:'fall',alt:'На таёжной поляне над следом удара возвышается фиолетовый метеорит.',
     note:'«Я проснулась оттого, что в палатке стало светло. На секунду я увидела каждую сосну. Потом свет погас. И только тогда пришёл грохот».',
@@ -145,7 +146,7 @@ export function createMeteorJournal({stage,site,box,player,pause,changed,notify}
   prompt.onclick=interact;
   return {brief,interact,tip(){
     if(stage.defense?.phase==='won')return 'За метеоритом слева — проход на Остров трёх арок.';
-    if(state.read)return 'L — боевой режим. ЛКМ или 1 — атака. Щит Марьи принимает лучи, зелёное поле удерживает роботов 5 секунд.';
+    if(state.read)return MEMORY_PULSE.description+' Роботы скованы 5 секунд. L — бой, ЛКМ или 1 — удар.';
     if(state.inspected || state.page>0)return 'Ноутбук стоит на полевом столе рядом с метеоритом.';
     return 'Светлая грань на стороне входа отмечает место, где экспедиция взяла пробу.';
   },tick(active){

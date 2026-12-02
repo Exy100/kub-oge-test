@@ -187,13 +187,36 @@ const {chromium} = require('playwright');
     const grips=await page.evaluate(()=>gripperAngles());
     assert.equal(grips.length,5);
     assert.ok(Math.max(...grips)-Math.min(...grips)>.10,'each drone braces its hooks on its own firing cadence');
-    await page.evaluate(()=>advance(85));
-
-    await page.evaluate(()=>advance(2));
+    const samples=await page.evaluate(()=>{
+      for(let i=0;i<120 && !battle().pulse;i++)advance(1,false);
+      const path=[],orb=islandForTest().getObjectByName('memory-core');
+      for(let i=0;i<25 && orb.visible;i++){
+        path.push({t:battle().time-battle().pulse.time,p:orb.position.toArray(),bound:battle().robots.some(r=>r.until>battle().time)});
+        advance(1,false);
+      }
+      return path;
+    });
+    assert.ok(samples.length>=17 && samples.every(s=>!s.bound),'targets remain mobile throughout flight');
     const cast=await page.evaluate(()=>battle());
-    assert.ok(cast.pulse && cast.robots.some(r=>r.until>cast.time),'first pulse catches a drone');
+    for(const {t,p} of samples){
+      const u=t/.72,origin=cast.pulse.origin;
+      assert.ok(Math.abs(p[0]-origin.x*(1-u))<1e-6);
+      assert.ok(Math.abs(p[1]-(origin.y*(1-u)+.255*u+4.4*u*(1-u)))<1e-6,'parabolic height in the actual scene');
+      assert.ok(Math.abs(p[2]-(origin.z+(1.35-origin.z)*u))<1e-6,'constant horizontal velocity');
+    }
+    assert.ok(cast.pulse.landed && cast.robots.some(r=>r.until>cast.time),'impact catches a drone');
     assert.ok(Math.abs(cast.nextPulse-cast.pulse.time-10)<.05);
-    assert.ok(cast.robots.filter(r=>r.until).every(r=>Math.abs(r.until-cast.pulse.time-5)<.00001));
+    assert.ok(cast.robots.filter(r=>r.until).every(r=>Math.abs(r.until-cast.pulse.time-.72-5)<.00001));
+    const mask=await page.evaluate(()=>{
+      const field=islandForTest().getObjectByName('memory-field');
+      return battle().robots.map((_,i)=>{
+        const robot=islandForTest().getObjectByName('grabber-'+(i+1));
+        const p=field.worldToLocal(robot.getWorldPosition(robot.position.clone()));
+        return Math.abs(p.x)<=1.5 && p.z>=0 && p.z<=2;
+      });
+    });
+    assert.deepEqual(cast.robots.map(r=>r.until>cast.time),mask,'only robots in the six addressed cells are locked');
+    assert.match(await page.locator('.tip').innerText(),/блокирует команды движения во всех шести ячейках/);
     if(process.env.DEFENSE_BENCH || process.env.DEFENSE_SHOT){
       const overlap=await page.evaluate(()=>{
         for(let i=0;i<19;i++){

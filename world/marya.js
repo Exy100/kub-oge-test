@@ -137,13 +137,15 @@ export function buildMarya(baked,fabric,drum){
   const upright=new T.Quaternion();
   function pose(age,jump,victory,since,reduced){
     const air=Math.sin(Math.PI*jump), brace=victory?0:Math.min(1,Math.max(0,age-2.85)*2);
-    const cast=(!victory && since<.72)?Math.sin(Math.PI*since/.72):0;
+    // Draw back, flick the wrist through release, then settle behind the shield.
+    const windup=!victory && since<0 && since>-.30 ? Math.sin(Math.PI*(since+.30)/.30) : 0;
+    const cast=victory?0:since<0?Math.max(0,1+since/.10):Math.max(0,1-since/.44)**2;
     const breath=reduced?0:Math.sin(age*2.1)*.016;
     head.rotation.set(-.06*brace+.07*air,.12*brace+.04*cast,breath*.65);
     arms.forEach(({upper,fore},i)=>{
       const s=i?1:-1;
-      upper.rotation.set(-.09-(i?.13:.49)*brace-(i?.64:0)*cast-.25*air,0,s*(.10+.20*air));
-      fore.rotation.set(-.20-(i?.36:.99)*brace-(i?.46:0)*cast,0,0);
+      upper.rotation.set(-.09-(i?.13:.49)*brace-(i?.88:0)*cast+(i?.46:0)*windup-.25*air,0,s*(.10+.20*air));
+      fore.rotation.set(-.20-(i?.36:.99)*brace-(i?.22:0)*cast-(i?.54:0)*windup,0,0);
     });
     legs.forEach(({leg,boot},i)=>{
       const s=i?1:-1;
