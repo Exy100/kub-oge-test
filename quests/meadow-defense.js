@@ -2,43 +2,53 @@ import * as T from '../vendor/three.module.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {inWandArc} from './workshop.js?v=24';
-import {buildRescueModels} from '../world/meadow-rescue-models.js?v=7';
+import {buildRescueModels} from '../world/meadow-rescue-models.js?v=9';
 
 import { MEMORY_PULSE as program, insideMemoryField } from '../catalog/memory-pulse.js';
 
-import {createMaryaCall, callAt, callEndsAt} from './marya-call.js';
+import {createMaryaCall, callAt, callEndsAt} from './marya-call.js?v=2';
 
-const firingAngles=[-1.19,-.69,-.235,.235,.84];
-const TAU=Math.PI*2;
+// Separate sectors leave room for each robot to circle the crystal at its own depth.
+const sectors=[[-1.91,4.76,3.05],[-.86,3.58,4.18],[-.14,4.11,3.72],[.82,5.02,4.02],[2.13,4.46,4.34]];
+const detectPlayer=4, losePlayer=6;
 const firstRelease=1.68, releaseSpacing=.72, descent=1.92;
-const lastRelease=firstRelease+4*releaseSpacing, arrival=lastRelease+descent;
-const hoverX=6.0, hoverZ=-3.6, hoverY=5.5, carrierYaw=-.28;
+const lastRelease=firstRelease+4*releaseSpacing, arrival=Math.max(8.55,...sectors.map((slot,i)=>firstRelease+i*releaseSpacing+slot[2]));
+const hoverX=-10.1, hoverZ=3.65, hoverY=5.5, carrierYaw=1.07;
 const shotInterval=2.45, windup=.60, discharge=.38;
 const clamp=n=>Math.max(0,Math.min(1,n));
 const smooth=n=>{const t=clamp(n);return t*t*(3-2*t)};
 const mix=T.MathUtils.lerp;
 const radio='Инженер Марья: «Прикрой кристалл! Я бросаю ядро с кодом. Одна команда блокирует шесть ячеек сразу. Как только захлопнутся скобы — бей!»';
 
-export function createMeadowDefense({stage,site,island,player,camera,callClip,flightClip,notify,changed,lookAtArrival,onPunch,onDroneShot,onRuneCast,onPlayerHit,solids}){
+export function createMeadowDefense({stage,site,island,player,camera,callClip,flightClip,gliderClip,notify,changed,lookAtArrival,onPunch,onDroneShot,onRuneCast,onPlayerHit,solids}){
   const state=stage.defense??={phase:'quiet',time:0,nextPulse:arrival+program.interval,
     robots:Array.from({length:5},()=>({hp:greenBug.maxHp,motion:0,until:0}))};
+  for(const robot of state.robots)robot.scatter??=Math.random()-.5;
   const call=createMaryaCall(camera,callClip);
-  let flightPlaying=false;
+  const flights=[
+    {clip:flightClip,volume:.58,playing:false},
+    {clip:gliderClip,volume:.63,playing:false},
+  ];
   function pause(){
     call.pause();
-    if(flightPlaying)flightClip.pause();
-    flightPlaying=false;
+    for(const flight of flights){
+      if(flight.playing)flight.clip.pause();
+      flight.playing=false;
+    }
   }
   function syncFlight(){
-    if(state.time>=8.72){
-      if(flightPlaying){flightClip.pause();flightPlaying=false}
-      return;
+    const speaking=state.time>=callAt && state.time<callAt+3.12;
+    for(const flight of flights){
+      const clip=flight.clip;
+      if(clip.readyState<1)continue;
+      if(state.time>=clip.duration){
+        if(flight.playing){clip.pause();flight.playing=false}
+        continue;
+      }
+      if(Math.abs(clip.currentTime-state.time)>.20)clip.currentTime=state.time;
+      clip.volume=flight.volume*(speaking?.55:1);
+      if(!flight.playing){flight.playing=true;clip.play().catch(()=>{})}
     }
-    if(flightClip.readyState<1)return;
-    // Seek to the simulation clock on return, including after a slow frame.
-    if(Math.abs(flightClip.currentTime-state.time)>.20)flightClip.currentTime=state.time;
-    flightClip.volume=state.time>=callAt && state.time<callAt+3.12?.32:.58;
-    if(!flightPlaying){flightPlaying=true;flightClip.play().catch(()=>{})}
   }
   const x=stage.center+site.x,z=site.z;
   const group=new T.Group();group.name='meadow-defense';island.add(group);
@@ -46,7 +56,6 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
   const target=new T.Vector3(),emitter=new T.Vector3(),up=new T.Vector3(0,1,0);
   const shotRay=new T.Raycaster(),playerBounds=new T.Box3(),strikePoint=new T.Vector3();
   const playerLow=new T.Vector3(-.27,.08,-.27),playerHigh=new T.Vector3(.27,1.73,.27);
-  let engaged=-1;
   // Resolve contact once when a pulse leaves the lens. The short trail then
   // follows its original endpoint even if the player moves during the discharge.
   function traceShot(drone,end,aimedAtPlayer){
@@ -78,8 +87,8 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     carrier.visible=exit<1;
     if(!carrier.visible)return;
     const approach=clamp(1-age/(firstRelease-.53))**2;
-    carrier.position.set(x+hoverX+19*approach+48*exit*exit,
-      hoverY+4*approach+16*exit*exit,z+hoverZ-8*approach-18*exit*exit);
+    carrier.position.set(x+hoverX-19*approach-48*exit*exit,
+      hoverY+4*approach+16*exit*exit,z+hoverZ+8*approach+15*exit*exit);
     carrier.rotation.set(reduced?0:.08*approach-.19*exit,carrierYaw+.38*approach+1.65*smooth(exit),
       reduced?0:.14*approach+.38*Math.sin(Math.PI*exit));
     const cycle=(age-firstRelease)/releaseSpacing;
@@ -95,13 +104,13 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
   }
 
   function positionRobot(robot,i,sinceRelease){
-    const slot=(i-2)*TAU/5, motion=robot.motion;
-    const sweep=smooth(motion/6), idle=clamp((motion-5)/2);
-    const angle=mix(slot,firingAngles[i],sweep)+.065*Math.sin(motion*1.25+i)*idle;
-    const radius=4.15+.24*Math.cos(motion*1.4+i)*idle;
-    const ringX=x+Math.sin(angle)*radius,ringZ=z+Math.cos(angle)*radius;
+    const [sector,reach,travel]=sectors[i], motion=robot.motion;
+    const angle=sector+robot.scatter*.20+.045*Math.sin(motion*1.25+i)*smooth(motion/2);
+    const radius=reach+robot.scatter*.36+.19*Math.sin(motion*1.4+i)*smooth(motion/2);
     const body=models.drones[i].body;
-    if(sinceRelease>=descent){body.position.set(ringX,1.24,ringZ);return}
+    if(sinceRelease>=travel){
+      body.position.set(x+Math.sin(angle)*radius,1.24,z+Math.cos(angle)*radius);return;
+    }
     // The carrier hovers level from loading the first robot until the last clears the rim.
     const feed=smooth((sinceRelease+.49)/.49);
     const eject=smooth(sinceRelease/.43);
@@ -109,7 +118,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     const bayZ=(mix(-.99,-.44,feed)+.94*eject)*scale.z;
     const startX=x+hoverX+Math.sin(carrierYaw)*bayZ;
     const startZ=z+hoverZ+Math.cos(carrierYaw)*bayZ;
-    const glide=smooth((sinceRelease-.24)/(descent-.24));
+    const glide=smooth((sinceRelease-.85)/(travel-.85));
     const fall=clamp(sinceRelease/.99);
     const bayY=hoverY-(.20+.14*feed)*scale.y;
     // Gravity first, then the hover drive brakes and eases the robot into its slot.
@@ -134,7 +143,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     face(pilot,nearest.position.x,nearest.position.z);
     const yaw=pilot.rotation.y,field=models.pulse.field;
     field.position.set(pilot.position.x,0,pilot.position.z);field.rotation.y=yaw;
-    models.pose(state.time,1,false,0,reduced);
+    models.pose(state.time,false,0,reduced);
     const origin=field.worldToLocal(models.castHand.getWorldPosition(new T.Vector3()));
     state.pulse={time:state.time,x:pilot.position.x,z:pilot.position.z,yaw,origin,landed:false};
     onRuneCast(player.position.distanceTo(pilot.position));
@@ -148,20 +157,17 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     });
   }
   function display(reduced){
-    const {pilot,plane,shield,drones}=models, age=state.time;
-    const flight=clamp(age/arrival),jump=clamp((age-.95)/2.5);
+    const {pilot,glider,shield,drones}=models, age=state.time;
+    const flight=clamp(age/arrival);
     flyCarrier(age,reduced);
-    plane.visible=age<6.8;
-    plane.position.set(x-14+age*6,6.1,z+6.5);plane.rotation.z=.04;
-    pilot.position.set(age<.95?plane.position.x:mix(x-8.3,x,smooth(jump)),(1-jump)*(5.8+3*jump),z+5.35);
-    pilot.scale.y=1-.12*Math.sin(Math.PI*clamp((age-3.45)/.35));
-    pilot.rotation.y=state.pulse?.yaw??Math.PI;
+    const landing=glider.update(age,x,z,reduced,pilot);
+    pilot.rotation.y=state.pulse?.yaw??landing.heading;
     const victory=state.phase==='won';
     if(victory)face(pilot,player.position.x,player.position.z);
     const since=state.pulse?age-state.pulse.time:Infinity;
     const beforeCast=age-state.nextPulse;
-    models.pose(age,jump,victory,beforeCast>=-.30 && beforeCast<0?beforeCast:since,reduced);
-    shield.visible=!victory && flight>.2;
+    models.pose(age,victory,beforeCast>=-.30 && beforeCast<0?beforeCast:since,reduced,landing.stride);
+    shield.visible=!victory && age>3.55;
     shield.material.opacity=.23;models.impact.visible=false;
     group.worldToLocal(models.impact.getWorldPosition(target));
     for(const [i,drone] of drones.entries()){
@@ -185,21 +191,23 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
 
       body.rotation.z=frozen?-.19:reduced?0:.032*Math.sin(robot.motion*2+i)*(1-airborne)+(i%2?1:-1)*.19*brake;
       // After immobilisation the entire wind-up is shown again, even on re-entry.
-      const start=Math.max(arrival+3,robot.until)+i*.47;
+      const start=Math.max(arrival+.8,robot.until)+i*.47;
       const elapsed=age-start;
       const armed=state.phase==='fight' && !frozen && elapsed>=0;
       const cycle=Math.floor(elapsed/shotInterval);
       const release=start+cycle*shotInterval+windup;
       const t=age-release;
       const firing=armed && t>=0 && t<discharge;
-      if(i===engaged && body.position.distanceTo(player.position)>7)engaged=-1;
+      const distance=Math.hypot(body.position.x-player.position.x,body.position.z-player.position.z);
+      if(state.phase==='fight')robot.alert=distance<=(robot.alert?losePlayer:detectPlayer);
       if(armed && drone.aimCycle!==release){
         drone.aimCycle=release;
-        drone.aim=i===engaged?player.position.clone():null;
+        drone.aim=robot.alert?player.position.clone():null;
         if(drone.aim)drone.aim.y+=1.06;
       }
       const aim=armed && drone.aim;
-      face(body,mix(x,aim?aim.x:pilot.position.x,turn),mix(z,aim?aim.z:pilot.position.z,turn));
+      const facing=aim || (robot.alert && !armed?player.position:pilot.position);
+      face(body,mix(x,facing.x,turn),mix(z,facing.z,turn));
       if(airborne>0){
         const delta=body.rotation.y-carrierYaw;
         body.rotation.y=carrierYaw+(1-airborne)*Math.atan2(Math.sin(delta),Math.cos(delta));
@@ -255,16 +263,15 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     reduceMotion=reduced;
     if(state.phase==='quiet'){
       if(!stage.meteorJournal?.finishedReading && !stage.meteorJournal?.read)return;
-      state.phase='arrival';lookAtArrival(x+hoverX-2.3,hoverY-2.2,z+hoverZ);changed();
-      notify('Марья спрыгивает у метеорита. «Подкова» высаживает пятерых «Захватов»!',4200);
+      state.phase='arrival';lookAtArrival(x+8.65,hoverY-2.2,z-2.85);changed();
+      notify('Марья спускается на платформе у метеорита. «Подкова» высаживает пятерых «Захватов»!',4200);
     }
     models??=buildRescueModels(group);
     const previousTime=state.time;
     state.time+=dt;
     syncFlight();
-    if(previousTime<callAt && state.time>=callAt)call.start();
     if(state.phase==='arrival' && state.time>=arrival){
-      state.phase='fight';changed();
+      state.phase='fight';notify(radio,8500);changed();
     }
     if(state.phase==='fight'){
       state.robots.forEach(robot=>{if(robot.hp)robot.motion+=Math.max(0,state.time-Math.max(previousTime,arrival,robot.until))});
@@ -272,8 +279,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     display(reduced);
     if(previousTime<callEndsAt && state.time>=callEndsAt){
       call.stop();
-      if(state.phase==='fight')notify(radio,8500);
-    }else call.update(models.pilot);
+    }else if(state.phase!=='won')call.update(models.pilot,state.time);
     if(state.phase==='fight' && state.time>=state.nextPulse){
       cast(reduced);state.nextPulse+=program.interval;display(reduced);
     }
@@ -290,7 +296,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
   function damage(i,amount){
     const robot=state.robots[i];
     robot.hp=Math.max(0,robot.hp-amount);
-    engaged=robot.hp?i:-1;lastTarget=i;flashUntil=state.time+.22;
+    robot.alert=!!robot.hp;lastTarget=i;flashUntil=state.time+.22;
     if(defeated()===5){
       state.phase='won';call.stop();
       notify('Марья: «Чисто. Кристалл цел! Ты вовремя сбил последнего. Я останусь на поляне охранять пробу».',8500);
