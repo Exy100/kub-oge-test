@@ -1,6 +1,7 @@
+import { buildMemoryPulse, clawBindings } from './memory-pulse.js';
 import * as T from '../vendor/three.module.js';
 import {buildGrabber} from './grabber.js';
-import {buildMarya} from './marya.js';
+import {buildMarya} from './marya.js?v=2';
 import {makeSoftBox} from '../character-face.js?v=19';
 
 // Bake static pieces into one vertex-coloured surface per articulated part.
@@ -78,7 +79,8 @@ export function buildRescueModels(parent){
   const shadow=new T.Mesh(new T.PlaneGeometry(1.95,1.45),new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,depthWrite:false}));
   shadow.rotation.x=-Math.PI/2;
   const beam=new T.Mesh(new T.CylinderGeometry(.022,.016,1,6),amber);
-  const bindRing=new T.Mesh(new T.TorusGeometry(.6,.017,4,8),new T.MeshBasicMaterial({color:0x63e999}));
+  const cuffArc=new T.TorusGeometry(.162,.020,4,8,Math.PI*.83);
+  const cuffLight=new T.MeshBasicMaterial({color:0x97ffc0});
   beam.add(new T.Mesh(new T.CylinderGeometry(.009,.009,1,6),new T.MeshBasicMaterial({color:0xfff3bc})));
   const drones=Array.from({length:5},(_,i)=>{
     const body=new T.Group();body.name='grabber-'+(i+1);
@@ -86,9 +88,10 @@ export function buildRescueModels(parent){
     const hooks=hands.map(hand=>hand.getObjectByName('grabber-hook'));
     const chassis=new T.Group();chassis.name='grabber-chassis';body.add(chassis);
     chassis.add(...hands);
-    const eye=optic.clone(),binding=bindRing.clone();eye.material=optic.material.clone();binding.rotation.x=1.2;chassis.add(hull.clone(),eye);body.add(binding);
+    const eye=optic.clone(),bindings=clawBindings(hooks,cuffArc,cuffLight);
+    eye.material=optic.material.clone();chassis.add(hull.clone(),eye);
     const shade=shadow.clone(),laser=beam.clone();laser.name='shield-beam';parent.add(body,shade,laser);
-    return {body,chassis,hands,hooks,eye,shade,laser,binding};
+    return {body,chassis,hands,hooks,eye,shade,laser,bindings};
   });
 
   const {pilot,shieldMount,castHand,pose}=buildMarya(baked,fabric,drum);
@@ -106,12 +109,6 @@ export function buildRescueModels(parent){
     for(const s of [-1,1]){p(.13,-.02,s*1.12,.82,.3,.33,steel);p(.54,-.02,s*1.12,.08,.75,.09,ink,.13)}
     p(.05,-.02,.35,.48,.4,.035,ink);
   });plane.name='expedition-plane';parent.add(plane);
-  const field=new T.Group();parent.add(field);
-  const tile=new T.Mesh(new T.PlaneGeometry(.96,.96),new T.MeshBasicMaterial({color:0x39d98b,transparent:true,opacity:.22,depthWrite:false}));
-  for(let i=0;i<6;i++){const t=tile.clone();t.rotation.x=-Math.PI/2;t.position.set(i%3-1,.04,Math.floor(i/3)+.5);field.add(t)}
-  const orb=new T.Mesh(new T.IcosahedronGeometry(.27,1),new T.MeshStandardMaterial({color:0x10251e,roughness:.38}));
-  const flux=new T.Mesh(new T.TorusGeometry(.28,.022,4,12),new T.MeshBasicMaterial({color:0x52ff92}));
-  flux.rotation.x=.68;orb.add(flux);const cross=flux.clone();cross.rotation.set(-.8,.7,0);orb.add(cross);
-  field.add(orb);box.dispose();drum.dispose();
-  return {pilot,plane,shield,impact,field,orb,drones,castHand,pose};
+  const pulse=buildMemoryPulse(parent);box.dispose();drum.dispose();
+  return {pilot,plane,shield,impact,pulse,drones,castHand,pose};
 }

@@ -1,6 +1,6 @@
 import { createPlayerReturn } from './world/player-return.js';
-import { createMeadowDefense } from './quests/meadow-defense.js?v=5';
-import { createMeteorJournal } from './quests/meteor-journal.js?v=4';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=6';
+import { createMeteorJournal } from './quests/meteor-journal.js?v=5';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
 import { timberMaterial } from './world/timber.js';
@@ -206,6 +206,12 @@ let nextStaffDischarge = 0;
 
 // A separate voice per robot lets neighbouring shots overlap without restarting one another.
 const grabberVoices = [];
+let runeSealVoice;
+function playRuneSeal(distance){
+  runeSealVoice.volume=.78/(1+(distance/9)**2);
+  runeSealVoice.currentTime=0;
+  runeSealVoice.play().catch(()=>{});
+}
 function playGrabberShot(index,distance) {
   const clip = grabberVoices[index] ??= loadSound('grabber-discharge.wav');
   clip.volume = .48 / (1 + (distance / 7) ** 2);
@@ -259,6 +265,7 @@ function spawnPickups(state){
 }
 function unloadIsland() {
   meteorJournal?.dispose();meteorJournal=null;meadowDefense=null;
+  runeSealVoice?.pause();
   workshop?.dispose(); signalStation?.dispose(); processorLab?.dispose(); workshop=signalStation=processorLab=null;
   panel.setStrike(null);
   scanner?.dispose();
@@ -342,8 +349,9 @@ function enterIsland(next) {
   const lab = stage.locationId === 'island.processor-lab';
   const site=LOCATIONS[stage.index].meteor;
   if(site){
+    runeSealVoice??=loadSound('marya-rune-seal.wav');
     meteorJournal=createMeteorJournal({stage,site,box,player,pause:pauseForScanMenu,changed:update,notify});
-    meadowDefense=createMeadowDefense({stage,site,island,player,notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onPlayerHit:playerReturn.hit,solids,
+    meadowDefense=createMeadowDefense({stage,site,island,player,notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,solids,
       lookAtArrival(x,z){yaw=Math.atan2(player.position.x-x,player.position.z-z);pitch=-.22}
     });
   }
