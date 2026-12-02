@@ -12,13 +12,40 @@ const smooth=n=>{const t=clamp(n);return t*t*(3-2*t)};
 const mix=T.MathUtils.lerp;
 const radio='Инженер Марья: «Помоги отбить кристалл! Я держу щит. Пока роботы связаны полем, бей!»';
 
-export function createMeadowDefense({stage,site,island,player,notify,changed,lookAtArrival,onPunch,onDroneShot}){
+export function createMeadowDefense({stage,site,island,player,notify,changed,lookAtArrival,onPunch,onDroneShot,onPlayerHit,solids}){
   const state=stage.defense??={phase:'quiet',time:0,nextPulse:arrival+interval,
     robots:Array.from({length:5},()=>({hp:greenBug.maxHp,motion:0,until:0}))};
   const x=stage.center+site.x,z=site.z;
   const group=new T.Group();group.name='meadow-defense';island.add(group);
   let models,lastHit=-Infinity,flashUntil=0;
   const target=new T.Vector3(),emitter=new T.Vector3(),up=new T.Vector3(0,1,0);
+  const shotRay=new T.Raycaster(),playerBounds=new T.Box3(),strikePoint=new T.Vector3();
+  const playerLow=new T.Vector3(-.27,.08,-.27),playerHigh=new T.Vector3(.27,1.73,.27);
+  let engaged=-1;
+  // Resolve contact once when a pulse leaves the lens. The short trail then
+  // follows its original endpoint even if the player moves during the discharge.
+  function traceShot(drone,end,aimedAtPlayer){
+    const path=shotRay.ray;
+    path.origin.copy(emitter);path.direction.subVectors(end,emitter);
+    const length=path.direction.length();
+    drone.hitPlayer=false;drone.hitShield=!aimedAtPlayer;
+    if(length<.001)return;
+    path.direction.divideScalar(length);shotRay.far=length;
+    let distance=length;
+    if(aimedAtPlayer){
+      models.shield.updateWorldMatrix(true,false);
+      const shieldHit=shotRay.intersectObject(models.shield,false)[0];
+      if(shieldHit){distance=shieldHit.distance;drone.hitShield=true}
+    }
+    const cover=shotRay.intersectObjects(solids,false)[0];
+    if(cover && cover.distance<distance){distance=cover.distance;drone.hitShield=false}
+    playerBounds.min.copy(player.position).add(playerLow);playerBounds.max.copy(player.position).add(playerHigh);
+    if(path.intersectBox(playerBounds,strikePoint)){
+      const contact=emitter.distanceTo(strikePoint);
+      if(contact<distance){distance=contact;drone.hitPlayer=true;drone.hitShield=false}
+    }
+    path.at(distance,end);
+  }
   const defeated=()=>state.robots.filter(robot=>!robot.hp).length;
   function positionRobot(robot,i){
     // Enter above the eastern tree line, fan out around the mineral, then take firing positions.
@@ -76,7 +103,7 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
       drone.binding.visible=frozen;
       if(!reduced && !frozen)body.position.y+=.065*Math.sin(robot.motion*3.1+age*(1-flight)+i);
       const turn=smooth((age-3-i*.11)/.62);
-      face(body,mix(x,pilot.position.x,turn),mix(z,pilot.position.z,turn));
+
       body.rotation.z=frozen?-.19:reduced?0:.032*Math.sin(robot.motion*2+i);
       // After immobilisation the entire wind-up is shown again, even on re-entry.
       const start=Math.max(arrival+3,robot.until)+i*.47;
@@ -86,6 +113,14 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
       const release=start+cycle*shotInterval+windup;
       const t=age-release;
       const firing=armed && t>=0 && t<discharge;
+      if(i===engaged && body.position.distanceTo(player.position)>7)engaged=-1;
+      if(armed && drone.aimCycle!==release){
+        drone.aimCycle=release;
+        drone.aim=i===engaged?player.position.clone():null;
+        if(drone.aim)drone.aim.y+=1.06;
+      }
+      const aim=armed && drone.aim;
+      face(body,mix(x,aim?aim.x:pilot.position.x,turn),mix(z,aim?aim.z:pilot.position.z,turn));
       drone.shotTime=release;
       const charge=armed?smooth((t+windup)/windup)*(1-smooth(t/.36)):0;
       const kick=armed?smooth(t/.065)*(1-smooth((t-.065)/.29)):0;
@@ -109,12 +144,19 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
         // Both endpoints follow their articulated mounts throughout the recoil.
         eye.localToWorld(emitter.set(0,0,.024));
         group.worldToLocal(emitter);
-        laser.position.copy(target).add(emitter).multiplyScalar(.5);
-        emitter.subVectors(target,emitter);
+        if(drone.traced!==release){
+          drone.traced=release;
+          drone.end??=new T.Vector3();
+          drone.end.copy(aim || target);traceShot(drone,drone.end,!!aim);
+        }
+        const end=drone.hitShield && !aim?target:drone.end;
+        laser.position.copy(end).add(emitter).multiplyScalar(.5);
+        emitter.subVectors(end,emitter);
         const width=reduced?1:.65+1.15*(1-smooth(t/discharge));
         laser.scale.set(width,emitter.length(),width);
         laser.quaternion.setFromUnitVectors(up,emitter.normalize());
-        laser.visible=true;shield.material.opacity=.48;models.impact.visible=true;
+        laser.visible=true;
+        if(drone.hitShield){shield.material.opacity=.48;models.impact.visible=true}
       }
     }
     field.visible=!victory && since<hold;
@@ -149,14 +191,16 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
       cast();state.nextPulse+=interval;display(reduced);
     }
     for(const [i,drone] of models.drones.entries()){
-      if(drone.laser.visible && drone.shotTime>previousTime && drone.shotTime<=state.time)
+      if(drone.laser.visible && drone.shotTime>previousTime && drone.shotTime<=state.time){
+        if(drone.hitPlayer)onPlayerHit();
         onDroneShot(i,player.position.distanceTo(drone.body.position));
+      }
     }
   }
   function damage(i,amount){
     const robot=state.robots[i];
     robot.hp=Math.max(0,robot.hp-amount);
-    lastTarget=i;flashUntil=state.time+.22;
+    engaged=robot.hp?i:-1;lastTarget=i;flashUntil=state.time+.22;
     if(defeated()===5){
       state.phase='won';
       notify('Марья: «Чисто. Кристалл цел! Ты вовремя сбил последнего. Я останусь на поляне охранять пробу».',8500);

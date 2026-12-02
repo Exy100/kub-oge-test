@@ -573,3 +573,30 @@ body:has(#wall-sample:not([hidden])) .bottom > :not(#wall-sample):not(#message) 
   font:bold 16px/1.15 monospace; color:#245a47; text-transform:uppercase; transform:rotate(-2deg);
 }
 @media (max-width:440px) { .work-order footer { flex-wrap:wrap; } }
+
+/* The combat meter occupies the navigator's exact dock slot in both layouts. */
+#player-stability { display:none; }
+.player-dock[data-mode="battle"] #navigator-button { display:none; }
+.player-dock[data-mode="battle"] #player-stability {
+  flex:0 0 112px;width:112px;height:112px;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:9px;padding:8px 6px;color:#eaf9ff;border:1px solid #78b3d6;
+  background:linear-gradient(155deg,#25465b,#142935 75%);box-shadow:inset 0 0 0 3px #95cdeb16;
+}
+.stability-label { font:650 12px/1.15 system-ui; }
+.stability-segments { display:grid;grid-template-columns:repeat(5,1fr);gap:3px;width:90%; }
+.stability-segments > span { height:12px;border:1px solid #678092;border-radius:3px;background:#182b38; }
+.stability-segments .charged { border-color:#91ddff;background:linear-gradient(145deg,#dcfaff,#58c7ff 29%,#2379dc 56%,#469cef); }
+.stability-count { font:500 12px/1 system-ui;color:#c8e1ec;font-variant-numeric:tabular-nums; }
+.stability-count strong { font-size:22px;color:#fff; }
+@media(max-width:650px){
+  .player-dock[data-mode="battle"] #player-stability { width:78px;flex-basis:78px;height:91px;padding:5px 2px;gap:7px; }
+  .stability-label { font-size:10px; }
+  .stability-segments { gap:2px; }
+  .stability-segments > span { height:10px; }
+}
+@media(max-width:450px){
+  .player-dock[data-mode="battle"] #player-stability { width:56px;flex-basis:56px; }
+  .stability-label { font:700 8px/1.15 Arial,sans-serif;letter-spacing:-.12px; }
+  .stability-count { font-size:10px; }
+  .stability-count strong { font-size:17px; }
+}
