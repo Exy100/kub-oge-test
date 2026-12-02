@@ -17,10 +17,11 @@ const {chromium} = require('playwright');
     page.on('response', res => { if(res.status() >= 400 && res.url().includes('/meteor/')) errors.push(res.url()) });
     await page.addInitScript(() => {
       requestAnimationFrame=()=>0; localStorage.setItem('kub.navigator.v1','27');
-      window.droneSounds=[];
+      window.droneSounds=[];window.runeCasts=[];
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
         if(this.src.endsWith('/grabber-discharge.wav'))droneSounds.push(this);
+        if(this.src.endsWith('/marya-rune-seal.wav'))runeCasts.push({clip:this,age:battle().time});
         return play.call(this);
       };
     });
@@ -187,6 +188,7 @@ const {chromium} = require('playwright');
     const grips=await page.evaluate(()=>gripperAngles());
     assert.equal(grips.length,5);
     assert.ok(Math.max(...grips)-Math.min(...grips)>.10,'each drone braces its hooks on its own firing cadence');
+    assert.equal(await page.evaluate(()=>runeCasts.length),0);
     const samples=await page.evaluate(()=>{
       for(let i=0;i<120 && !battle().pulse;i++)advance(1,false);
       const path=[],orb=islandForTest().getObjectByName('memory-core');
@@ -198,6 +200,9 @@ const {chromium} = require('playwright');
     });
     assert.ok(samples.length>=17 && samples.every(s=>!s.bound),'targets remain mobile throughout flight');
     const cast=await page.evaluate(()=>battle());
+    assert.deepEqual(await page.evaluate(()=>runeCasts.map(s=>s.age)),[cast.pulse.time],'one rune seal at launch, none at landing');
+    await page.waitForFunction(()=>runeCasts[0].clip.ended,null,{polling:50,timeout:8000});
+    assert.ok(await page.evaluate(()=>Math.abs(runeCasts[0].clip.duration-1.12)<.01),'selected audio decoded and played to completion');
     for(const {t,p} of samples){
       const u=t/.72,origin=cast.pulse.origin;
       assert.ok(Math.abs(p[0]-origin.x*(1-u))<1e-6);
@@ -243,7 +248,9 @@ const {chromium} = require('playwright');
     await page.evaluate(()=>{arm('weapon.blocker');closeIn(0)});
     await page.keyboard.press('Digit1');await page.evaluate(()=>advance(22));
     assert.equal((await page.evaluate(()=>battle())).robots[0].hp,8);
+    const soundsBeforeReturn=await page.evaluate(()=>runeCasts.length);
     await enterMeadow();
+    assert.equal(await page.evaluate(()=>runeCasts.length),soundsBeforeReturn,'re-entry does not replay the cast');
     assert.equal((await page.evaluate(()=>battle())).robots[0].hp,8);
     await page.evaluate(()=>{arm('weapon.pulse-staff');aimStaff(4)});
     await page.keyboard.press('Digit1');await page.evaluate(()=>advance(52));

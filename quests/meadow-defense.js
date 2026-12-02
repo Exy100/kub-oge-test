@@ -4,7 +4,7 @@ import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {inWandArc} from './workshop.js?v=23';
 import {buildRescueModels} from '../world/meadow-rescue-models.js?v=5';
 
-import { MEMORY_PULSE as program } from '../catalog/memory-pulse.js';
+import { MEMORY_PULSE as program, insideMemoryField } from '../catalog/memory-pulse.js';
 
 const firingAngles=[-1.19,-.69,-.235,.235,.84];
 const TAU=Math.PI*2, arrival=4;
@@ -14,7 +14,7 @@ const smooth=n=>{const t=clamp(n);return t*t*(3-2*t)};
 const mix=T.MathUtils.lerp;
 const radio='Инженер Марья: «Прикрой кристалл! Я бросаю ядро с кодом. Одна команда блокирует шесть ячеек сразу. Как только захлопнутся скобы — бей!»';
 
-export function createMeadowDefense({stage,site,island,player,notify,changed,lookAtArrival,onPunch,onDroneShot,onPlayerHit,solids}){
+export function createMeadowDefense({stage,site,island,player,notify,changed,lookAtArrival,onPunch,onDroneShot,onRuneCast,onPlayerHit,solids}){
   const state=stage.defense??={phase:'quiet',time:0,nextPulse:arrival+program.interval,
     robots:Array.from({length:5},()=>({hp:greenBug.maxHp,motion:0,until:0}))};
   const x=stage.center+site.x,z=site.z;
@@ -77,14 +77,13 @@ export function createMeadowDefense({stage,site,island,player,notify,changed,loo
     models.pose(state.time,1,false,0,reduced);
     const origin=field.worldToLocal(models.castHand.getWorldPosition(new T.Vector3()));
     state.pulse={time:state.time,x:pilot.position.x,z:pilot.position.z,yaw,origin,landed:false};
+    onRuneCast(player.position.distanceTo(pilot.position));
   }
   function land(){
-    const pulse=state.pulse,s=Math.sin(pulse.yaw),c=Math.cos(pulse.yaw);
+    const pulse=state.pulse;
     pulse.landed=true;
     models.drones.forEach(({body},i)=>{
-      const dx=body.position.x-pulse.x,dz=body.position.z-pulse.z;
-      const forward=dx*s+dz*c,lateral=dx*c-dz*s;
-      if(state.robots[i].hp && forward>=0 && forward<=program.rows && Math.abs(lateral)<=program.columns/2)
+      if(state.robots[i].hp && insideMemoryField(pulse,body.position))
         state.robots[i].until=pulse.time+program.flight+program.hold;
     });
   }
