@@ -1,5 +1,5 @@
 import { createPlayerReturn } from './world/player-return.js';
-import { createMeadowDefense } from './quests/meadow-defense.js?v=9';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=10';
 import { createMeteorJournal } from './quests/meteor-journal.js?v=5';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
@@ -207,16 +207,20 @@ let nextStaffDischarge = 0;
 
 // A separate voice per robot lets neighbouring shots overlap without restarting one another.
 const grabberVoices = [];
-let runeSealVoice,flightSoundUrl;
-function loadCarrierSound(){
-  const clip=new Audio(),url=new URL('./assets/audio/horseshoe-flight.mp3',import.meta.url);
+let runeSealVoice;
+const meadowSoundUrls=new Map();
+function loadMeadowTrack(filename){
+  const clip=new Audio(),url=new URL('./assets/audio/'+filename,import.meta.url);
   clip.preload='auto';
-  // The full, short soundtrack remains seekable on static hosts without byte ranges.
-  flightSoundUrl??=fetch(url).then(response=>{
-    if(!response.ok)throw new Error(response.statusText);
-    return response.blob();
-  }).then(blob=>URL.createObjectURL(blob)).catch(()=>{flightSoundUrl=null;return url.href});
-  flightSoundUrl.then(src=>{clip.src=src});
+  clip.dataset.track=filename;
+  // Cache the two short tracks as complete files for seeking on static hosts.
+  if(!meadowSoundUrls.has(filename)){
+    meadowSoundUrls.set(filename,fetch(url).then(response=>{
+      if(!response.ok)throw new Error(response.statusText);
+      return response.blob();
+    }).then(blob=>URL.createObjectURL(blob)).catch(()=>{meadowSoundUrls.delete(filename);return url.href}));
+  }
+  meadowSoundUrls.get(filename).then(src=>{clip.src=src});
   return clip;
 }
 function playRuneSeal(distance){
@@ -363,7 +367,7 @@ function enterIsland(next) {
   if(site){
     runeSealVoice??=loadSound('marya-rune-seal.wav');
     meteorJournal=createMeteorJournal({stage,site,box,player,pause:pauseForScanMenu,changed:update,notify});
-    meadowDefense=createMeadowDefense({stage,site,island,player,camera,flightClip:loadCarrierSound(),callClip:loadSound('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,solids,
+    meadowDefense=createMeadowDefense({stage,site,island,player,camera,flightClip:loadMeadowTrack('horseshoe-flight.mp3'),callClip:loadMeadowTrack('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,solids,
       lookAtArrival(x,y,z){
         const dx=player.position.x-x,dz=player.position.z-z;
         yaw=Math.atan2(dx,dz);

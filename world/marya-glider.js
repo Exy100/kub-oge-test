@@ -87,18 +87,21 @@ export function buildMaryaGlider(baked){
     for(const trim of wingTrim)append(trim,0x9beaff);
     for(const side of [-1,1])piece(side*.59,.64,.99,.055,.44,.18,0x89e7ff,side*.18,-.24);
   },new T.MeshBasicMaterial({vertexColors:true})));
-  function rotor(radius){
+  function rotor(radius,markerColor,markerAngle){
     const rotor=baked((piece,plate,append)=>{
       append(ring(radius,.18,.13),gold);
       for(let i=0;i<8;i++)append(ring(radius,.225,.094,.36,i*Math.PI/4),i%2?teal:ivory);
     });
     const lamps=baked((piece,plate,append)=>{
       append(ring(radius,.229,.038),0x3894ef);
-      for(let i=0;i<6;i++)append(ring(radius,.236,.047,.45,i*Math.PI/3),i%2?0x65ceff:0xc7f9ff);
+      for(let i=1;i<6;i++)append(ring(radius,.236,.047,.37,markerAngle+i*Math.PI/3),0x74d4ff);
+      // A tall leading shoe and short trailing dash remain distinct when viewed edge-on.
+      append(ring(radius,.28,.16,.68,markerAngle),markerColor);
+      append(ring(radius,.26,.12,.11,markerAngle+.76),0xebfbff);
     },new T.MeshBasicMaterial({vertexColors:true}));
     rotor.add(lamps);return rotor;
   }
-  const upper=rotor(1.06),platform=new T.Group(),lower=rotor(.93);
+  const upper=rotor(1.06,0xffda79,.20),platform=new T.Group(),lower=rotor(.93,0xa9fff3,2.6);
   upper.name='marya-upper-ring';lower.name='marya-platform-ring';
   upper.position.y=-.38;platform.name='marya-lift';plane.add(upper,platform);platform.add(lower);
   const deck=new T.Mesh(new T.CylinderGeometry(.85,.79,.10,32),
@@ -143,8 +146,9 @@ export function buildMaryaGlider(baked){
     field.uniforms.strength.value=glow;field.uniforms.time.value=reduced?0:age*.90;
     const clear=smooth(age,3.36,4.48),walk=smooth(age,4.48,8.55);
     // Walk round the field desk on its crystal-facing side before taking the combat mark.
-    pilot.position.set(mix(x+11.4-1.34*clear+13*approach,x,walk),
-      age<=3.36?plane.position.y+platform.position.y+.08:mix(.17,0,clear),
+    // Keep weight on the deck until the trailing boot passes the rotating rim.
+    pilot.position.set(mix(x+11.4-1.86*clear+13*approach,x,walk),
+      age<=3.36?plane.position.y+platform.position.y+.13:.22*(1-smooth(clear,.84,1)),
       mix(z-1.65+.35*clear-7*approach,z+5.35,walk));
     return {stride:(reduced?.35:1)*Math.sin((age-3.36)*10)*smooth(age,3.36,3.65)*(1-smooth(age,8.24,8.55)),
       heading:mix(mix(-.68,-1.32,clear),-Math.PI,smooth(age,7.80,8.55))};

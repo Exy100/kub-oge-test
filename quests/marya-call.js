@@ -11,26 +11,28 @@ export function createMaryaCall(camera, clip) {
   bubble.textContent = 'Роботы идут к кристаллу! Помогите мне их сдержать!';
   bubble.hidden = true;
   const anchor = new Vector3();
-  let speaking = false, suspended = false;
-
-  function start() {
-    speaking = true;
-    document.body.append(bubble);
-    clip.play().catch(() => {});
-  }
+  let speaking = false, needsPlayback = true;
 
   function pause() {
-    if (!speaking || suspended) return;
-    suspended = true;
+    if (!speaking) return;
+    needsPlayback = true;
     clip.pause();
     bubble.hidden = true;
   }
 
-  function update(pilot) {
-    if (!speaking) return;
-    if (suspended) {
-      suspended = false;
-      if (!clip.ended) clip.play().catch(() => {});
+  function update(pilot, age) {
+    if (age < callAt || age >= callEndsAt) return;
+    if (!speaking) {
+      speaking = true;
+      document.body.append(bubble);
+    }
+    if (needsPlayback && clip.readyState >= 1) {
+      const offset = age - callAt;
+      needsPlayback = false;
+      if (offset < clip.duration) {
+        clip.currentTime = offset;
+        clip.play().catch(() => {});
+      }
     }
     camera.updateMatrixWorld();
     pilot.localToWorld(anchor.set(0, 1.98, 0)).project(camera);
@@ -48,5 +50,5 @@ export function createMaryaCall(camera, clip) {
     clip.pause();
     bubble.remove();
   }
-  return {start, update, pause, stop};
+  return {update, pause, stop};
 }

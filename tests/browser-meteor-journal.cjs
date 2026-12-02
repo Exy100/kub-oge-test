@@ -21,8 +21,8 @@ const {chromium} = require('playwright');
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
         if(this.src.endsWith('/grabber-discharge.wav'))droneSounds.push(this);
-        if(this.src.startsWith('blob:') || this.src.endsWith('/horseshoe-flight.mp3'))flightClips.push(this);
-        if(this.src.endsWith('/marya-crystal-call.mp3'))maryaCalls.push({clip:this,age:battle().time});
+        if(this.dataset.track==='horseshoe-flight.mp3')flightClips.push(this);
+        if(this.dataset.track==='marya-crystal-call.mp3')maryaCalls.push({clip:this,age:battle().time});
         if(this.src.endsWith('/marya-rune-seal.wav'))runeCasts.push({clip:this,age:battle().time});
         return play.call(this);
       };
@@ -50,6 +50,12 @@ const {chromium} = require('playwright');
           .map(m=>m.getObjectByName('grabber-hook').rotation.z);
         window.islandForTest=()=>island.getObjectByName('meadow-defense');
         window.visibleBeams=()=>island.getObjectByName('meadow-defense').children.some(m=>m.name==='shield-beam' && m.visible);
+        window.westOfRobot=distance=>{
+          const p=island.getObjectByName('grabber-1').position;
+          player.position.set(p.x-distance,0,p.z);
+          advance(1,false);
+          return battle().robots[0].alert;
+        };
         window.closeIn=i=>{
           const p=island.getObjectByName('grabber-'+(i+1)).position;
           player.position.set(p.x,0,p.z+.68);yaw=player.rotation.y=0;pitch=0;
@@ -173,14 +179,32 @@ const {chromium} = require('playwright');
       const platform=group.getObjectByName('marya-lift'),pilot=group.getObjectByName('engineer');
       const upper=group.getObjectByName('marya-upper-ring'),lower=group.getObjectByName('marya-platform-ring');
       const liftHeights=[];
-      let earlyShot=false, steps=0;
-      while(battle().phase==='arrival' && steps++<220){
+      let earlyShot=false, steps=0, penetration=0;
+      const feet=pilot.children.filter(child=>child.children.some(part=>part.name==='marya-boot')).flatMap(leg=>leg.children);
+      const vertex=pilot.position.clone();
+      while(battle().time<6.48 && steps++<220){
         advance(1,false);
+        if(battle().time<4.5){
+          const other=group.getObjectByName('expedition-plane');
+          if(other.position.x-carrier.position.x<20)throw new Error('Landing zones overlap');
+        }
         if(battle().time>1 && battle().time<3.36){
           const deck=platform.getWorldPosition(platform.position.clone());
-          if(Math.abs(deck.y+.08-pilot.position.y)>.001 || Math.hypot(deck.x-pilot.position.x,deck.z-pilot.position.z)>.001)
+          if(Math.abs(deck.y+.13-pilot.position.y)>.001 || Math.hypot(deck.x-pilot.position.x,deck.z-pilot.position.z)>.001)
             throw new Error('Engineer detached from the descending platform');
           liftHeights.push(deck.y);
+        }
+        if(battle().time>=3.36 && battle().time<4.55){
+          const deck=platform.getWorldPosition(platform.position.clone());
+          pilot.updateWorldMatrix(true,true);
+          for(const boot of feet){
+            const positions=boot.geometry.attributes.position;
+            for(let j=0;j<positions.count;j++){
+              vertex.fromBufferAttribute(positions,j).applyMatrix4(boot.matrixWorld);
+              const r=Math.hypot(vertex.x-deck.x,vertex.z-deck.z);
+              if(r<1.05)penetration=Math.max(penetration,deck.y+(r<.84?.05:.065)-vertex.y);
+            }
+          }
         }
         if(battle().time>4.55 && battle().time<5.5){
           const deck=platform.getWorldPosition(platform.position.clone());
@@ -200,9 +224,11 @@ const {chromium} = require('playwright');
         if(squad[0].visible && !settled[0])poses.push(squad[0].getObjectByName('grabber-hook').rotation.z);
         earlyShot ||= visibleBeams();
       }
-      return {liftHeights,opposed:upper.rotation.y*lower.rotation.y<0,loaded,released,settled,poses,earlyShot,scale:carrier.scale.toArray(),phase:battle().phase};
+      return {feet:feet.length,penetration,liftHeights,opposed:upper.rotation.y*lower.rotation.y<0,loaded,released,settled,poses,earlyShot,scale:carrier.scale.toArray(),phase:battle().phase};
     });
-    assert.equal(entry.phase,'fight');
+    assert.equal(entry.phase,'arrival');
+    assert.equal(entry.feet,2);
+    assert.ok(entry.penetration<.001,'sole inside lift: '+entry.penetration);
     assert.ok(entry.opposed && entry.liftHeights.length>50);
     assert.ok(entry.liftHeights[0]>4 && entry.liftHeights.at(-1)<.11);
     assert.ok(entry.liftHeights.every((y,i,all)=>!i || y<=all[i-1]));
@@ -235,6 +261,7 @@ const {chromium} = require('playwright');
     assert.ok(await bubble.isHidden());
     await page.evaluate(()=>turnFromEngineer());
     assert.ok(await bubble.isVisible());
+    await page.evaluate(()=>{for(let i=0;i<80 && battle().phase==='arrival';i++)advance(1,false)});
     assert.match(await action.innerText(),/Помоги Марье отключить пять «Захватов»/);
     assert.deepEqual((await page.evaluate(()=>battle())).robots.map(r=>r.hp),Array(5).fill(10));
     if(process.env.DEFENSE_SHOT){
@@ -391,9 +418,36 @@ const {chromium} = require('playwright');
     assert.deepEqual(resumed.visible,[true,true,true,false,false]);
     await page.evaluate(()=>advance(8));
     assert.equal(await page.evaluate(()=>maryaCalls.length),2);
+    await page.evaluate(()=>advance(22,false));
     await page.evaluate(()=>forgeGate());
     assert.equal(await bubble.count(),0);
     assert.ok(await page.evaluate(()=>maryaCalls[1].clip.paused));
+    // Re-enter while Marya is speaking, then once more during the subtitle-only tail.
+    await enterMeadow();
+    await page.waitForFunction(()=>{advance(1,false);return maryaCalls.length===3},null,{polling:50});
+    const spoken=await page.evaluate(()=>({age:battle().time,time:maryaCalls[2].clip.currentTime}));
+    assert.ok(Math.abs(spoken.time-(spoken.age-3))<.15);
+    assert.equal(await bubble.count(),1);
+    await page.evaluate(()=>{while(battle().time<6.8)advance(1,false)});
+    await enterMeadow();
+    await page.evaluate(()=>advance(3,false));
+    assert.equal(await bubble.count(),1);
+    assert.equal(await page.evaluate(()=>maryaCalls.length),3);
+    await page.evaluate(()=>advance(32,false));
+    assert.equal(await bubble.count(),0);
+    const reaction=await page.evaluate(()=>{
+      while(battle().phase==='arrival')advance(1,false);
+      const entered=westOfRobot(3.8),kept=westOfRobot(5);
+      const robot=islandForTest().getObjectByName('grabber-1');
+      const beam=islandForTest().children.find(o=>o.name==='shield-beam');
+      let aimed=false;
+      for(let i=0;i<110;i++){
+        if(beam.visible && Math.abs(robot.rotation.y+Math.PI/2)<.15){aimed=true;break}
+        advance(1,false);
+      }
+      return {entered,kept,aimed,left:westOfRobot(6.5),neutral:westOfRobot(5)};
+    });
+    assert.deepEqual(reaction,{entered:true,kept:true,aimed:true,left:false,neutral:false});
     assert.deepEqual(errors,[]);
     console.log('PASS forge portal, walking to the chip, all journal pages, lens, thermal experiment, airborne arrival, tank pulse, player combat, re-entry, narrow viewports and island restart.');
   } finally { await browser?.close();server.kill(); }

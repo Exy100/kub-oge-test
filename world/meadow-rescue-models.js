@@ -1,9 +1,9 @@
 import { buildMemoryPulse, clawBindings } from './memory-pulse.js';
 import * as T from '../vendor/three.module.js';
-import {buildMaryaGlider} from './marya-glider.js';
+import {buildMaryaGlider} from './marya-glider.js?v=2';
 import {buildHorseshoe} from './horseshoe-carrier.js?v=2';
 import {buildGrabber} from './grabber.js';
-import {buildMarya} from './marya.js?v=3';
+import {buildMarya} from './marya.js?v=4';
 import {makeSoftBox} from '../character-face.js?v=19';
 
 // Bake static pieces into one vertex-coloured surface per articulated part.

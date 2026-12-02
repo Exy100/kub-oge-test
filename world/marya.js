@@ -125,7 +125,7 @@ export function buildMarya(baked,fabric,drum){
       p(0,-.301,.164,.208,.066,.107,0x947354);
       for(let i=0;i<2;i++)p(0,-.204+i*.051,.082,.18,.025,.036,0xb39772);
     },fabric);
-    boot.position.y=-.335;leg.add(boot);
+    boot.name='marya-boot';boot.position.y=-.335;leg.add(boot);
     return {leg,boot};
   });
 
