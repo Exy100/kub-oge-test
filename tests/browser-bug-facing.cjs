@@ -35,6 +35,35 @@ const {chromium}=require('playwright');
           if(workshop)workshop.tick(dt,true,reduced);
           if(forge)forge.update(player.position,dt,true,true,reduced,dt);
         },
+        async counterattack(){
+          const enemy=workshop || forge,dt=1/60;
+          const hit=()=>enemy.attack();
+          for(let i=0;i<2;i++){
+            if(!hit())throw Error('expected a confirmed hit');
+            for(let n=0;n<18;n++){
+              this.tick(dt);
+              if(enemy.shoveVelocity(dt))throw Error('shove before third hit');
+            }
+            // Forge weapon cooldowns use real time; workshop cooldowns use scene time.
+            if(forge)await new Promise(resolve=>setTimeout(resolve,270));
+          }
+          const g=this.bug;
+          const behind=new THREE.Vector3(-Math.sin(g.rotation.y),0,-Math.cos(g.rotation.y));
+          player.position.copy(g.position).addScaledVector(behind,.85);
+          if(!hit())throw Error('expected third hit from behind');
+          const pushed=new THREE.Vector3();
+          let facingAtStart=null,turnedFrames=0;
+          for(let frame=0;frame<45;frame++){
+            const v=enemy.shoveVelocity(dt),facing=this.read().facing;
+            if(v){
+              if(facingAtStart===null)facingAtStart=facing;
+              pushed.x+=v.vx*dt;pushed.z+=v.vz*dt;
+            }else if(facing<.99)turnedFrames++;
+            this.tick(dt);
+          }
+          return {facingAtStart,turnedFrames,length:pushed.length(),
+            direction:pushed.normalize().dot(behind),drift:this.read().drift};
+        },
         render(){renderer.render(scene,camera)},
         read(){
           const g=this.bug,fx=g.getObjectByName('bug-alert');
@@ -67,8 +96,14 @@ const {chromium}=require('playwright');
       assert.ok(result.turned.on && result.turned.facing>.999);
       assert.equal(result.expired.on,false);
       assert.ok(result.quiet.on && !result.quiet.floor);
+      if(level===3 || bug===0){
+        const shove=await page.evaluate(()=>detectTest.counterattack());
+        assert.ok(shove.turnedFrames>0 && shove.facingAtStart>.9999,'turn before contact');
+        assert.ok(shove.direction>.9999 && shove.drift<1e-6,'shove forward from a planted stance');
+        assert.ok([2,3].some(cells=>Math.abs(shove.length-cells)<1e-6),'full shield shove');
+      }
     }
     assert.deepEqual(errors,[]);
-    console.log('PASS both workshop and both forge beetles face a player behind them, render one alert and rearm in reduced motion');
+    console.log('PASS beetles track and alert in both locations; every orange beetle holds position, turns and shoves on its third hit');
   }finally{await browser?.close();server.kill()}
 })().catch(e=>{console.error(e);process.exitCode=1});
