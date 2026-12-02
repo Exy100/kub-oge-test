@@ -1,8 +1,9 @@
 import { buildMemoryPulse, clawBindings } from './memory-pulse.js';
 import * as T from '../vendor/three.module.js';
+import {buildMaryaGlider} from './marya-glider.js';
 import {buildHorseshoe} from './horseshoe-carrier.js?v=2';
 import {buildGrabber} from './grabber.js';
-import {buildMarya} from './marya.js?v=2';
+import {buildMarya} from './marya.js?v=3';
 import {makeSoftBox} from '../character-face.js?v=19';
 
 // Bake static pieces into one vertex-coloured surface per articulated part.
@@ -35,7 +36,6 @@ export function buildRescueModels(parent){
   metal.matcap=new T.CanvasTexture(swatch);metal.matcap.colorSpace=T.SRGBColorSpace;
   const fabric=new T.MeshStandardMaterial({vertexColors:true,roughness:.92,flatShading:true});
   const amber=new T.MeshBasicMaterial({color:0xffae29,transparent:true,opacity:.52,depthWrite:false});
-  const ink=0x303942, steel=0x606c70, shell=0xc7bba6, edge=0xe4dac3, brass=0xba8e42, teal=0x367e83;
   function baked(describe,material=metal){
     const pos=[],nor=[],uv=[],colors=[],pose=new T.Object3D();
     function piece(x,y,z,w,h,d,color,rz=0,rx=0,shape=box){
@@ -103,14 +103,8 @@ export function buildRescueModels(parent){
   shield.add(rim);
   const impact=new T.Mesh(new T.RingGeometry(.095,.12,8),new T.MeshBasicMaterial({color:0xffed9c,side:T.DoubleSide}));
   impact.position.z=.118;shieldMount.add(impact);
-  const plane=baked(p=>{
-    p(0,0,0,3.25,.56,.66,teal);p(.91,.23,0,.96,.42,.60,0x425762);
-    p(-.16,0,0,1.06,.12,3.85,shell);p(-1.4,.3,0,.44,.69,.12,teal,-.22);
-    p(-1.38,.13,0,.59,.1,1.36,edge);
-    for(const s of [-1,1]){p(.13,-.02,s*1.12,.82,.3,.33,steel);p(.54,-.02,s*1.12,.08,.75,.09,ink,.13)}
-    p(.05,-.02,.35,.48,.4,.035,ink);
-  });plane.name='expedition-plane';parent.add(plane);
+  const glider=buildMaryaGlider(baked);parent.add(glider.plane);
   const dropship=buildHorseshoe(baked);parent.add(dropship.carrier);
   const pulse=buildMemoryPulse(parent);box.dispose();drum.dispose();
-  return {pilot,plane,dropship,shield,impact,pulse,drones,castHand,pose};
+  return {pilot,glider,dropship,shield,impact,pulse,drones,castHand,pose};
 }

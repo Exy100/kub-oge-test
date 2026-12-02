@@ -2,7 +2,7 @@ import * as T from '../vendor/three.module.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {inWandArc} from './workshop.js?v=23';
-import {buildRescueModels} from '../world/meadow-rescue-models.js?v=7';
+import {buildRescueModels} from '../world/meadow-rescue-models.js?v=8';
 
 import { MEMORY_PULSE as program, insideMemoryField } from '../catalog/memory-pulse.js';
 
@@ -134,7 +134,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     face(pilot,nearest.position.x,nearest.position.z);
     const yaw=pilot.rotation.y,field=models.pulse.field;
     field.position.set(pilot.position.x,0,pilot.position.z);field.rotation.y=yaw;
-    models.pose(state.time,1,false,0,reduced);
+    models.pose(state.time,false,0,reduced);
     const origin=field.worldToLocal(models.castHand.getWorldPosition(new T.Vector3()));
     state.pulse={time:state.time,x:pilot.position.x,z:pilot.position.z,yaw,origin,landed:false};
     onRuneCast(player.position.distanceTo(pilot.position));
@@ -148,20 +148,17 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     });
   }
   function display(reduced){
-    const {pilot,plane,shield,drones}=models, age=state.time;
-    const flight=clamp(age/arrival),jump=clamp((age-.95)/2.5);
+    const {pilot,glider,shield,drones}=models, age=state.time;
+    const flight=clamp(age/arrival);
     flyCarrier(age,reduced);
-    plane.visible=age<6.8;
-    plane.position.set(x-14+age*6,6.1,z+6.5);plane.rotation.z=.04;
-    pilot.position.set(age<.95?plane.position.x:mix(x-8.3,x,smooth(jump)),(1-jump)*(5.8+3*jump),z+5.35);
-    pilot.scale.y=1-.12*Math.sin(Math.PI*clamp((age-3.45)/.35));
-    pilot.rotation.y=state.pulse?.yaw??Math.PI;
+    const landing=glider.update(age,x,z,reduced,pilot);
+    pilot.rotation.y=state.pulse?.yaw??landing.heading;
     const victory=state.phase==='won';
     if(victory)face(pilot,player.position.x,player.position.z);
     const since=state.pulse?age-state.pulse.time:Infinity;
     const beforeCast=age-state.nextPulse;
-    models.pose(age,jump,victory,beforeCast>=-.30 && beforeCast<0?beforeCast:since,reduced);
-    shield.visible=!victory && flight>.2;
+    models.pose(age,victory,beforeCast>=-.30 && beforeCast<0?beforeCast:since,reduced,landing.stride);
+    shield.visible=!victory && age>3.55;
     shield.material.opacity=.23;models.impact.visible=false;
     group.worldToLocal(models.impact.getWorldPosition(target));
     for(const [i,drone] of drones.entries()){
@@ -255,8 +252,8 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     reduceMotion=reduced;
     if(state.phase==='quiet'){
       if(!stage.meteorJournal?.finishedReading && !stage.meteorJournal?.read)return;
-      state.phase='arrival';lookAtArrival(x+hoverX-2.3,hoverY-2.2,z+hoverZ);changed();
-      notify('Марья спрыгивает у метеорита. «Подкова» высаживает пятерых «Захватов»!',4200);
+      state.phase='arrival';lookAtArrival(x+8.65,hoverY-2.2,z-2.85);changed();
+      notify('Марья спускается на платформе у метеорита. «Подкова» высаживает пятерых «Захватов»!',4200);
     }
     models??=buildRescueModels(group);
     const previousTime=state.time;

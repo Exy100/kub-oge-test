@@ -135,22 +135,25 @@ export function buildMarya(baked,fabric,drum){
   shieldArm.fore.add(shieldMount);shieldMount.position.set(0,-.115,.168);
   // The projection stays upright as its physical emitter moves with the wrist.
   const upright=new T.Quaternion();
-  function pose(age,jump,victory,since,reduced){
-    const air=Math.sin(Math.PI*jump), brace=victory?0:Math.min(1,Math.max(0,age-2.85)*2);
+  function pose(age,victory,since,reduced,stride=0){
+    // Balance through the lift's acceleration, then soften the knees as it brakes.
+    const balance=reduced?0:Math.sin(Math.PI*T.MathUtils.clamp((age-.95)/2.41,0,1));
+    const cushion=reduced?0:Math.sin(Math.PI*T.MathUtils.clamp((age-2.94)/.63,0,1));
+    const brace=victory?0:Math.min(1,Math.max(0,age-2.85)*2);
     // Draw back, flick the wrist through release, then settle behind the shield.
     const windup=!victory && since<0 && since>-.30 ? Math.sin(Math.PI*(since+.30)/.30) : 0;
     const cast=victory?0:since<0?Math.max(0,1+since/.10):Math.max(0,1-since/.44)**2;
     const breath=reduced?0:Math.sin(age*2.1)*.016;
-    head.rotation.set(-.06*brace+.07*air,.12*brace+.04*cast,breath*.65);
+    head.rotation.set(-.06*brace+.10*balance,.12*brace+.04*cast,breath*.65);
     arms.forEach(({upper,fore},i)=>{
       const s=i?1:-1;
-      upper.rotation.set(-.09-(i?.13:.49)*brace-(i?.88:0)*cast+(i?.46:0)*windup-.25*air,0,s*(.10+.20*air));
+      upper.rotation.set(-.09-(i?.13:.49)*brace-(i?.88:0)*cast+(i?.46:0)*windup-.12*balance+s*.12*stride,0,s*(.10+.25*balance));
       fore.rotation.set(-.20-(i?.36:.99)*brace-(i?.22:0)*cast-(i?.54:0)*windup,0,0);
     });
     legs.forEach(({leg,boot},i)=>{
       const s=i?1:-1;
-      leg.rotation.set(s*(.045+.18*brace)-air*(i?.7:.40),0,s*(.042+.052*brace));
-      boot.rotation.x=.13*brace+.73*air;
+      leg.rotation.set(s*(.045+.18*brace+.46*stride)-.18*cushion,0,s*(.042+.052*brace));
+      boot.rotation.x=.13*brace+.26*cushion+.26*Math.max(0,-s*stride);
     });
     shieldMount.quaternion.copy(shieldArm.upper.quaternion).multiply(shieldArm.fore.quaternion).invert();
     if(!reduced)shieldMount.quaternion.multiply(upright.setFromAxisAngle(leanAxis,breath));

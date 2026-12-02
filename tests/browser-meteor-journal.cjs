@@ -170,9 +170,23 @@ const {chromium} = require('playwright');
       const group=islandForTest(),carrier=group.getObjectByName('horseshoe-carrier');
       const squad=Array.from({length:5},(_,i)=>group.getObjectByName('grabber-'+(i+1)));
       const loaded=[],released=[],settled=[],poses=[];
+      const platform=group.getObjectByName('marya-lift'),pilot=group.getObjectByName('engineer');
+      const upper=group.getObjectByName('marya-upper-ring'),lower=group.getObjectByName('marya-platform-ring');
+      const liftHeights=[];
       let earlyShot=false, steps=0;
       while(battle().phase==='arrival' && steps++<220){
         advance(1,false);
+        if(battle().time>1 && battle().time<3.36){
+          const deck=platform.getWorldPosition(platform.position.clone());
+          if(Math.abs(deck.y+.08-pilot.position.y)>.001 || Math.hypot(deck.x-pilot.position.x,deck.z-pilot.position.z)>.001)
+            throw new Error('Engineer detached from the descending platform');
+          liftHeights.push(deck.y);
+        }
+        if(battle().time>4.55 && battle().time<5.5){
+          const deck=platform.getWorldPosition(platform.position.clone());
+          if(Math.hypot(deck.x-pilot.position.x,deck.z-pilot.position.z)<1.25)
+            throw new Error('Lift retracts before engineer clears the rim');
+        }
         squad.forEach((body,i)=>{
           if(!body.visible)return;
           const gap=carrier.position.y-body.position.y;
@@ -186,9 +200,12 @@ const {chromium} = require('playwright');
         if(squad[0].visible && !settled[0])poses.push(squad[0].getObjectByName('grabber-hook').rotation.z);
         earlyShot ||= visibleBeams();
       }
-      return {loaded,released,settled,poses,earlyShot,scale:carrier.scale.toArray(),phase:battle().phase};
+      return {liftHeights,opposed:upper.rotation.y*lower.rotation.y<0,loaded,released,settled,poses,earlyShot,scale:carrier.scale.toArray(),phase:battle().phase};
     });
     assert.equal(entry.phase,'fight');
+    assert.ok(entry.opposed && entry.liftHeights.length>50);
+    assert.ok(entry.liftHeights[0]>4 && entry.liftHeights.at(-1)<.11);
+    assert.ok(entry.liftHeights.every((y,i,all)=>!i || y<=all[i-1]));
     assert.deepEqual(entry.scale,[1.25,1.25,1.25]);
     assert.equal(entry.loaded.length,5);
     assert.equal(entry.settled.length,5);
