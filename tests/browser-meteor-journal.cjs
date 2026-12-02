@@ -21,7 +21,7 @@ const {chromium} = require('playwright');
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
         if(this.src.endsWith('/grabber-discharge.wav'))droneSounds.push(this);
-        if(this.src.endsWith('/horseshoe-flight.mp3'))flightClips.push(this);
+        if(this.src.startsWith('blob:') || this.src.endsWith('/horseshoe-flight.mp3'))flightClips.push(this);
         if(this.src.endsWith('/marya-crystal-call.mp3'))maryaCalls.push({clip:this,age:battle().time});
         if(this.src.endsWith('/marya-rune-seal.wav'))runeCasts.push({clip:this,age:battle().time});
         return play.call(this);
@@ -365,7 +365,7 @@ const {chromium} = require('playwright');
     });
     assert.ok(resumed.time>=beforeReturn && resumed.time<beforeReturn+.1);
     assert.equal(resumed.roll,0);
-    await page.waitForFunction(()=>flightClips.at(-1).readyState>=2,null,{polling:50});
+    await page.waitForFunction(()=>{advance(1,false);return flightClips.length>=3},null,{polling:50});
     const sound=await page.evaluate(()=>{
       advance(1,false);
       return {previousPaused:flightClips.at(-2).paused,clipTime:flightClips.at(-1).currentTime,sceneTime:battle().time};

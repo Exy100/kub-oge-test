@@ -34,6 +34,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
       if(flightPlaying){flightClip.pause();flightPlaying=false}
       return;
     }
+    if(flightClip.readyState<1)return;
     // Seek to the simulation clock on return, including after a slow frame.
     if(Math.abs(flightClip.currentTime-state.time)>.20)flightClip.currentTime=state.time;
     flightClip.volume=state.time>=callAt && state.time<callAt+3.12?.32:.58;
