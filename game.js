@@ -1,5 +1,5 @@
 import { createPlayerReturn } from './world/player-return.js';
-import { createMeadowDefense } from './quests/meadow-defense.js?v=6';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=7';
 import { createMeteorJournal } from './quests/meteor-journal.js?v=5';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
@@ -265,7 +265,7 @@ function spawnPickups(state){
   });
 }
 function unloadIsland() {
-  meteorJournal?.dispose();meteorJournal=null;meadowDefense=null;
+  meteorJournal?.dispose();meteorJournal=null;meadowDefense?.dispose();meadowDefense=null;
   runeSealVoice?.pause();
   workshop?.dispose(); signalStation?.dispose(); processorLab?.dispose(); workshop=signalStation=processorLab=null;
   panel.setStrike(null);
@@ -352,7 +352,7 @@ function enterIsland(next) {
   if(site){
     runeSealVoice??=loadSound('marya-rune-seal.wav');
     meteorJournal=createMeteorJournal({stage,site,box,player,pause:pauseForScanMenu,changed:update,notify});
-    meadowDefense=createMeadowDefense({stage,site,island,player,notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,solids,
+    meadowDefense=createMeadowDefense({stage,site,island,player,camera,callClip:loadSound('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,solids,
       lookAtArrival(x,z){yaw=Math.atan2(player.position.x-x,player.position.z-z);pitch=-.22}
     });
   }
@@ -690,7 +690,7 @@ addEventListener('keyup',e=>{
   if((!modalOpen()||panel.storageOpen())&&$('#welcome').classList.contains('hidden'))panel.input.up(e);
   else panel.input.clear();
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden)scanner?.cancel()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){scanner?.cancel();meadowDefense?.pause()}});
 addEventListener('blur',()=>{processorLab?.wall.cancel();scanner?.cancel();resetBackPress();dragging=false;panel.input.clear();Object.keys(keys).forEach(k=>keys[k]=false);jumpRequested=false});
 function act(button){
   if(playerReturn.active)return;
