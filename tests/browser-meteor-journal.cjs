@@ -17,10 +17,11 @@ const {chromium} = require('playwright');
     page.on('response', res => { if(res.status() >= 400 && res.url().includes('/meteor/')) errors.push(res.url()) });
     await page.addInitScript(() => {
       requestAnimationFrame=()=>0; localStorage.setItem('kub.navigator.v1','27');
-      window.droneSounds=[];window.runeCasts=[];window.maryaCalls=[];window.flightClips=[];
+      window.droneSounds=[];window.runeCasts=[];window.maryaCalls=[];window.flightClips=[];window.gliderClips=[];
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
         if(this.src.endsWith('/grabber-discharge.wav'))droneSounds.push(this);
+        if(this.dataset.track==='marya-gravity-pulse.mp3')gliderClips.push(this);
         if(this.dataset.track==='horseshoe-flight.mp3')flightClips.push(this);
         if(this.dataset.track==='marya-crystal-call.mp3')maryaCalls.push({clip:this,age:battle().time});
         if(this.src.endsWith('/marya-rune-seal.wav'))runeCasts.push({clip:this,age:battle().time});
@@ -244,6 +245,8 @@ const {chromium} = require('playwright');
     assert.ok(Math.max(...entry.poses)-Math.min(...entry.poses)>.5,'claws unfold as the drone clears the bay');
     assert.equal(entry.earlyShot,false);
     assert.equal(await page.evaluate(()=>flightClips.length),1);
+    assert.equal(await page.evaluate(()=>gliderClips.length),1);
+    assert.ok(await page.evaluate(()=>Math.abs(gliderClips[0].duration-8)<.05));
     await page.waitForFunction(()=>flightClips[0].duration>8.7,null,{polling:50});
     await page.evaluate(()=>advance(19));
     const callTime=await page.evaluate(()=>maryaCalls[0].age);
@@ -409,12 +412,13 @@ const {chromium} = require('playwright');
     });
     assert.ok(resumed.time>=beforeReturn && resumed.time<beforeReturn+.1);
     assert.equal(resumed.roll,0);
-    await page.waitForFunction(()=>{advance(1,false);return flightClips.length>=3},null,{polling:50});
+    await page.waitForFunction(()=>{advance(1,false);return flightClips.length>=3 && gliderClips.length>=3},null,{polling:50});
     const sound=await page.evaluate(()=>{
       advance(1,false);
       return {previousPaused:flightClips.at(-2).paused,clipTime:flightClips.at(-1).currentTime,sceneTime:battle().time};
     });
     assert.ok(sound.previousPaused && Math.abs(sound.clipTime-sound.sceneTime)<.25,JSON.stringify(sound));
+    assert.ok(await page.evaluate(()=>gliderClips.at(-2).paused && Math.abs(gliderClips.at(-1).currentTime-battle().time)<.25));
     assert.deepEqual(resumed.visible,[true,true,true,false,false]);
     await page.evaluate(()=>advance(8));
     assert.equal(await page.evaluate(()=>maryaCalls.length),2);

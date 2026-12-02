@@ -20,27 +20,35 @@ const smooth=n=>{const t=clamp(n);return t*t*(3-2*t)};
 const mix=T.MathUtils.lerp;
 const radio='Инженер Марья: «Прикрой кристалл! Я бросаю ядро с кодом. Одна команда блокирует шесть ячеек сразу. Как только захлопнутся скобы — бей!»';
 
-export function createMeadowDefense({stage,site,island,player,camera,callClip,flightClip,notify,changed,lookAtArrival,onPunch,onDroneShot,onRuneCast,onPlayerHit,solids}){
+export function createMeadowDefense({stage,site,island,player,camera,callClip,flightClip,gliderClip,notify,changed,lookAtArrival,onPunch,onDroneShot,onRuneCast,onPlayerHit,solids}){
   const state=stage.defense??={phase:'quiet',time:0,nextPulse:arrival+program.interval,
     robots:Array.from({length:5},()=>({hp:greenBug.maxHp,motion:0,until:0}))};
   for(const robot of state.robots)robot.scatter??=Math.random()-.5;
   const call=createMaryaCall(camera,callClip);
-  let flightPlaying=false;
+  const flights=[
+    {clip:flightClip,volume:.58,playing:false},
+    {clip:gliderClip,volume:.63,playing:false},
+  ];
   function pause(){
     call.pause();
-    if(flightPlaying)flightClip.pause();
-    flightPlaying=false;
+    for(const flight of flights){
+      if(flight.playing)flight.clip.pause();
+      flight.playing=false;
+    }
   }
   function syncFlight(){
-    if(state.time>=8.72){
-      if(flightPlaying){flightClip.pause();flightPlaying=false}
-      return;
+    const speaking=state.time>=callAt && state.time<callAt+3.12;
+    for(const flight of flights){
+      const clip=flight.clip;
+      if(clip.readyState<1)continue;
+      if(state.time>=clip.duration){
+        if(flight.playing){clip.pause();flight.playing=false}
+        continue;
+      }
+      if(Math.abs(clip.currentTime-state.time)>.20)clip.currentTime=state.time;
+      clip.volume=flight.volume*(speaking?.55:1);
+      if(!flight.playing){flight.playing=true;clip.play().catch(()=>{})}
     }
-    if(flightClip.readyState<1)return;
-    // Seek to the simulation clock on return, including after a slow frame.
-    if(Math.abs(flightClip.currentTime-state.time)>.20)flightClip.currentTime=state.time;
-    flightClip.volume=state.time>=callAt && state.time<callAt+3.12?.32:.58;
-    if(!flightPlaying){flightPlaying=true;flightClip.play().catch(()=>{})}
   }
   const x=stage.center+site.x,z=site.z;
   const group=new T.Group();group.name='meadow-defense';island.add(group);
