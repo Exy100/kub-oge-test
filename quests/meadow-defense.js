@@ -19,10 +19,26 @@ const smooth=n=>{const t=clamp(n);return t*t*(3-2*t)};
 const mix=T.MathUtils.lerp;
 const radio='Инженер Марья: «Прикрой кристалл! Я бросаю ядро с кодом. Одна команда блокирует шесть ячеек сразу. Как только захлопнутся скобы — бей!»';
 
-export function createMeadowDefense({stage,site,island,player,camera,callClip,notify,changed,lookAtArrival,onPunch,onDroneShot,onRuneCast,onPlayerHit,solids}){
+export function createMeadowDefense({stage,site,island,player,camera,callClip,flightClip,notify,changed,lookAtArrival,onPunch,onDroneShot,onRuneCast,onPlayerHit,solids}){
   const state=stage.defense??={phase:'quiet',time:0,nextPulse:arrival+program.interval,
     robots:Array.from({length:5},()=>({hp:greenBug.maxHp,motion:0,until:0}))};
   const call=createMaryaCall(camera,callClip);
+  let flightPlaying=false;
+  function pause(){
+    call.pause();
+    if(flightPlaying)flightClip.pause();
+    flightPlaying=false;
+  }
+  function syncFlight(){
+    if(state.time>=8.72){
+      if(flightPlaying){flightClip.pause();flightPlaying=false}
+      return;
+    }
+    // Seek to the simulation clock on return, including after a slow frame.
+    if(Math.abs(flightClip.currentTime-state.time)>.20)flightClip.currentTime=state.time;
+    flightClip.volume=state.time>=callAt && state.time<callAt+3.12?.32:.58;
+    if(!flightPlaying){flightPlaying=true;flightClip.play().catch(()=>{})}
+  }
   const x=stage.center+site.x,z=site.z;
   const group=new T.Group();group.name='meadow-defense';island.add(group);
   let models,lastHit=-Infinity,flashUntil=0,reduceMotion=false;
@@ -234,7 +250,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,no
   }
   let lastTarget=-1;
   function tick(dt,active,reduced){
-    if(!active){call.pause();return}
+    if(!active){pause();return}
     reduceMotion=reduced;
     if(state.phase==='quiet'){
       if(!stage.meteorJournal?.finishedReading && !stage.meteorJournal?.read)return;
@@ -244,6 +260,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,no
     models??=buildRescueModels(group);
     const previousTime=state.time;
     state.time+=dt;
+    syncFlight();
     if(previousTime<callAt && state.time>=callAt)call.start();
     if(state.phase==='arrival' && state.time>=arrival){
       state.phase='fight';changed();
@@ -306,5 +323,5 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,no
     if(applyDamage && index>=0)damage(index,STAFF_ATTACK.damage);
     return distance;
   }
-  return {tick,attack,pulseHit,defeated,pause:call.pause,dispose:call.stop};
+  return {tick,attack,pulseHit,defeated,pause,dispose(){pause();call.stop()}};
 }

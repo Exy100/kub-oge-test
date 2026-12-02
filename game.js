@@ -352,7 +352,7 @@ function enterIsland(next) {
   if(site){
     runeSealVoice??=loadSound('marya-rune-seal.wav');
     meteorJournal=createMeteorJournal({stage,site,box,player,pause:pauseForScanMenu,changed:update,notify});
-    meadowDefense=createMeadowDefense({stage,site,island,player,camera,callClip:loadSound('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,solids,
+    meadowDefense=createMeadowDefense({stage,site,island,player,camera,flightClip:loadSound('horseshoe-flight.mp3'),callClip:loadSound('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,solids,
       lookAtArrival(x,y,z){
         const dx=player.position.x-x,dz=player.position.z-z;
         yaw=Math.atan2(dx,dz);

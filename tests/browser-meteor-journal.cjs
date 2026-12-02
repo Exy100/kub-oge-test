@@ -17,10 +17,11 @@ const {chromium} = require('playwright');
     page.on('response', res => { if(res.status() >= 400 && res.url().includes('/meteor/')) errors.push(res.url()) });
     await page.addInitScript(() => {
       requestAnimationFrame=()=>0; localStorage.setItem('kub.navigator.v1','27');
-      window.droneSounds=[];window.runeCasts=[];window.maryaCalls=[];
+      window.droneSounds=[];window.runeCasts=[];window.maryaCalls=[];window.flightClips=[];
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
         if(this.src.endsWith('/grabber-discharge.wav'))droneSounds.push(this);
+        if(this.src.endsWith('/horseshoe-flight.mp3'))flightClips.push(this);
         if(this.src.endsWith('/marya-crystal-call.mp3'))maryaCalls.push({clip:this,age:battle().time});
         if(this.src.endsWith('/marya-rune-seal.wav'))runeCasts.push({clip:this,age:battle().time});
         return play.call(this);
@@ -41,7 +42,7 @@ const {chromium} = require('playwright');
         };
         window.battle=()=>stage.defense;
         window.faceEngineer=p=>{
-          yaw=Math.atan2(player.position.x-p.x,player.position.z-p.z);pitch=0;advance(1,false);
+          third=false;yaw=Math.atan2(player.position.x-p.x,player.position.z-p.z);pitch=0;advance(1,false);
         };
         window.turnFromEngineer=()=>{yaw+=Math.PI;advance(1,false)};
         window.gripperAngles=()=>island.getObjectByName('meadow-defense').children
@@ -199,6 +200,8 @@ const {chromium} = require('playwright');
     }
     assert.ok(Math.max(...entry.poses)-Math.min(...entry.poses)>.5,'claws unfold as the drone clears the bay');
     assert.equal(entry.earlyShot,false);
+    assert.equal(await page.evaluate(()=>flightClips.length),1);
+    await page.waitForFunction(()=>flightClips[0].duration>8.7,null,{polling:50});
     await page.evaluate(()=>advance(19));
     const callTime=await page.evaluate(()=>maryaCalls[0].age);
     assert.ok(callTime>=3 && callTime<3.041);
@@ -362,6 +365,12 @@ const {chromium} = require('playwright');
     });
     assert.ok(resumed.time>=beforeReturn && resumed.time<beforeReturn+.1);
     assert.equal(resumed.roll,0);
+    await page.waitForFunction(()=>flightClips.at(-1).readyState>=2,null,{polling:50});
+    const sound=await page.evaluate(()=>{
+      advance(1,false);
+      return {previousPaused:flightClips.at(-2).paused,clipTime:flightClips.at(-1).currentTime,sceneTime:battle().time};
+    });
+    assert.ok(sound.previousPaused && Math.abs(sound.clipTime-sound.sceneTime)<.25,JSON.stringify(sound));
     assert.deepEqual(resumed.visible,[true,true,true,false,false]);
     await page.evaluate(()=>advance(8));
     assert.equal(await page.evaluate(()=>maryaCalls.length),2);
