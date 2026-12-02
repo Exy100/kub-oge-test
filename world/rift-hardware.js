@@ -25,23 +25,28 @@ export function fitRiftHardware(scene,gate,tray,reflection){
     const mesh=new THREE.Mesh(geometry,bronze);
     mesh.position.set(x,y,z);mesh.rotation.x=tilt;
     mesh.castShadow=mesh.receiveShadow=true;scene.add(mesh);
+    return mesh;
   }
 
   // Fold each strap around the outside edge of its stone half. The inside
   // return is open and the raised shoe takes the load of the captive bolt.
   const shoe=castPlate(new THREE.Shape(chamferedLoop(0,0,.37,.215,.046)),.038,.012);
+  // The raised basalt plates reach .62 cells behind the gate centre.
+  // Leave the inner lip seated in the rock and carry the outer face past that relief.
+  const rearDepth=.65,frontDepth=.53;
   for(const side of [-1,1]){
     const x=gate.x+(side<0?-1.63:1.76),y=side<0?1.24:1.73;
     const width=side<0?1.70:1.48;
     const strap=new THREE.Shape([
-      [-.30,-.53],[.12,-.52],[.31,-.30],[.33,-.13],[.32,.20],[.20,.43],[.075,.53],[-.30,.53],
+      [-.30,-frontDepth],[.12,-.52],[.31,-.30],[.33,-.13],[.32,.20],[.20,.50],[.075,rearDepth],[-.30,rearDepth],
       [-.30,.446],[.055,.446],[.15,.37],[.255,.175],[.255,-.16],[.235,-.28],[.087,-.446],[-.30,-.446]
     ].map(([u,v])=>new THREE.Vector2(side*u*width,v)));
-    fit(castPlate(strap,.145,.015),x,y-.073,gate.z,-Math.PI/2);
+    fit(castPlate(strap,.145,.015),x,y-.073,gate.z,-Math.PI/2).name='rift-strap';
     for(const face of [-1,1]){
       const shoeX=x-side*.14;
-      fit(shoe,shoeX,y,gate.z+face*.535,face>0?0:Math.PI);
-      placements.push([shoeX,y,gate.z+face*.58,face*Math.PI/2,.101]);
+      const surfaceZ=gate.z+face*(face>0?frontDepth:rearDepth);
+      fit(shoe,shoeX,y,surfaceZ+face*.005,face>0?0:Math.PI).name='rift-bolt-shoe';
+      placements.push([shoeX,y,surfaceZ+face*.05,face*Math.PI/2,.101]);
     }
   }
 
@@ -66,11 +71,13 @@ export function fitRiftHardware(scene,gate,tray,reflection){
     [.61,.53],[.34,.53],[.27,.46],[.27,.28],[0,.28]];
   const head=new THREE.LatheGeometry(profile.map(([r,h])=>new THREE.Vector2(r,h)),6);
   const batch=new THREE.InstancedMesh(head,fasteners,placements.length);
+  batch.name='rift-bolt';
   const washer=bronze.clone();
   washer.color.setHex(0xb89985);washer.roughness=.30;
   const collar=new THREE.LatheGeometry([[.65,0],[1.09,0],[1.15,.055],[1.13,.12],[1.07,.17],[.68,.17]]
     .map(([r,h])=>new THREE.Vector2(r,h)),20);
   const washers=new THREE.InstancedMesh(collar,washer,placements.length);
+  washers.name='rift-washer';
   const pose=new THREE.Object3D();
   placements.forEach(([x,y,z,tilt,r],i)=>{
     pose.position.set(x,y,z);pose.rotation.set(tilt,.14,0,'XYZ');pose.scale.setScalar(r);
