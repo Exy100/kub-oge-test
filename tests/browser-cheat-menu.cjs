@@ -19,6 +19,8 @@ const {chromium} = require('playwright');
           index:()=>stage.index, names:LOCATIONS.map(l=>l.name),
           seed(){stages[0].built.add(0);stages[0].inventory[0]=2;stages[1].unlocked=true;forgeState.bits=5},
           clean(){return stages.every(s=>!s.built.size&&!s.unlocked&&s.inventory.every(n=>n===0)) && forgeState.bits===0 && playerAccount.coins===0},
+          weapons:()=>bag.equipmentItems().filter(item=>item.kind==='weapon').map(({id,quantity})=>[id,quantity]),
+          earnWeapons(){stages.find(s=>s.locationId==='island.processor-lab').unlocked=true;forgeState.rewardEarned=true},
           moving:()=>!!keys.KeyA
         };`}));
     await page.goto('http://127.0.0.1:8147/game.html');
@@ -48,6 +50,30 @@ const {chromium} = require('playwright');
       await menu.getByRole('button',{name:names[i],exact:true}).click();
       assert.equal(await page.evaluate(()=>cheatTest.index()),i);
     }
+    await chord('KeyQ','KeyA');
+    await menu.getByRole('button',{name:'Метеоритная поляна',exact:true}).click();
+    await chord('KeyQ','KeyA');
+    for(const name of ['Импульсный посох','Блокиратор']){
+      await menu.getByRole('button',{name,exact:true}).click();
+      assert(await menu.getByRole('button',{name:name+' · в рюкзаке'}).isDisabled());
+    }
+    assert.match(await menu.locator('[data-balance]').innerText(),/100/);
+    const expected=[['weapon.blocker',1],['weapon.pulse-staff',1]];
+    assert.deepEqual(await page.evaluate(()=>cheatTest.weapons()),expected);
+    await menu.getByLabel('Закрыть чит-меню').click();
+    await page.locator('#weapons-button').click();
+    const kit=page.locator('#weapons-dialog');
+    await kit.getByRole('button',{name:'Бой',exact:true}).click();
+    const slot=kit.locator('[data-slot="weapon"]');
+    for(const name of ['Импульсный посох','Блокиратор']){
+      await slot.click();
+      await kit.getByRole('button',{name:'Надеть · '+name,exact:true}).click();
+      assert.equal(await slot.locator('strong').innerText(),name);
+    }
+    await kit.getByRole('button',{name:'Исследование',exact:true}).click();
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>cheatTest.earnWeapons());
+    assert.deepEqual(await page.evaluate(()=>cheatTest.weapons()),expected,'story rewards share the same items');
     await page.evaluate(()=>cheatTest.seed());
     await chord('KeyA','KeyQ');
     await menu.getByText('Сбросить прогресс и монеты').click();

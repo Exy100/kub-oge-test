@@ -1,6 +1,6 @@
 import { catalog } from '../catalog/index.js';
 
-export function installCheatMenu({locations, currentIsland, getScanner, travel, account, bag, canOpen, pause, resetScanLimits, reset}) {
+export function installCheatMenu({locations, currentIsland, getScanner, travel, account, bag, weaponIds, grantWeapon, canOpen, pause, resetScanLimits, reset}) {
   const dialog = document.createElement('dialog');
   dialog.id = 'cheat-menu';
   dialog.className = 'panel-dialog';
@@ -19,6 +19,7 @@ export function installCheatMenu({locations, currentIsland, getScanner, travel, 
     <h3>Перейти на остров</h3><div class="cheat-actions" data-islands></div>
     <h3>Награды</h3><div class="cheat-actions"><button data-coins>+100 монет</button><button data-keys>Выдать все ключи</button></div>
     <output data-balance></output>
+    <h3>Выдать оружие</h3><div class="cheat-actions" data-weapons></div>
     <h3>Сканирование</h3><div class="cheat-actions"><button data-scan></button><button data-reset-scans>Сбросить суточный лимит на всех островах</button></div>
     <button id="cheat-reset">Сбросить прогресс и монеты</button>
     <output aria-live="polite" data-status></output>`;
@@ -41,7 +42,26 @@ export function installCheatMenu({locations, currentIsland, getScanner, travel, 
     dialog.querySelector('[data-islands]').append(button);
     return button;
   });
+  const weapons = weaponIds.map(id => {
+    const button = document.createElement('button');
+    const name = catalog.get(id).name;
+    button.type = 'button';
+    button.onclick = () => {
+      clearConfirmation();
+      status.textContent = grantWeapon(id)
+        ? name + ' в рюкзаке. Надень через «Снаряжение» → «Бой» → «Оружие».'
+        : 'Рюкзак заполнен. Освободи одну ячейку для оружия.';
+      refresh();
+    };
+    dialog.querySelector('[data-weapons]').append(button);
+    return {id, name, button};
+  });
   function refresh() {
+    const owned = new Set(bag.equipmentItems().map(item => item.id));
+    for (const {id, name, button} of weapons) {
+      button.disabled = owned.has(id);
+      button.textContent = name + (button.disabled ? ' · в рюкзаке' : '');
+    }
     const scanner = getScanner();
     scanButton.disabled = !scanner;
     scanButton.textContent = !scanner ? 'Сканирование недоступно' :

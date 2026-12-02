@@ -10,7 +10,7 @@ import { createSignalStation } from './quests/signal.js?v=2';
 import { pcParts } from './catalog/pc-parts.js';
 import { createScanStore, resetDailyFindings } from './skills/explorer-scan.js';
 import { createScanInteraction } from './skills/scan-interaction.js';
-import { installCheatMenu } from './dev/cheat-menu.js';
+import { installCheatMenu } from './dev/cheat-menu.js?v=2';
 import { BUILD_MATERIALS } from './catalog/index.js';
 import { LOCATIONS } from './locations/index.js?v=10';
 import { createSimpleArchEffect } from './world/simple-arch.js';
@@ -168,9 +168,10 @@ skillList.addEventListener('keydown',e=>{
     }
   }
 });
+const testerWeapons=new Set();
 const bag=createPlayerInventory(()=>[
-  {id:BLOCKER_ID,quantity:forgeState.rewardEarned?1:0},
-  {id:STAFF_ID,quantity:labRewardEarned()?1:0},
+  {id:BLOCKER_ID,quantity:(forgeState.rewardEarned || testerWeapons.has(BLOCKER_ID))?1:0},
+  {id:STAFF_ID,quantity:(labRewardEarned() || testerWeapons.has(STAFF_ID))?1:0},
   {id:'wood-axe',quantity:stages.some(s=>s.repair?.axe)?1:0},
   ...pcParts.map((part,i)=>({id:part.id,quantity:stages.some(s=>s.repair?.parts[i]==='bag')?1:0})),
   ...BUILD_MATERIALS.map((item,i)=>({id:item.id,quantity:stages.reduce((sum,island)=>sum+island.inventory[i],0)})),
@@ -871,6 +872,12 @@ extraDialog = installCheatMenu({
     dragging = jumpRequested = false;
   },
   travel: index => goToIsland(index, LOCATIONS[index].name),
+  weaponIds: [STAFF_ID, BLOCKER_ID],
+  grantWeapon(id) {
+    if (!bag.canStore(id)) return false;
+    testerWeapons.add(id);
+    return true;
+  },
   resetScanLimits: () => scanStore.change(resetDailyFindings),
   async reset() {
     await scanStore.change(save => {save.coins=0});
