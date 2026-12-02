@@ -6,7 +6,7 @@ import {workshopModels} from '../world/repair-models.js';
 import {adjacentCells,createBugEncounter} from '../world/bug-encounter.js';
 import {createBugPatrol} from '../world/bug-patrol.js';
 
-test('orange braces on contact and on either hit, then resumes from the same spot',()=>{
+test('orange holds its ground through pauses between hits, then resumes patrol when the player leaves',()=>{
   const bug=workshopModels(new Group(),new BoxGeometry()).bug(0,0,0);
   const encounter=createBugEncounter(0,bug,0),g=bug.g;
   const visor=g.getObjectByName('bug-visor');
@@ -18,15 +18,19 @@ test('orange braces on contact and on either hit, then resumes from the same spo
   assert.ok(feet[2].position.x<normal[2].x && feet[5].position.x>normal[5].x);
   assert.deepEqual(g.position,start);
   encounter.update(.5,player,false);
-  assert.ok(g.position.distanceTo(start)>.1);
+  assert.deepEqual(g.position,start);
   for(let hit=0;hit<2;hit++){
     const here=g.position.clone();
     encounter.hit(player,hit+1);encounter.update(.12,player,false);
     assert.deepEqual(g.position,here);
     assert.ok(visor.rotation.x>.3);
     encounter.update(.45,player,false);
-    assert.equal(visor.rotation.x,0);
+    assert.deepEqual(g.position,here);
   }
+  player.x+=4;encounter.update(.5,player,false);
+  assert.deepEqual(g.position,start);
+  player.x+=2;encounter.update(.5,player,false);
+  assert.ok(g.position.distanceTo(start)>.1);
   bug.pose(1,0,true);assert.ok(visor.rotation.x>.3);
 });
 
@@ -75,7 +79,8 @@ test('orange pushes away on every third confirmed hit and chooses either whole d
     roll.mock.mockImplementation(()=>hit%2?0:.99);
     encounter.hit(player,hit);
     const moved=new Vector3();
-    for(let frame=0;frame<8;frame++){
+    for(let frame=0;frame<24;frame++){
+      encounter.update(.031,player,false);
       const v=encounter.shoveVelocity(.031);
       if(v){moved.x+=v.vx*.031;moved.z+=v.vz*.031}
     }
@@ -83,6 +88,27 @@ test('orange pushes away on every third confirmed hit and chooses either whole d
     assert.ok(moved.distanceTo(away.clone().multiplyScalar(cells))<1e-8);
   }
   assert.equal(roll.mock.callCount(),6);
+});
+
+test('orange waits facing backwards and aims the shove at a moving attacker',()=>{
+  for(const reduced of [true,false]){
+    const bug=workshopModels(new Group(),new BoxGeometry()).bug(0,0,0);
+    const encounter=createBugEncounter(0,bug,0),g=bug.g,origin=g.position.clone();
+    const player=origin.clone();player.z-=2;
+    g.rotation.y=0;encounter.hit(player,3);
+    assert.equal(encounter.shoveVelocity(.016),null);
+    encounter.update(.04,player,reduced);
+    assert.equal(encounter.shoveVelocity(.016),null);
+    player.x+=2;player.z+=2;
+    for(let frame=0;frame<30;frame++){
+      encounter.update(1/60,player,reduced);
+      const velocity=encounter.shoveVelocity(1/60);
+      if(Math.abs(g.rotation.y-Math.PI/2)>.00001)assert.equal(velocity,null);
+      else{assert.ok(velocity.vx>0 && Math.abs(velocity.vz)<1e-6);break}
+    }
+    assert.ok(Math.abs(g.rotation.y-Math.PI/2)<1e-5);
+    assert.deepEqual(g.position,origin);
+  }
 });
 
 test('green keeps the full distance along a clear diagonal or shortens a blocked leap',()=>{
@@ -110,7 +136,8 @@ test('an orange shove stops at a solid or at the island boundary',()=>{
     const player=new Vector3(0,0,0),state=createPhysicsState();
     bug.g.position.set(0,0,-1);
     encounter.hit(player,3);
-    for(let i=0;i<12;i++){
+    for(let i=0;i<32;i++){
+      encounter.update(1/50,player,false);
       const dt=1/50,velocity=encounter.shoveVelocity(dt);
       movePlayer(player,state,{dt,...velocity,limits:{x:[-10,10],z:[-9,1]}},solids);
     }

@@ -40,7 +40,7 @@ const {chromium}=require('playwright');
           const g=this.bug,fx=g.getObjectByName('bug-alert');
           const target=Math.atan2(player.position.x-g.position.x,player.position.z-g.position.z);
           return {facing:Math.cos(target-g.rotation.y),turned:Math.cos(this.start-g.rotation.y),
-            on:fx.visible,floor:fx.children[0].visible};
+            drift:g.position.distanceTo(this.origin),on:fx.visible,floor:fx.children[0].visible};
         }
       };`}));
     await page.goto('http://127.0.0.1:8358/game.html');
@@ -61,7 +61,9 @@ const {chromium}=require('playwright');
         return {far,start,turned,expired,quiet:test.read()};
       });
       assert.equal(result.far.on,false);
-      assert.ok(result.start.on && result.start.floor && result.start.turned>.95);
+      // An orange bug already starts turning during the first frame at three cells.
+      assert.ok(result.start.on && result.start.floor && result.start.turned>Math.cos(2*14/60));
+      if(level===3 || bug===0)assert.ok(result.expired.drift<1e-6,'guard stays planted after the reaction');
       assert.ok(result.turned.on && result.turned.facing>.999);
       assert.equal(result.expired.on,false);
       assert.ok(result.quiet.on && !result.quiet.floor);

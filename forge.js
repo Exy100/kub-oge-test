@@ -1,5 +1,5 @@
 import { buildRiftGate } from './world/rift-gate.js';
-import { createForgeBugs } from './quests/forge-bugs.js?v=6';
+import { createForgeBugs } from './quests/forge-bugs.js?v=7';
 import * as THREE from './vendor/three.module.js';
 import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue, forgeBrief } from './forge-state.js?v=9';
 import { createRobokuznets } from './world/robokuznets.js?v=4';

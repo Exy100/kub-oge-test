@@ -1,6 +1,6 @@
 import { workshopModels } from '../world/repair-models.js?v=9';
-import { createBugEncounter } from '../world/bug-encounter.js?v=4';
-import { inWandArc } from './workshop.js?v=23';
+import { createBugEncounter } from '../world/bug-encounter.js?v=5';
+import { inWandArc } from './workshop.js?v=24';
 import { orangeBug, UNARMED_DAMAGE } from '../catalog/bugs.js';
 import { STAFF_ATTACK } from '../catalog/pulse-staff.js';
 import { diagnostics } from './forge-tasks.js?v=2';
