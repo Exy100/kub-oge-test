@@ -40,6 +40,9 @@ const {chromium} = require('playwright');
           if(drawWorld)renderer.render(scene,camera);
         };
         window.battle=()=>stage.defense;
+        window.faceEngineer=p=>{
+          yaw=Math.atan2(player.position.x-p.x,player.position.z-p.z);pitch=0;advance(1,false);
+        };
         window.turnFromEngineer=()=>{yaw+=Math.PI;advance(1,false)};
         window.gripperAngles=()=>island.getObjectByName('meadow-defense').children
           .filter(m=>m.name.startsWith('grabber-') && m.isGroup)
@@ -160,14 +163,48 @@ const {chromium} = require('playwright');
     assert.ok(await dialog.locator('.mj-order').isVisible());
     assert.equal((await page.evaluate(()=>battle())).phase,'quiet');
     await page.keyboard.press('Escape');
-    await page.evaluate(()=>advance(40));
-    assert.equal((await page.evaluate(()=>battle())).phase,'arrival');
     const bubble=page.locator('.marya-call');
-    await page.evaluate(()=>{while(battle().time+.04<3)advance(1,false)});
-    assert.equal(await page.evaluate(()=>maryaCalls.length),0);
-    await page.evaluate(()=>advance(1));
+    const entry=await page.evaluate(()=>{
+      advance(1,false);
+      const group=islandForTest(),carrier=group.getObjectByName('horseshoe-carrier');
+      const squad=Array.from({length:5},(_,i)=>group.getObjectByName('grabber-'+(i+1)));
+      const loaded=[],released=[],settled=[],poses=[];
+      let earlyShot=false, steps=0;
+      while(battle().phase==='arrival' && steps++<220){
+        advance(1,false);
+        squad.forEach((body,i)=>{
+          if(!body.visible)return;
+          const gap=carrier.position.y-body.position.y;
+          if(!loaded[i]){
+            const local=carrier.worldToLocal(body.getWorldPosition(body.position.clone()));
+            loaded[i]={time:battle().time,x:local.x,y:local.y,z:local.z};
+          }
+          if(!released[i] && gap>.65)released[i]=battle().time;
+          if(!settled[i] && body.position.y<1.35)settled[i]=battle().time;
+        });
+        if(squad[0].visible && !settled[0])poses.push(squad[0].getObjectByName('grabber-hook').rotation.z);
+        earlyShot ||= visibleBeams();
+      }
+      return {loaded,released,settled,poses,earlyShot,phase:battle().phase};
+    });
+    assert.equal(entry.phase,'fight');
+    assert.equal(entry.loaded.length,5);
+    assert.equal(entry.settled.length,5);
+    for(let i=0;i<5;i++){
+      const start=entry.loaded[i];
+      assert.ok(Math.abs(start.x)<.02 && start.y>-.25 && Math.abs(start.z+1)<.03,'robot emerges inside the bay');
+      assert.ok(start.time<entry.released[i] && entry.released[i]<entry.settled[i]);
+      if(i)assert.ok(entry.released[i]-entry.released[i-1]>.65,'distinct successive drops');
+    }
+    assert.ok(Math.max(...entry.poses)-Math.min(...entry.poses)>.5,'claws unfold as the drone clears the bay');
+    assert.equal(entry.earlyShot,false);
+    await page.evaluate(()=>advance(19));
     const callTime=await page.evaluate(()=>maryaCalls[0].age);
     assert.ok(callTime>=3 && callTime<3.041);
+    await page.evaluate(()=>{
+      const pilot=islandForTest().getObjectByName('engineer');
+      window.faceEngineer(pilot.position);
+    });
     assert.equal(await bubble.innerText(),'Роботы идут к кристаллу! Помогите мне их сдержать!');
     assert.ok(await bubble.isVisible());
     await page.waitForFunction(()=>maryaCalls[0].clip.ended,null,{polling:50});
@@ -176,7 +213,6 @@ const {chromium} = require('playwright');
     await page.evaluate(()=>turnFromEngineer());
     assert.ok(await bubble.isHidden());
     await page.evaluate(()=>turnFromEngineer());
-    await page.evaluate(()=>advance(43));
     assert.ok(await bubble.isVisible());
     assert.match(await action.innerText(),/Помоги Марье отключить пять «Захватов»/);
     assert.deepEqual((await page.evaluate(()=>battle())).robots.map(r=>r.hp),Array(5).fill(10));
@@ -199,6 +235,7 @@ const {chromium} = require('playwright');
       return {flashes,matched,maxForward,maxKick,voices:new Set(droneSounds).size};
     });
     assert.ok(volley.matched && volley.flashes>=5,'one sound per beam onset');
+    assert.equal(await page.evaluate(()=>islandForTest().getObjectByName('horseshoe-carrier').visible),false);
     assert.equal(volley.voices,5,'independent audio for overlapping shots');
     assert.ok(volley.maxForward>.04 && volley.maxKick<-.09,'wind-up and recoil');
     await page.waitForFunction(()=>droneSounds.every(clip=>clip.ended),null,{polling:50,timeout:16000});
@@ -313,7 +350,19 @@ const {chromium} = require('playwright');
     for(let i=0;i<3;i++)await dialog.locator('.mj-next').click();
     await dialog.locator('.mj-close').click();await page.evaluate(()=>advance(2));
     assert.equal((await page.evaluate(()=>battle())).phase,'arrival');
-    await page.evaluate(()=>advance(75));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.evaluate(()=>advance(68,false));
+    const beforeReturn=await page.evaluate(()=>battle().time);
+    await enterMeadow();
+    const resumed=await page.evaluate(()=>{
+      const carrier=islandForTest().getObjectByName('horseshoe-carrier');
+      const visible=Array.from({length:5},(_,i)=>islandForTest().getObjectByName('grabber-'+(i+1)).visible);
+      return {time:battle().time,roll:carrier.rotation.z,visible};
+    });
+    assert.ok(resumed.time>=beforeReturn && resumed.time<beforeReturn+.1);
+    assert.equal(resumed.roll,0);
+    assert.deepEqual(resumed.visible,[true,true,true,false,false]);
+    await page.evaluate(()=>advance(8));
     assert.equal(await page.evaluate(()=>maryaCalls.length),2);
     await page.evaluate(()=>forgeGate());
     assert.equal(await bubble.count(),0);

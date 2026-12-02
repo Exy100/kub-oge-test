@@ -353,7 +353,11 @@ function enterIsland(next) {
     runeSealVoice??=loadSound('marya-rune-seal.wav');
     meteorJournal=createMeteorJournal({stage,site,box,player,pause:pauseForScanMenu,changed:update,notify});
     meadowDefense=createMeadowDefense({stage,site,island,player,camera,callClip:loadSound('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,solids,
-      lookAtArrival(x,z){yaw=Math.atan2(player.position.x-x,player.position.z-z);pitch=-.22}
+      lookAtArrival(x,y,z){
+        const dx=player.position.x-x,dz=player.position.z-z;
+        yaw=Math.atan2(dx,dz);
+        pitch=-Math.atan2(y-player.position.y-1.5,Math.hypot(dx,dz));
+      }
     });
   }
   if (lab) processorLab=createProcessorLab({stage,box,player,dialog:fieldDialog,pause:pauseForScanMenu,changed:update,canStore:hasBagRoom,notify});

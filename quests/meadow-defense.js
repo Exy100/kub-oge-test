@@ -2,14 +2,17 @@ import * as T from '../vendor/three.module.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {inWandArc} from './workshop.js?v=23';
-import {buildRescueModels} from '../world/meadow-rescue-models.js?v=5';
+import {buildRescueModels} from '../world/meadow-rescue-models.js?v=6';
 
 import { MEMORY_PULSE as program, insideMemoryField } from '../catalog/memory-pulse.js';
 
 import {createMaryaCall, callAt, callEndsAt} from './marya-call.js';
 
 const firingAngles=[-1.19,-.69,-.235,.235,.84];
-const TAU=Math.PI*2, arrival=4;
+const TAU=Math.PI*2;
+const firstRelease=1.68, releaseSpacing=.72, descent=1.92;
+const lastRelease=firstRelease+4*releaseSpacing, arrival=lastRelease+descent;
+const hoverX=6.0, hoverZ=-3.6, hoverY=5.5, carrierYaw=-.28;
 const shotInterval=2.45, windup=.60, discharge=.38;
 const clamp=n=>Math.max(0,Math.min(1,n));
 const smooth=n=>{const t=clamp(n);return t*t*(3-2*t)};
@@ -52,17 +55,53 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,no
     path.at(distance,end);
   }
   const defeated=()=>state.robots.filter(robot=>!robot.hp).length;
-  function positionRobot(robot,i){
-    // Enter above the eastern tree line, fan out around the mineral, then take firing positions.
-    const slot=(i-2)*TAU/5, age=state.time, progress=smooth((age-i*.12)/2.7);
-    const motion=robot.motion;
+  function flyCarrier(age,reduced){
+    const {carrier,signal,clamps}=models.dropship;
+    const exit=clamp((age-lastRelease-.48)/3.5);
+    carrier.visible=exit<1;
+    if(!carrier.visible)return;
+    const approach=clamp(1-age/(firstRelease-.53))**2;
+    carrier.position.set(x+hoverX+19*approach+48*exit*exit,
+      hoverY+4*approach+16*exit*exit,z+hoverZ-8*approach-18*exit*exit);
+    carrier.rotation.set(reduced?0:.08*approach-.19*exit,carrierYaw+.38*approach+1.65*smooth(exit),
+      reduced?0:.14*approach+.38*Math.sin(Math.PI*exit));
+    const cycle=(age-firstRelease)/releaseSpacing;
+    // The feed carriage accompanies each drone; its two jaws part just before release.
+    const index=Math.min(4,Math.max(0,Math.floor((age-firstRelease+.49)/releaseSpacing)));
+    const releaseAge=age-firstRelease-index*releaseSpacing;
+    const feed=smooth((releaseAge+.49)/.49)*(1-smooth((releaseAge-.04)/.18));
+    const open=smooth((releaseAge+.10)/.14)*(1-smooth((releaseAge-.07)/.15));
+    clamps.forEach((jaw,j)=>{
+      jaw.position.set((j?1:-1)*(.47+.24*open),0,mix(-.99,-.44,feed));
+    });
+    signal(age<=lastRelease?cycle-Math.floor(cycle):1,reduced);
+  }
+
+  function positionRobot(robot,i,sinceRelease){
+    const slot=(i-2)*TAU/5, motion=robot.motion;
     const sweep=smooth(motion/6), idle=clamp((motion-5)/2);
     const angle=mix(slot,firingAngles[i],sweep)+.065*Math.sin(motion*1.25+i)*idle;
     const radius=4.15+.24*Math.cos(motion*1.4+i)*idle;
     const ringX=x+Math.sin(angle)*radius,ringZ=z+Math.cos(angle)*radius;
     const body=models.drones[i].body;
-    body.position.set(mix(x+18+i*.6,ringX,progress),
-      mix(8+i*.33,1.24,progress),mix(z+3-i*1.6,ringZ,progress));
+    if(sinceRelease>=descent){body.position.set(ringX,1.24,ringZ);return}
+    // The carrier hovers level from loading the first robot until the last clears the rim.
+    const feed=smooth((sinceRelease+.49)/.49);
+    const eject=smooth(sinceRelease/.43);
+    const bayZ=mix(-.99,-.44,feed)+.94*eject;
+    const startX=x+hoverX+Math.sin(carrierYaw)*bayZ;
+    const startZ=z+hoverZ+Math.cos(carrierYaw)*bayZ;
+    const glide=smooth((sinceRelease-.24)/(descent-.24));
+    const fall=clamp(sinceRelease/.99);
+    const bayY=hoverY-.20-.14*feed;
+    // Gravity first, then the hover drive brakes and eases the robot into its slot.
+    const y=mix(bayY-2.30*fall*fall,1.24,smooth((sinceRelease-.59)/(descent-.59)));
+    // Fan out around the meteor; a straight chord would carry the far robots through it.
+    const bearing=Math.atan2(startX-x,startZ-z);
+    const delta=Math.atan2(Math.sin(angle-bearing),Math.cos(angle-bearing));
+    const heading=bearing+delta*glide;
+    const distance=mix(Math.hypot(startX-x,startZ-z),radius,glide);
+    body.position.set(x+Math.sin(heading)*distance,y,z+Math.cos(heading)*distance);
   }
   function face(obj,tx,tz){obj.rotation.y=Math.atan2(tx-obj.position.x,tz-obj.position.z)}
   function cast(reduced){
@@ -93,6 +132,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,no
   function display(reduced){
     const {pilot,plane,shield,drones}=models, age=state.time;
     const flight=clamp(age/arrival),jump=clamp((age-.95)/2.5);
+    flyCarrier(age,reduced);
     plane.visible=age<6.8;
     plane.position.set(x-14+age*6,6.1,z+6.5);plane.rotation.z=.04;
     pilot.position.set(age<.95?plane.position.x:mix(x-8.3,x,smooth(jump)),(1-jump)*(5.8+3*jump),z+5.35);
@@ -108,18 +148,24 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,no
     group.worldToLocal(models.impact.getWorldPosition(target));
     for(const [i,drone] of drones.entries()){
       const robot=state.robots[i], {body,shade,laser,hands,hooks,eye}=drone;
-      body.visible=shade.visible=!!robot.hp;laser.visible=false;
-      if(!robot.hp)continue;
-      positionRobot(robot,i);
+      const dropped=age-firstRelease-i*releaseSpacing;
+      body.visible=!!robot.hp && dropped>=-.49;
+      shade.visible=body.visible && dropped>0;laser.visible=false;
+      if(!body.visible)continue;
+      positionRobot(robot,i,dropped);
+      const airborne=1-smooth((dropped-.54)/(descent-.54));
+      const kickOut=Math.sin(Math.PI*clamp(dropped/.75));
+      const brake=Math.sin(Math.PI*clamp((dropped-.65)/(descent-.65)));
+      if(airborne>0 || shade.scale.x!==1)shade.scale.setScalar(.40+.60*(1-airborne));
       const frozen=robot.until>age;
       for(const cuff of drone.bindings){
         cuff.visible=frozen;
         if(frozen)cuff.scale.setScalar(reduced?1:1+.35*clamp(1-(program.hold-robot.until+age)/.15));
       }
-      if(!reduced && !frozen)body.position.y+=.065*Math.sin(robot.motion*3.1+age*(1-flight)+i);
-      const turn=smooth((age-3-i*.11)/.62);
+      if(!reduced && !frozen)body.position.y+=(1-airborne)*.065*Math.sin(robot.motion*3.1+age*(1-flight)+i);
+      const turn=smooth((age-arrival+.4-i*.11)/.62);
 
-      body.rotation.z=frozen?-.19:reduced?0:.032*Math.sin(robot.motion*2+i);
+      body.rotation.z=frozen?-.19:reduced?0:.032*Math.sin(robot.motion*2+i)*(1-airborne)+(i%2?1:-1)*.19*brake;
       // After immobilisation the entire wind-up is shown again, even on re-entry.
       const start=Math.max(arrival+3,robot.until)+i*.47;
       const elapsed=age-start;
@@ -136,18 +182,22 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,no
       }
       const aim=armed && drone.aim;
       face(body,mix(x,aim?aim.x:pilot.position.x,turn),mix(z,aim?aim.z:pilot.position.z,turn));
+      if(airborne>0){
+        const delta=body.rotation.y-carrierYaw;
+        body.rotation.y=carrierYaw+(1-airborne)*Math.atan2(Math.sin(delta),Math.cos(delta));
+      }
       drone.shotTime=release;
       const charge=armed?smooth((t+windup)/windup)*(1-smooth(t/.36)):0;
       const kick=armed?smooth(t/.065)*(1-smooth((t-.065)/.29)):0;
       const motion=reduced?0:1;
       const {chassis}=drone;
       chassis.position.z=motion*(.065*charge-.20*kick);
-      chassis.rotation.x=motion*(-.09*charge+.17*kick);
+      chassis.rotation.x=motion*(-.09*charge+.17*kick+.30*kickOut-.16*brake);
       hands.forEach((hand,j)=>{
         const side=j?1:-1;
-        hand.rotation.z=side*(frozen?.17:.025+.10*(1-turn)+motion*(.17*charge+.13*kick));
+        hand.rotation.z=side*(frozen?.17:.025+.10*(1-turn)+motion*(.17*charge+.13*kick-.36*airborne+.60*kickOut));
         hand.rotation.x=motion*(-.26*charge+.24*kick);
-        hooks[j].rotation.z=side*(frozen?-.22:motion*(.055-.54*charge+.18*kick));
+        hooks[j].rotation.z=side*(frozen?-.22:motion*(.055-.54*charge+.18*kick-.46*airborne+.76*kickOut));
       });
       const hit=age<flashUntil && i===lastTarget;
       eye.material.color.setRGB(1+.65*charge,.77+.60*charge,hit?1:.63+.47*charge);
@@ -187,8 +237,8 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,no
     reduceMotion=reduced;
     if(state.phase==='quiet'){
       if(!stage.meteorJournal?.finishedReading && !stage.meteorJournal?.read)return;
-      state.phase='arrival';lookAtArrival(x,z+3);changed();
-      notify('Западнее метеорита снижается самолёт экспедиции. С востока заходят пять «Захватов»!',4200);
+      state.phase='arrival';lookAtArrival(x+hoverX-2.3,hoverY-2.2,z+hoverZ);changed();
+      notify('Марья спрыгивает у метеорита. «Подкова» высаживает пятерых «Захватов»!',4200);
     }
     models??=buildRescueModels(group);
     const previousTime=state.time;
@@ -198,7 +248,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,no
       state.phase='fight';changed();
     }
     if(state.phase==='fight'){
-      state.robots.forEach(robot=>{if(robot.hp)robot.motion+=Math.max(0,state.time-Math.max(previousTime,robot.until))});
+      state.robots.forEach(robot=>{if(robot.hp)robot.motion+=Math.max(0,state.time-Math.max(previousTime,arrival,robot.until))});
     }
     display(reduced);
     if(previousTime<callEndsAt && state.time>=callEndsAt){
