@@ -1,4 +1,5 @@
-import { createMeadowDefense } from './quests/meadow-defense.js?v=5';
+import { createPlayerReturn } from './world/player-return.js';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=6';
 import { createMeteorJournal } from './quests/meteor-journal.js?v=5';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
@@ -18,7 +19,7 @@ import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=9
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=8';
 import { equipGatheringWand } from './gathering-wand.js?v=34';
-import { createPlayerPanel } from './player-panel.js?v=44';
+import { createPlayerPanel } from './player-panel.js?v=45';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=5';
@@ -61,6 +62,7 @@ const reducedHandMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const gathering=equipGatheringWand({character,camera,scene,renderer});
 player.position.set(0,0,6);let yaw=0,pitch=.23,third=true,selected=0;const physics=createPhysicsState();let jumpRequested=false;const keys={},ray=new THREE.Raycaster();let last=performance.now();
 const customizer=createCustomizer({character,canEdit:()=>stage.index===0,onOpen(){document.exitPointerLock?.();Object.keys(keys).forEach(k=>keys[k]=false);jumpRequested=false;dragging=false;},notify});
+let playerReturn;
 let scanner = null;
 const scanDialog = $('#scan-dialog');
 const scanStore = createScanStore(save => scanner?.sync(save));
@@ -218,6 +220,12 @@ function onCollect(mesh){
   if(bag.loadouts.build.tool==='wand')gathering.collect(mesh);
 }
 const panel=createPlayerPanel({bag,playerAccount,onEquipmentChange:refreshStrike,onOpen(){document.exitPointerLock?.();Object.keys(keys).forEach(k=>keys[k]=false);jumpRequested=false;dragging=false;},mission:()=>({text:currentQuestBrief(),progress:$('#quest-title').textContent+' · '+$('#count').textContent}),notify,camera:toggle,blocked:()=>modalOpen()||!$('#welcome').classList.contains('hidden')});
+playerReturn=createPlayerReturn({scene,player,setStability:panel.setStability,returnToGate(){
+  positionPlayerAtArrival(stage.index===0?2:3);
+  player.rotation.y=yaw;followState=createFollowState();
+  Object.assign(physics,createPhysicsState());jumpRequested=false;
+  Object.keys(keys).forEach(k=>keys[k]=false);panel.input.clear();
+}});
 $('#skill-slot').onclick = () => {
   if (!modalOpen() && $('#welcome').classList.contains('hidden')) openSkillList();
 };
@@ -226,7 +234,7 @@ const fieldDialog=$('#workshop-dialog');
 fieldDialog.querySelector('.paths-heading button').onclick=()=>fieldDialog.close();
 const restartDialog=$('#restart-dialog');
 let restartStage=null, extraDialog=null;
-function modalOpen(){return journalDialog.open||fieldDialog.open||skillList.open||scanDialog.open||extraDialog?.open||restartDialog.open||customizer.isOpen()||panel.isOpen()}
+function modalOpen(includeReturn=true){return (includeReturn && playerReturn?.active)||journalDialog.open||fieldDialog.open||skillList.open||scanDialog.open||extraDialog?.open||restartDialog.open||customizer.isOpen()||panel.isOpen()}
 
 const messageBox=$('#message');
 let messageTimer;
@@ -335,7 +343,7 @@ function enterIsland(next) {
   const site=LOCATIONS[stage.index].meteor;
   if(site){
     meteorJournal=createMeteorJournal({stage,site,box,player,pause:pauseForScanMenu,changed:update,notify});
-    meadowDefense=createMeadowDefense({stage,site,island,player,notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,
+    meadowDefense=createMeadowDefense({stage,site,island,player,notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onPlayerHit:playerReturn.hit,solids,
       lookAtArrival(x,z){yaw=Math.atan2(player.position.x-x,player.position.z-z);pitch=-.22}
     });
   }
@@ -536,6 +544,7 @@ function positionPlayerAtArrival(defaultZ){
   if (arrival?.pitch !== undefined) pitch=arrival.pitch;
 }
 function goToIsland(index, message){
+  playerReturn.reset();
   enterIsland(stages[index]);followState=createFollowState();
   positionPlayerAtArrival(index===0?2:3);
   Object.assign(physics,createPhysicsState());Object.keys(keys).forEach(k=>keys[k]=false);jumpRequested=false;selected=stage.repair?.axe?2:0;
@@ -613,7 +622,7 @@ document.addEventListener('mouseup',e=>{
 });
 renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('mousemove',e=>{if(processorLab?.wall.holding && !document.pointerLockElement)wallRay(e);if(mouseControlsCamera()){yaw-=e.movementX*.003;pitch=THREE.MathUtils.clamp(pitch+e.movementY*.003,-.7,1.1)}});
 addEventListener('keydown',e=>{
-  if(!$('#welcome').classList.contains('hidden'))return;
+  if(playerReturn.active || !$('#welcome').classList.contains('hidden'))return;
   if(e.code==='KeyP'){
     if(e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.isComposing||e.target?.closest?.('input,textarea,select,[contenteditable]'))return;
     if(customizer.isOpen()){e.preventDefault();customizer.close()}
@@ -675,6 +684,7 @@ addEventListener('keyup',e=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden)scanner?.cancel()});
 addEventListener('blur',()=>{processorLab?.wall.cancel();scanner?.cancel();resetBackPress();dragging=false;panel.input.clear();Object.keys(keys).forEach(k=>keys[k]=false);jumpRequested=false});
 function act(button){
+  if(playerReturn.active)return;
   if(panel.isBattle() && (workshop || forge || meadowDefense || bag.loadouts.battle.weapon) && button===0){battleStrike();return}
   if(panel.isBattle()){notify('Для строительства нажми L / Д или C + V.');return}
   if (button===0 && scanner?.interact('collect')) return;
@@ -796,7 +806,9 @@ let followState = createFollowState();
 function frame(now){
 requestAnimationFrame(frame);
 const dt=Math.min((now-last)/1000,.04);last=now;
-const active=$('#welcome').classList.contains('hidden')&&!modalOpen();
+const ready=$('#welcome').classList.contains('hidden')&&!modalOpen(false);
+if(ready && !document.hidden)playerReturn.tick(dt,reducedHandMotion.matches);
+const active=ready && !playerReturn.active;
 const previousX=player.position.x,previousZ=player.position.z;
 if(active && !workshop?.presenting()){
   const forward=Number(!!keys.KeyW)-Number(!!keys.KeyS),right=Number(!!keys.KeyD)-Number(!!keys.KeyA);
@@ -812,9 +824,10 @@ player.rotation.y=yaw;
 character.animate(dt,{dx:player.position.x-previousX,dz:player.position.z-previousZ,yaw,grounded:physics.grounded,velocity:physics.velocity,time:now/1000});
 const eye = player.position.clone().add(new THREE.Vector3(0,1.5,0));
 const look = new THREE.Vector3(-Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
-player.visible = third && followCamera(camera, eye, look,
+const outsideView=third || playerReturn.active;
+player.visible = outsideView && followCamera(camera, eye, look,
   [...solids, ...cameraObstacles], followState, dt);
-if (!third) {
+if (!outsideView) {
   camera.position.copy(eye);
   camera.lookAt(eye.clone().add(look));
 }
@@ -824,6 +837,7 @@ workshop?.tick(dt,active,reducedHandMotion.matches);
 if(showingGift){workshop.frameGift();player.visible=false}
 signalStation?.tick(dt,active,reducedHandMotion.matches);
 meadowDefense?.tick(dt,active && !document.hidden,reducedHandMotion.matches);
+if(playerReturn.active)player.visible=false;
 meteorJournal?.tick(active && !document.hidden);
 processorLab?.tick(active,dt,reducedHandMotion.matches);
 scanner?.update(now,active && !document.hidden && !third && !panel.isBattle(),reducedHandMotion.matches);
@@ -842,7 +856,7 @@ if(processorLab){
   processorLab.wall.showSample(!!nearbyWall && (nearbyWall.holding || nearbyWall.facesBoard(wallCaster.ray)));
 }
 const heldTool=nearbyWall?'wand':panel.isBattle()?bag.loadouts.battle.weapon:bag.loadouts.build.tool;
-gathering.update(dt,now/1000,{active,third:player.visible,combatWand,visible:!showingGift&&!!heldTool,tool:heldTool,dx:player.position.x-previousX,dz:player.position.z-previousZ,yaw,pitch,grounded:physics.grounded,reducedMotion:reducedHandMotion.matches});
+gathering.update(dt,now/1000,{active,third:player.visible,combatWand,visible:!playerReturn.active&&!showingGift&&!!heldTool,tool:heldTool,dx:player.position.x-previousX,dz:player.position.z-previousZ,yaw,pitch,grounded:physics.grounded,reducedMotion:reducedHandMotion.matches});
 if(nearbyWall?.holding)nearbyWall.move(wallRay(),gathering.tipPosition());
 if(!customizer.isOpen()){renderer.render(scene,camera);gathering.render()}customizer.render(dt,now/1000)}requestAnimationFrame(frame);
 
