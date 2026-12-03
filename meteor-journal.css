@@ -85,3 +85,35 @@
 
 .marya-call.below { transform: translateY(9px); }
 .marya-call.below::after { top: -6px; bottom: auto; transform: rotate(225deg); }
+
+/* The cover and the brass instrument share the olive leather and parchment palette of the camp. */
+#meteor-journal[data-locked]{width:min(720px,calc(100vw - 20px));padding:4px;background:#46513c;border:1px solid #ab9561;border-radius:12px;}
+.jl-panel{position:relative;padding:clamp(16px,3vw,32px);overflow:hidden;background:linear-gradient(120deg,#f7eed9,#e7dbc0);border-radius:8px;}
+.jl-heading{position:relative;display:grid;grid-template-columns:minmax(95px,29%) 1fr;align-items:center;gap:clamp(12px,3vw,24px);padding-right:22px;margin-bottom:16px;}
+.jl-heading img{width:100%;aspect-ratio:1;object-fit:contain;mix-blend-mode:multiply;border-radius:14%;mask-image:radial-gradient(ellipse closest-side,#000 78%,transparent 117%);}
+#meteor-journal .jl-heading h2{margin:0 0 10px;color:#364937;font:600 clamp(25px,4vw,38px)/1.05 Georgia,serif;}
+.jl-heading p{margin:0;color:#3c392e;font:clamp(14px,2.2vw,18px)/1.45 Georgia,serif;}
+#meteor-journal .jl-close{position:absolute;right:-6px;top:-8px;border:0;background:none;color:#4c5346;font:28px/1 sans-serif;padding:5px 9px;}
+.jl-console{position:relative;padding:clamp(14px,3vw,26px);background:linear-gradient(145deg,#354b47,#263b3a 55%,#283934);border:2px solid #8e815d;border-radius:12px;box-shadow:inset 0 0 0 2px #4d6053,0 4px 9px #302d1b35;color:#fff5d8;}
+.jl-console::before,.jl-console::after{content:"";position:absolute;right:9px;width:5px;height:5px;border-radius:50%;background:linear-gradient(145deg,#ddc587 0 43%,#675937 46% 56%,#bdaa77 60%);box-shadow:0 1px 2px #151d1b;}
+.jl-console::before{top:9px}.jl-console::after{bottom:9px}
+.jl-readout{display:flex;align-items:center;gap:8px;min-height:1.7em;font:600 14px/1.25 system-ui,sans-serif;}
+.jl-lamp{width:9px;height:9px;border-radius:50%;flex:none;background:#e2bf74;box-shadow:0 0 8px #e2bf7466;}
+.jl-panel[data-result=error] .jl-lamp{background:#ffab8e;}
+.jl-panel[data-result=success] .jl-lamp{background:#9aeec1;box-shadow:0 0 12px #87f6bd;}
+.jl-row{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:clamp(3px,.7vw,7px);padding:10px 0 18px;}
+#meteor-journal .jl-row button{padding:0;aspect-ratio:.83;min-width:0;color:#738880;background:#1c2e2d;border:1px solid #596c60;box-shadow:inset 0 3px 5px #101d1c;border-radius:5px;font:600 clamp(19px,3.5vw,31px)/1 monospace;touch-action:none;user-select:none;}
+#meteor-journal .jl-row button[aria-pressed=true]{outline:2px solid #dfc484;outline-offset:1px;}
+#meteor-journal .jl-row button[data-filled=true],#meteor-journal .jl-palette button,.jl-ghost{color:#fff2cd;background:linear-gradient(145deg,#697a61,#4a6156);border:1px solid #adbb97;border-bottom:4px solid #344e46;box-shadow:inset 0 1px #ccd3a680,0 3px 4px #09151355;text-shadow:0 1px #28392c;cursor:grab;}
+#meteor-journal .jl-row .jl-over{outline:3px solid #a1edce;outline-offset:0;}
+.jl-controls{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #5b6d5c;padding-top:14px;gap:12px;}
+.jl-palette{display:flex;gap:10px;}
+#meteor-journal .jl-palette button,.jl-ghost{width:48px;height:48px;font:700 29px/1 monospace;border-radius:7px;text-align:center;user-select:none;touch-action:none;}
+.jl-ghost{position:fixed;display:grid;place-items:center;pointer-events:none;z-index:4;transform:translate(-50%,-60%) rotate(-7deg) scale(1.08);box-shadow:4px 9px 16px #1119;}
+#meteor-journal .jl-check{background:#ebd39d;color:#293c35;border-color:#eddda9;border-bottom:3px solid #a79366;padding:11px 16px;}
+#meteor-journal .jl-panel button:focus-visible{outline:3px solid #dec283;outline-offset:2px;}
+.jl-panel[data-result=success] .jl-row button{animation:jl-release .5s ease-out;}
+@keyframes jl-release{50%{filter:brightness(1.45);transform:translateY(-2px)}}
+.jl-help{font:13px/1.45 system-ui,sans-serif;color:#585743;margin:13px 2px 0;}
+@media(max-width:480px){.jl-heading{grid-template-columns:70px 1fr;gap:10px;padding-right:15px}.jl-row{gap:3px}.jl-console{padding:13px 9px}.jl-heading p{font-size:14px}.jl-row button{min-height:34px}.jl-controls{padding-inline:3px}}
+@media(prefers-reduced-motion:reduce){.jl-panel[data-result=success] .jl-row button{animation:none}.jl-ghost{transform:translate(-50%,-50%)}}

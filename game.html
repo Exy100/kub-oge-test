@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>КУБ · маленький мир больших идей</title><link rel="stylesheet" href="style.css?v=50"><link rel="stylesheet" href="forge-diagnostic.css?v=2"><link rel="stylesheet" href="meteor-journal.css?v=2"></head><body><canvas id="world"></canvas><header><a class="brand" href="./"><span>◈</span> КУБ<span class="tag">тестовая версия</span></a><div id="location-banner" hidden><span class="location-plaque"></span></div></header><aside id="quest-panel" class="mission" aria-labelledby="quest-title">
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>КУБ · маленький мир больших идей</title><link rel="stylesheet" href="style.css?v=50"><link rel="stylesheet" href="forge-diagnostic.css?v=2"><link rel="stylesheet" href="meteor-journal.css?v=3"></head><body><canvas id="world"></canvas><header><a class="brand" href="./"><span>◈</span> КУБ<span class="tag">тестовая версия</span></a><div id="location-banner" hidden><span class="location-plaque"></span></div></header><aside id="quest-panel" class="mission" aria-labelledby="quest-title">
   <div class="quest-heading"><button id="reset" type="button" tabindex="-1" aria-label="Начать этап заново" title="Начать этап заново" aria-haspopup="dialog" aria-controls="restart-dialog">↻</button><button id="quest-close" type="button" aria-label="Закрыть задание" title="Закрыть задание"><span aria-hidden="true">×</span></button><div class="eyebrow">Остров 01</div><h1 id="quest-title">Солнечная арка</h1></div>
   <canvas id="quest-diagram" width="960" height="540" aria-hidden="true"></canvas>
   <div class="quest-instructions">
@@ -25,6 +25,22 @@
 </dialog>
 <button id="field-action" type="button" hidden></button>
 <dialog id="meteor-journal" aria-labelledby="mj-title">
+  <section class="jl-panel" aria-labelledby="jl-title" hidden>
+    <div class="jl-heading">
+      <img src="assets/meteor/journal/clasp.webp" alt="Латунная застёжка на полевом дневнике Марьи">
+      <div><h2 id="jl-title">Кодовый замок</h2>
+        <p>Переведите число <strong>512</strong> из десятичной системы счисления в двоичную и напишите результат.</p></div>
+      <button type="button" class="jl-close" aria-label="Закрыть замок">×</button>
+    </div>
+    <div class="jl-console">
+      <div class="jl-readout"><span class="jl-lamp" aria-hidden="true"></span><span class="jl-status" role="status">Замок закрыт</span></div>
+      <div class="jl-row" role="group" aria-label="Разряды двоичного ответа"></div>
+      <div class="jl-controls"><div class="jl-palette" role="group" aria-label="Кубики для ответа">
+        <button type="button" data-bit="0" aria-label="Вставить ноль">0</button><button type="button" data-bit="1" aria-label="Вставить единицу">1</button>
+      </div><button type="button" class="jl-check">Проверить код</button></div>
+    </div>
+    <p class="jl-help">Перетаскивай кубики в ячейки или выбери ячейку и введи 0 или 1 с клавиатуры.</p>
+  </section>
   <div class="mj-binding">
     <div class="mj-mast"><span>Полевой дневник экспедиции</span><button type="button" class="mj-close" aria-label="Закрыть дневник">×</button></div>
     <h2 id="mj-title">Камень, которого не было на Земле</h2>
@@ -107,4 +123,4 @@
   </section>
 </dialog>
 <script type="importmap">{"imports":{"./world/board-material.js":"./world/board-material.js?v=2","./locations/processor-lab.js":"./locations/processor-lab.js?v=2"}}</script>
-<script type="module" src="game.js?v=170"></script></body></html>
+<script type="module" src="game.js?v=171"></script></body></html>

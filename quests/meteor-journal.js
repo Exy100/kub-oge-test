@@ -1,3 +1,4 @@
+import {createJournalLock} from './journal-lock.js';
 import { TK501_NAME } from '../catalog/tk-501.js';
 import { MEMORY_PULSE } from '../catalog/memory-pulse.js';
 const pages=[
@@ -22,6 +23,10 @@ export function createMeteorJournal({stage,fracture,journal,player,plastic,pause
   const body=dialog.querySelector('.mj-entry'), picture=dialog.querySelector('.mj-art');
   const title=dialog.querySelector('.mj-page-title'), counter=dialog.querySelector('.mj-count');
   const prev=dialog.querySelector('.mj-prev'), next=dialog.querySelector('.mj-next');
+  const lock=createJournalLock(dialog,state,openPages);
+  function openPages(){
+    lock.showPages();render();dialog.querySelector('.mj-close').focus();changed();
+  }
   let clip;
   function stopSound(){
     clip?.pause();
@@ -122,15 +127,18 @@ export function createMeteorJournal({stage,fracture,journal,player,plastic,pause
       fracture.inspect();
       narrate(line);notify('Навигатор: '+line,6200);
     }else{
-      pause();render();dialog.showModal();dialog.querySelector('.mj-close').focus();
+      pause();
+      dialog.showModal();
+      if(state.lockUnlocked || state.opened || state.page>0 || state.read || state.finishedReading)openPages();
+      else lock.show();
     }
     prompt.hidden=true;return true;
   }
   prev.onclick=()=>turn(-1);next.onclick=()=>turn(1);
   dialog.querySelector('.mj-close').onclick=()=>dialog.close();
-  dialog.onclose=stopSound;
+  dialog.onclose=()=>{lock.close();stopSound()};
   dialog.onkeydown=e=>{
-    if(e.target.matches('input'))return;
+    if(dialog.hasAttribute('data-locked') || e.target.matches('input'))return;
     if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
       e.preventDefault();turn(e.key==='ArrowLeft'?-1:1);
       if(document.activeElement===prev && prev.disabled)next.focus();
@@ -153,7 +161,7 @@ export function createMeteorJournal({stage,fracture,journal,player,plastic,pause
     }
   },dispose(){
     prompt.hidden=true;prompt.onclick=null;
-    stopSound();dialog.close();dialog.onkeydown=dialog.onclose=null;
+    lock.dispose();stopSound();dialog.close();dialog.onkeydown=dialog.onclose=null;
     prev.onclick=next.onclick=dialog.querySelector('.mj-close').onclick=null;
     body.replaceChildren();
   }};

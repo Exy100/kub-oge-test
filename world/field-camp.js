@@ -147,6 +147,11 @@ export function buildFieldCamp({island,box,obstacles,x,z}){
     return vec(bx+(u-.5)*.515,.933+.047*curl*curl,bz+(v-.5)*.623-.016*curl);
   });
   block(bx+.17,.937,bz,.027,.012,.627,binding);
+  // Brass clasp on the cover strap, with two pins and a dark inset keyway.
+  const brass=finish(0xba9252,{metalness:.48,roughness:.43});
+  block(bx+.17,.947,bz-.06,.096,.022,.106,brass);
+  block(bx+.17,.960,bz-.055,.017,.006,.037,iron);
+  for(const dx of [-.032,.032])rod(vec(bx+.17+dx,.958,bz-.09),vec(bx+.17+dx,.964,bz-.09),.006,paper);
   const pencilStart=vec(bx-.18,.95,bz+.19),pencilEnd=vec(bx+.19,.95,bz+.13);
   rod(pencilStart,pencilEnd,.012,pencil);
   const tip=pencilStart.clone().sub(pencilEnd).normalize();
