@@ -6,7 +6,8 @@ import {createMeadowPlastic} from '../quests/meadow-plastic.js';
 test('plastic stays in the world when the bag is full and only uncollected pieces return',()=>{
   const state={time:12},parent=new T.Group(),player={position:new T.Vector3()};
   let room=false,sounds=0;
-  const load=group=>createMeadowPlastic(state,group,player,()=>room,()=>sounds++,()=>{});
+  const releases=[];
+  const load=group=>createMeadowPlastic(state,group,player,()=>room,()=>sounds++,()=>{},id=>releases.push(id));
   const plastic=load(parent);
   const counts=[];
   for(let i=0;i<5;i++){
@@ -27,4 +28,5 @@ test('plastic stays in the world when the bag is full and only uncollected piece
   assert.equal(resumed.nearest(),null);
   player.position.x=8;resumed.take();
   assert.equal(state.plasticDrops.filter(d=>d.collected).length,3);
+  assert.deepEqual(releases,['plastic','plastic']);
 });
