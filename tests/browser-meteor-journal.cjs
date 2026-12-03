@@ -444,6 +444,19 @@ const {chromium} = require('playwright');
     await page.evaluate(()=>advance(50));
     assert.equal(await page.evaluate(i=>gripperAngles()[i],held),heldAngle);
     assert.equal((await page.evaluate(()=>battle())).robots[held].motion,cast.robots[held].motion);
+    const footprints=await page.evaluate(()=>['contact-plates','contact-bases'].map(name=>{
+      const mesh=islandForTest().getObjectByName(name);
+      mesh.geometry.computeBoundingBox();
+      const matrix=mesh.matrix.clone();
+      return Array.from({length:mesh.count},(_,i)=>{
+        mesh.getMatrixAt(i,matrix);
+        const {min,max}=mesh.geometry.boundingBox.clone().applyMatrix4(matrix);
+        return [min.x,min.z,max.x,max.z];
+      });
+    }));
+    const cells=[[-1.5,0,-.5,1],[-.5,0,.5,1],[.5,0,1.5,1],
+                 [-1.5,1,-.5,2],[-.5,1,.5,2],[.5,1,1.5,2]];
+    assert.deepEqual(footprints,[cells,cells],'deployed faces and bases fill six adjacent unit cells');
     assert.deepEqual((await clamps())[held],[0,0],'both wrist clamps are closed during the hold');
     if(process.env.DEFENSE_SHOT)writeFileSync(process.env.DEFENSE_SHOT+'-capture.jpg',Buffer.from(await page.evaluate(()=>photo('capture')),'base64'));
     await page.evaluate(()=>advance(130));
