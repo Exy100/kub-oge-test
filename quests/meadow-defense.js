@@ -4,7 +4,8 @@ import {createMeadowSight} from './meadow-sight.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {inWandArc} from './workshop.js?v=25';
-import {buildRescueModels} from '../world/meadow-rescue-models.js?v=12';
+import {poseClamp} from '../world/memory-pulse.js?v=2';
+import {buildRescueModels} from '../world/meadow-rescue-models.js?v=13';
 
 import { MEMORY_PULSE as program, insideMemoryField } from '../catalog/memory-pulse.js';
 
@@ -195,10 +196,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
       const brake=Math.sin(Math.PI*clamp((dropped-.65)/(descent-.65)));
       if(airborne>0 || shade.scale.x!==1)shade.scale.setScalar(.40+.60*(1-airborne));
       const frozen=robot.until>age;
-      for(const cuff of drone.bindings){
-        cuff.visible=frozen;
-        if(frozen)cuff.scale.setScalar(reduced?1:1+.35*clamp(1-(program.hold-robot.until+age)/.15));
-      }
+      for(const cuff of drone.bindings)poseClamp(cuff,robot.until-age,reduced);
       if(!reduced && !frozen)body.position.y+=(1-airborne)*.065*Math.sin(robot.motion*3.1+age*(1-flight)+i);
       const turn=smooth((age-arrival+.4-i*.11)/.62);
 

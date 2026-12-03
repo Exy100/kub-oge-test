@@ -14,3 +14,21 @@ test('Marya locks three cells across and two ahead, including their perimeter, a
     for(const [side,forward] of [[-1.501,1],[1.501,1],[0,-.001],[0,2.001]])assert.equal(inside(side,forward),false);
   }
 });
+
+test('brass jaws close, release, and stay steady in reduced motion',async()=>{
+  const {poseClamp}=await import('../world/memory-pulse.js');
+  const cuff={children:[{position:{}},{position:{}}]};
+  function gap(remaining,reduced=false){
+    poseClamp(cuff,remaining,reduced);
+    assert.ok(cuff.visible);
+    assert.equal(cuff.children[0].position.z,-cuff.children[1].position.z);
+    return cuff.children[0].position.z;
+  }
+  assert.ok(gap(5)>gap(4.90));
+  assert.equal(gap(4),0);
+  assert.ok(gap(.1)>0);
+  assert.equal(gap(5,true),0);
+  assert.equal(gap(.1,true),0);
+  poseClamp(cuff,0,false);
+  assert.equal(cuff.visible,false);
+});

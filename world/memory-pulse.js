@@ -1,49 +1,30 @@
 import * as T from '../vendor/three.module.js';
 import { MEMORY_PULSE as pulse, pulsePosition } from '../catalog/memory-pulse.js';
 
-function memorySurface(){
-  const canvas=document.createElement('canvas'),size=128;
-  canvas.width=pulse.columns*size;canvas.height=pulse.rows*size;
-  const c=canvas.getContext('2d');
-  for(let y=0;y<pulse.rows;y++)for(let x=0;x<pulse.columns;x++){
-    c.save();c.translate(x*size,y*size);
-    const glass=c.createLinearGradient(0,0,size,size);
-    glass.addColorStop(0,'#227e688a');glass.addColorStop(.48,'#39c58365');glass.addColorStop(1,'#11614d99');
-    c.fillStyle=glass;c.fillRect(2,2,124,124);
-    c.lineWidth=1;c.strokeStyle='#a5ffd771';c.strokeRect(5.5,5.5,117,117);
-    // Fine copper-board traces and six distinct address marks under the glass.
-    for(let n=0;n<3;n++){
-      const d=n*8;
-      c.strokeStyle='#aeffcf74';c.beginPath();c.moveTo(10,78+d);c.lineTo(24+d,78+d);
-      c.lineTo(45+d,57+d);c.lineTo(63+d,57+d);c.stroke();
-      c.fillStyle='#c5f5c6';c.fillRect(63+d,56+d,2,2);
-    }
-    for(let n=0;n<3;n++){
-      c.fillStyle=((y*pulse.columns+x)>>n)&1?'#b6ffd6':'#46796d';
-      c.fillRect(84+n*8,108,5,3);
-    }
-    c.strokeStyle='#c1ffdf';c.lineWidth=3;
-    for(let i=0;i<4;i++){
-      c.beginPath();c.moveTo(9,24);c.lineTo(9,9);c.lineTo(24,9);c.stroke();
-      c.translate(size,0);c.rotate(Math.PI/2);
-    }
-    c.restore();
-  }
-  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;return map;
-}
+const clamp01 = value => Math.min(1, Math.max(0, value));
+const ease = value => { const t = clamp01(value); return t*t*(3-2*t) };
 
 export function buildMemoryPulse(parent){
   const field=new T.Group();field.name='memory-field';parent.add(field);
-  function floor(width,depth,material,height){
-    const mesh=new T.Mesh(new T.PlaneGeometry(width,depth),material);
-    mesh.rotation.x=-Math.PI/2;mesh.position.set(0,height,pulse.rows/2);field.add(mesh);
+  const map=new T.TextureLoader().load(new URL('../assets/meteor/magnetic-contact.webp',import.meta.url).href);
+  map.colorSpace=T.SRGBColorSpace;
+  map.anisotropy=4;
+  const face=new T.PlaneGeometry(.96,.96).rotateX(-Math.PI/2);
+  function array(name,geometry,material){
+    const mesh=new T.InstancedMesh(geometry,material,pulse.columns*pulse.rows);
+    mesh.name=name;
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    // These instances deploy from a thin line into the full six-cell rectangle.
+    mesh.frustumCulled=false;
+    field.add(mesh);
     return mesh;
   }
-  const tiles=floor(pulse.columns,pulse.rows,new T.MeshBasicMaterial({map:memorySurface(),transparent:true,depthWrite:false}),pulse.height);
-  const wave=floor(pulse.columns-.055,.065,new T.MeshBasicMaterial({color:0xbcffda,transparent:true,depthWrite:false}),pulse.height+.009);
-  const contact=new T.Mesh(new T.RingGeometry(.79,1,20),new T.MeshBasicMaterial({
-    color:0xc3ffcb,transparent:true,depthWrite:false}));
-  contact.rotation.x=-Math.PI/2;contact.position.set(0,pulse.height+.013,1.35);field.add(contact);
+  const rims=array('contact-bases',new T.BoxGeometry(.96,.045,.96),
+    new T.MeshStandardMaterial({color:0x4b473e,roughness:.62}));
+  const plates=array('contact-plates',face,new T.MeshStandardMaterial({map,roughness:.62,metalness:.17}));
+  plates.receiveShadow=true;
+  const lamps=array('contact-indicators',new T.PlaneGeometry(.35,.065).rotateX(-Math.PI/2),
+    new T.MeshBasicMaterial({color:0x9fffd5}));
   const orb=new T.Mesh(new T.IcosahedronGeometry(.22,1),new T.MeshStandardMaterial({
     color:0x204a43,metalness:.35,roughness:.34,flatShading:true}));
   orb.name='memory-core';field.add(orb);
@@ -68,33 +49,65 @@ export function buildMemoryPulse(parent){
       }
       if(trail.visible)trail.instanceMatrix.needsUpdate=true;
     }
-    // A quiet address preview precedes execution. The crest runs across the
-    // glass on impact, while all six cells are locked by the same command.
-    const fade=Math.min(1,Math.max(0,(pulse.hold-after)/.35));
-    tiles.material.opacity=(u<1?.18+.15*u:.78+(reduced?0:.22*Math.max(0,1-after/.4)))*fade;
-    contact.visible=!reduced && after>=0 && after<.25;
-    if(contact.visible){
-      contact.scale.setScalar(.16+after*1.85);
-      contact.material.opacity=.84*(1-after/.25);
+    const remaining=pulse.hold-after;
+    rims.visible=plates.visible=after>=0;
+    const closing=reduced?1:ease(after/.22)*ease(remaining/.28);
+    const level=u<1?.24+.32*clamp01(u):reduced?1:.78+.22*(1-ease(after/.45));
+    lamps.material.color.setHex(0xa2ffcf).multiplyScalar(level);
+    for(let i=0;i<plates.count;i++){
+      const x=i%pulse.columns-(pulse.columns-1)/2;
+      const z=Math.floor(i/pulse.columns)+.5;
+      // Expand in place at ground level; the centre strip also serves as the landing marker.
+      pose.position.set(x,.023,z);
+      pose.scale.set(1,1,.09+.91*closing);
+      pose.updateMatrix();rims.setMatrixAt(i,pose.matrix);
+      pose.position.y=.047;
+      pose.updateMatrix();plates.setMatrixAt(i,pose.matrix);
+      pose.position.y=.049;
+      pose.scale.set(1,1,1);
+      pose.updateMatrix();lamps.setMatrixAt(i,pose.matrix);
     }
-    wave.visible=!reduced && after>=0 && after<.28;
-    if(wave.visible){
-      const sweep=after/.28;
-      wave.position.z=.034+(pulse.rows-.068)*sweep;
-      wave.material.opacity=.94*(1-sweep*sweep);
-    }
+    for(const mesh of [rims,plates,lamps])mesh.instanceMatrix.needsUpdate=true;
   }
   return {field,update};
 }
 
-export function clawBindings(hooks,geometry,material){
+// One bevelled brass jaw and inset status lens, shared across all ten wrists.
+export function buildClampJaw(baked){
+  const jaw=baked((piece,plate)=>{
+    plate([[-.192,-.055],[-.168,-.079],[.168,-.079],[.192,-.055],
+      [.192,.049],[.162,.076],[-.162,.076],[-.192,.049]],.116,.163,0xc79955,.009);
+    for(const side of [-1,1]){
+      piece(side*.171,0,.068,.051,.127,.133,0xac803f);
+      piece(side*.149,.018,.178,.027,.027,.011,0x554839);
+    }
+    piece(0,0,.177,.237,.064,.013,0x383d36);
+    piece(0,0,.186,.193,.030,.009,0xa2ffcf);
+  });
+  return jaw;
+}
+
+export function clawBindings(hooks,jaw){
   return hooks.map((hook,i)=>{
     const cuff=new T.Group();
+    cuff.name='magnetic-clamp';
     cuff.position.set((i?1:-1)*.005,-.115,.025);
-    for(let j=0;j<2;j++){
-      const half=new T.Mesh(geometry,material);half.rotation.set(Math.PI/2,0,j*Math.PI);
-      cuff.add(half);
-    }
-    hook.add(cuff);return cuff;
+    const front=jaw.clone(),back=jaw.clone();
+    // Cosmetic attachments must not enlarge the drone's combat hitbox.
+    front.raycast=back.raycast=()=>{};
+    back.rotation.y=Math.PI;
+    cuff.add(front,back);
+    cuff.visible=false;
+    hook.add(cuff);
+    return cuff;
   });
+}
+
+export function poseClamp(cuff,remaining,reduced){
+  cuff.visible=remaining>0;
+  if(!cuff.visible)return;
+  const locked=reduced?1:ease((pulse.hold-remaining)/.18)*ease(remaining/.22);
+  const gap=.10*(1-locked);
+  cuff.children[0].position.z=gap;
+  cuff.children[1].position.z=-gap;
 }
