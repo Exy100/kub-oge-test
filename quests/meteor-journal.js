@@ -1,6 +1,6 @@
 import {createJournalLock} from './journal-lock.js';
 import { TK501_NAME } from '../catalog/tk-501.js';
-import { MEMORY_PULSE } from '../catalog/memory-pulse.js';
+import { MEMORY_PULSE } from '../catalog/memory-pulse.js?v=2';
 const pages=[
   {title:'Три дня назад',art:'fall',alt:'На таёжной поляне над следом удара возвышается фиолетовый метеорит.',
     note:'«Я проснулась оттого, что в палатке стало светло. На секунду я увидела каждую сосну. Потом свет погас. И только тогда пришёл грохот».',
@@ -16,7 +16,7 @@ const pages=[
     finding:'Теперь понятно, зачем им кристалл. На такой подложке в чипе хватит места для скрытой схемы. Устройство будет работать как обычно, а тот, кто спрятал схему, сможет тайно отдавать ему команды издалека. Деталь для одной станции ещё можно отозвать. Если чипы разойдутся по магазинам и мастерским, как мы потом найдём всех покупателей? — Марья'},
 ];
 
-export function createMeteorJournal({stage,fracture,journal,player,plastic,pause,changed,notify,narrate}){
+export function createMeteorJournal({stage,fracture,journal,player,pause,changed,notify,narrate}){
   const state=stage.meteorJournal??={page:0,inspected:false,read:false,zoom:2,turned:false};
   const dialog=document.querySelector('#meteor-journal');
   const prompt=document.querySelector('#field-action');
@@ -52,7 +52,6 @@ export function createMeteorJournal({stage,fracture,journal,player,plastic,pause
     return player.position.y<2.5 && Math.hypot(player.position.x-point.x,player.position.z-point.z)<radius;
   }
   function target(){
-    if(plastic().nearest())return 'plastic';
     if(near(fracture.position,2.5))return 'chip';
     if(near(journal.position,1.65))return 'journal';
     return null;
@@ -118,7 +117,6 @@ export function createMeteorJournal({stage,fracture,journal,player,plastic,pause
   function interact(){
     if(dialog.open)return false;
     const which=target();if(!which)return false;
-    if(which==='plastic'){plastic().take();changed();return true}
     if(which==='chip'){
       if(!state.inspected){state.inspected=true;changed()}
       const knowsMarya=state.opened || state.page>0 || state.read || state.finishedReading;
@@ -146,8 +144,12 @@ export function createMeteorJournal({stage,fracture,journal,player,plastic,pause
   };
   prompt.onclick=interact;
   return {brief,interact,tip(){
+    if(stage.defense?.plasticDrops?.some(drop=>!drop.collected))return 'Чтобы собрать пластик, экипируй жезл сбора в режиме сборки, наведи прицел на блок и нажми ЛКМ.';
     if(stage.defense?.phase==='won')return 'За метеоритом слева — проход на Остров трёх арок.';
-    if(state.read)return MEMORY_PULSE.description+` ${TK501_NAME} скованы 5 секунд. L — бой, ЛКМ или 1 — удар.`;
+    if(state.read){
+      const {weaponType,name,description,hold}=MEMORY_PULSE;
+      return `Тип оружия Марьи — ${weaponType.name}. ${weaponType.description} Эффект «${name}». ${description} ${TK501_NAME} скованы ${hold} секунд. L — бой, ЛКМ или 1 — удар.`;
+    }
     if(state.inspected || state.page>0)return 'Дневник лежит на ящике под боковым навесом палатки у дуба.';
     return 'Со стороны ворот видна светлая выемка. Подойди и рассмотри её края.';
   },inspectionView:fracture.view,tick(active,dt,reduced,moving){
@@ -156,7 +158,7 @@ export function createMeteorJournal({stage,fracture,journal,player,plastic,pause
     const which=active && !fracture.inspecting && target();
     prompt.hidden=!which;
     if(which){
-      const label=which==='plastic'?'E · Подобрать пластик':which==='chip'?'E · Осмотреть скол':'E · Прочитать дневник';
+      const label=which==='chip'?'E · Осмотреть скол':'E · Прочитать дневник';
       if(prompt.textContent!==label)prompt.textContent=label;
     }
   },dispose(){
