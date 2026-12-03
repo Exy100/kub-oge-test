@@ -6,7 +6,7 @@ import {createTurtleMechanic} from '../world/turtle-mechanic.js?v=4';
 import {pcParts} from '../catalog/pc-parts.js';
 import {workshopModels} from '../world/repair-models.js?v=9';
 
-import {adjacentCells,createBugEncounter} from '../world/bug-encounter.js?v=4';
+import {adjacentCells,createBugEncounter} from '../world/bug-encounter.js?v=5';
 
 const puzzles = [
   {enemy:orangeBug, color:'оранжевого', parts:[0,1], lines:[

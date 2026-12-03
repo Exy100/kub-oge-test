@@ -27,7 +27,7 @@ export function adjacentCells(a,b){
 export function createBugEncounter(index,{g,walk,pose,alert},center,clear=()=>true,trail){
   const green=index===1, patrol=createBugPatrol(index,trail);
   let distance=0,clock=0,ready=true,hold=0,duration=0,bearing=0,impact=false;
-  let hop=null,shove=null,bracing=false;
+  let hop=null,shove=null,bracing=false,pendingShove=false;
   // Retrace each clear landing segment before joining the patrol. A second
   // jump can interrupt the walk back without snapping to the original trail.
   const returnPath=[];
@@ -46,13 +46,13 @@ export function createBugEncounter(index,{g,walk,pose,alert},center,clear=()=>tr
     return dx*dx+dz*dz<1e-8?g.rotation.y:Math.atan2(dx,dz);
   }
   function angleTo(yaw){return Math.atan2(Math.sin(yaw-g.rotation.y),Math.cos(yaw-g.rotation.y))}
-  function updateFacing(player,dt,reduced){
+  function updateFacing(player,dt,reduced,trackPlayer=false){
     const near=adjacentCells(player,g.position);
-    const target=near?towards(player):routeYaw;
+    const target=near || trackPlayer?towards(player):routeYaw;
     const delta=angleTo(target);
     const step=dt*(green?14:11);
     g.rotation.y+=Math.max(-step,Math.min(step,delta));
-    if(near)bearing=Math.max(-1.25,Math.min(1.25,angleTo(target)));
+    if(near || trackPlayer)bearing=Math.max(-1.25,Math.min(1.25,angleTo(target)));
     alert.update(near,dt,reduced);
   }
   function notice(player,hit){
@@ -62,17 +62,13 @@ export function createBugEncounter(index,{g,walk,pose,alert},center,clear=()=>tr
   function hit(player,hitNumber){
     notice(player,true);
     if(hitNumber%(green?2:3)!==0)return;
+    if(!green){pendingShove=true;return}
     const dx=g.position.x-player.x,dz=g.position.z-player.z;
     const away=dx||dz?Math.atan2(dx,dz):g.rotation.y;
-    if(green){
-      const start=g.position.clone(),end=landing(start,away,clear);
-      hop={start,end,time:0};
-      if(start.distanceToSquared(end)>.000001)returnPath.push(start);
-      return end;
-    }
-    bracing=true;
-    const cells=Math.random()<.5?2:3;
-    shove={vx:-Math.sin(away)*cells/shoveSeconds,vz:-Math.cos(away)*cells/shoveSeconds,left:shoveSeconds};
+    const start=g.position.clone(),end=landing(start,away,clear);
+    hop={start,end,time:0};
+    if(start.distanceToSquared(end)>.000001)returnPath.push(start);
+    return end;
   }
   function shoveVelocity(dt){
     if(!shove || dt<=0)return null;
@@ -93,18 +89,36 @@ export function createBugEncounter(index,{g,walk,pose,alert},center,clear=()=>tr
   let returnStride=0;
   function update(dt,player,reduced){
     const range=Math.hypot(player.x-g.position.x,player.z-g.position.z);
+    const inReach=range<3.25 && player.y<2.2;
     if(range>4.9)ready=true;
-    if(ready && range<3.25 && player.y<2.2 && !hold)notice(player,false);
+    if(ready && inReach && !hold)notice(player,false);
+    const guarding=!green && !ready && player.y<2.2;
+    if(pendingShove){
+      // Aim at the current position; the player can circle during the turn.
+      updateFacing(player,dt,reduced,true);
+      pose(.8,bearing,false,0,g.position.y);
+      if(Math.abs(angleTo(towards(player)))<1e-5){
+        pendingShove=false;bracing=true;impact=false;hold=duration=.48;
+        const speed=(Math.random()<.5?2:3)/shoveSeconds;
+        shove={vx:Math.sin(g.rotation.y)*speed,vz:Math.cos(g.rotation.y)*speed,left:shoveSeconds};
+      }
+      return;
+    }
     if(hold>0){
       const pause=Math.min(dt,hold);hold-=pause;dt-=pause;
       advanceHop(pause,reduced);
-      updateFacing(player,pause,reduced);
+      updateFacing(player,pause,reduced,guarding || (!green && (impact || bracing)));
       const t=1-hold/duration;
       const weight=reduced?.8:Math.min(1,.3+t*4,.30+(1-t)*3);
       const recoil=impact && !reduced ? Math.max(0,1-t*2.5) : 0;
       const thrust=bracing && !reduced?Math.sin(Math.PI*Math.min(1,t*2.2)):0;
       pose(weight,bearing,false,recoil-1.6*thrust,g.position.y);
       if(dt===0)return;
+    }
+    if(guarding){
+      updateFacing(player,dt,reduced,true);
+      pose(.65,bearing,false,0,g.position.y);
+      return;
     }
     while(returnPath.length){
       const target=returnPath[returnPath.length-1];
