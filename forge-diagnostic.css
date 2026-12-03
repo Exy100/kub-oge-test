@@ -88,3 +88,62 @@
 #workshop-dialog:has(.forge-diagnostic) .paths-heading h2 {color:#d2e7e3}
 #workshop-dialog:has(.forge-diagnostic) .paths-heading button {background:#324b50;color:#eff9f6}
 .forge-diagnostic h3:focus {outline:none}
+
+.book-index,.book-footer,.ref-byte {display:flex;gap:.35rem;align-items:center}
+.book-index {margin:.8rem 0 1.1rem}
+.counter-book .book-index button {flex:1;min-width:0;padding:.5rem .1rem;background:#213a40;color:#cbe2df;border:1px solid #64827f;font-family:monospace}
+.counter-book .book-index button[aria-current=page] {background:#e6ba83;color:#182b30;box-shadow:inset 0 -3px #b97c42}
+.counter-book button:disabled {opacity:.48;cursor:default}
+.book-footer {margin-top:1rem;border-top:1px solid #52716e;padding-top:.8rem;justify-content:space-between}
+.book-footer span {font: .8rem monospace;color:#cadbd4;text-align:center}
+.ref-byte b {flex:1;text-align:center;max-width:3rem;padding:.4rem 0;background:#25464c;color:#cdf0db;border:1px solid #658785;border-bottom-width:3px;border-radius:3px;font-family:monospace}
+.memory-reference table {width:100%;border-collapse:collapse;margin:.75rem 0;font-size:.94rem;text-align:left;font-variant-numeric:tabular-nums}
+.memory-reference caption {text-align:left;font-weight:bold;padding:.4rem 0}
+.memory-reference th,.memory-reference td {padding:.35rem .45rem;border-bottom:1px solid #78928d66}
+.memory-reference tbody th {font-weight:normal}
+.memory-reference td {white-space:nowrap}
+.smith-handbook {margin-top:.7rem}
+.smith-handbook summary {cursor:pointer;font-weight:bold;padding:.4rem}
+.calc-diagram {margin:.8rem 0;padding:.75rem;background:#10272e;border:1px solid #486868;border-radius:7px}
+.calc-diagram figcaption {font:.8rem monospace;color:#b4cdc6}
+.calc-diagram ol {display:grid;grid-template-columns:repeat(3,1fr);list-style:none;padding:0;gap:.5rem}
+.calc-diagram li {display:grid;gap:.4rem;position:relative;color:#d1ece7;font:600 .83rem/1.4 monospace}
+.calc-icon {display:flex;align-items:center;gap:4px;height:2.4rem;position:relative;color:#a4e1d4;animation:calc-reveal .45s ease-out backwards;animation-delay:calc(var(--step)*.32s)}
+.calc-icon em {display:block;font:600 .76rem/1.3 monospace}
+.calc-icon .log-lines {width:68%;height:1.8rem;border-left:3px solid #dcb277;background:repeating-linear-gradient(0deg,#79a99e 0 2px,transparent 2px 7px)}
+.byte-chip,.bit-strip,.unit-chip {padding:.22rem;background:#213f44;border:1px solid #7fb7ae;border-bottom-width:3px;border-radius:3px}
+.calc-icon .bit-strip {letter-spacing:.04em}
+.calc-icon .pixel-grid {width:70%;height:1.9rem;background:repeating-conic-gradient(#85bcd4 0 25%,#375a6b 0 50%) 0 0 / 8px 8px;position:relative;overflow:hidden}
+.pixel-grid::after {content:"";position:absolute;inset:0;background:linear-gradient(transparent 70%,#d7fbff);animation:raster-scan 1.4s ease-out both}
+@keyframes raster-scan {from{transform:translateY(-100%)}to{transform:translateY(100%)}}
+.pixel-sample {height:.9rem;width:.9rem;background:#85bcd4}
+.disk-map,.free-map,.archive-stack {height:1.4rem;width:85%;border:1px solid #a5c8bf;border-radius:3px}
+.disk-map {background:linear-gradient(90deg,#d3a16c 25%,#78bba9 25%)}
+.free-map {background:linear-gradient(90deg,transparent 25%,#78bba9 25%)}
+.calc-icon .archive-stack {width:65%;margin-left:20%;background:repeating-linear-gradient(90deg,#78bba9 0 17%,transparent 17% 20%);animation:register-fill .8s .6s ease-out backwards;transform-origin:left}
+.calc-form {display:grid;gap:.65rem}
+.calc-form label {display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+.calc-form label span {display:flex;gap:.35rem;align-items:center}
+.calc-form input {box-sizing:border-box;width:6.4rem;min-height:40px;background:#11292e;color:white;border:1px solid #7fa09c;border-radius:4px;font:1rem monospace;padding:.4rem}
+.calc-form input[aria-invalid=true] {border-color:#ffbf8f}
+.calc-form label b {min-width:2.1rem;color:#c1d6ce}
+.calc-solution {padding-left:1.5rem;font:1rem/1.7 monospace}
+.calc-solution li {animation:calc-reveal .3s ease-out backwards;animation-delay:calc(var(--step)*.24s)}
+@keyframes register-fill {from{transform:scaleX(.06);opacity:.3}to{transform:scaleX(1);opacity:1}}
+@keyframes calc-reveal {from{transform:translateY(.35rem);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.calc-icon,.calc-icon .archive-stack,.calc-solution li{animation:none}.pixel-grid::after{display:none}}
+@media(max-width:420px){.calc-form label{flex-wrap:wrap}.book-footer{gap:.2rem}.book-footer button{padding:.45rem}}
+
+.counter-book .calc-form .diagnostic-socket {background:#304c4e;color:#f2dfba;border:1px solid #c8a676}
+
+.calc-diagram figcaption {display:flex;align-items:center;justify-content:space-between}
+.calc-diagram .replay-calc {min-width:36px;min-height:32px;padding:0 .4rem;color:#cce7df;background:#223e44;border-color:#607e7c;font-size:1.12rem}
+.calc-diagram li:not(:last-child)::after {content:"";position:absolute;right:0;top:1.05rem;width:.38rem;height:.38rem;border-top:1px solid #98c5bc;border-right:1px solid #98c5bc;transform:rotate(45deg)}
+.calc-icon .byte-chip {animation:chip-in .45s backwards;animation-delay:.35s}
+.calc-icon .byte-chip+.byte-chip {animation-delay:.55s}
+@keyframes chip-in {from{opacity:0;transform:translateX(-.45rem)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.calc-icon .byte-chip{animation:none}.replay-calc{display:none}}
+@media(max-width:420px){
+  .memory-reference td {white-space:normal}
+  .memory-reference th,.memory-reference td {padding:.3rem .2rem}
+}

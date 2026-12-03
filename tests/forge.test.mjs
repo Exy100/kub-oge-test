@@ -71,15 +71,28 @@ for(const bytesFirst of [false,true])test('gate requires both quests, bytes firs
     assert.equal(answerBug(state,i,0,bank.tasks[0].answer),false);
     state.bugs[i].hp=0;
     for(const [step,task] of bank.tasks.entries()){
+      const answer=task.kind==='calculation'?task.fields.map(field=>field[2]):task.answer;
       assert.equal(state.unlocked,false);
       assert.equal(answerBug(state,i,step+1,0),false);
       assert.equal(answerBug(state,i,step,(task.answer+1)%3),false);
-      assert.equal(answerBug(state,i,step,task.answer),true);
-      assert.equal(answerBug(state,i,step,task.answer),false);
+      assert.equal(answerBug(state,i,step,answer),true);
+      assert.equal(answerBug(state,i,step,answer),false);
     }
     assert.equal(repairedBugs(state),i+1);
   }
   if(!bytesFirst)offerBytes();
   assert.equal(state.unlocked,true);
   assert.equal(state.rewardEarned,true);
+});
+
+test('counter calculations match independent unit conversions and reject incomplete results',()=>{
+  const tasks=diagnostics[0].tasks;
+  const expected=[[96*2*8],[128*64*4/8/1024],[1024-256,768*1024,131072/1024,768*1024/128]];
+  const state=createForgeState();Object.assign(state.bugs[0],{hp:0,solved:3});
+  for(const [i,values] of expected.entries()){
+    assert.deepEqual(tasks[i+3].fields.map(field=>field[2]),values);
+    assert.equal(answerBug(state,0,i+3,values.slice(1)),false);
+    assert.equal(answerBug(state,0,i+3,values.map(x=>x+1)),false);
+    assert.equal(answerBug(state,0,i+3,values),true);
+  }
 });

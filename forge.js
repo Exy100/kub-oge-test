@@ -1,9 +1,9 @@
 import { buildRiftGate } from './world/rift-gate.js';
-import { createForgeBugs } from './quests/forge-bugs.js?v=7';
+import { createForgeBugs } from './quests/forge-bugs.js?v=8';
 import * as THREE from './vendor/three.module.js';
-import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue, forgeBrief } from './forge-state.js?v=9';
+import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue, forgeBrief } from './forge-state.js?v=10';
 import { createRobokuznets } from './world/robokuznets.js?v=4';
-import { talkToRobokuznets } from './quests/forge-smith.js?v=5';
+import { talkToRobokuznets } from './quests/forge-smith.js?v=6';
 import { FORGE_GOLD } from './catalog/blocker.js';
 import { createByteFactory } from './byte-model.js?v=7';
 
