@@ -33,7 +33,7 @@ function tabletFinding(random, skill) {
 export function prepareFindingPreview(save, {location, day, revision = 0, cells, skill = 'grass'}, random = Math.random) {
   if (!currentCycle(save,day,revision) || !cells.size) return;
   const island = dailyFindings(save, location, random, skill);
-  if (island.hiddenPrizes) return;
+  if (island.hiddenPrizes && Object.keys(island.hiddenPrizes).every(key=>cells.has(key))) return;
   const available = [...cells.keys()].filter(key => !Object.hasOwn(island.cells, key));
   const prizes = {};
   const count = Math.min(available.length, island.coinsLeft + island.tabletsLeft);
@@ -47,16 +47,28 @@ export function prepareFindingPreview(save, {location, day, revision = 0, cells,
   island.hiddenPrizes = prizes;
 }
 
+// A guaranteed tree cache shares the daily reset and wallet transaction with ordinary scans.
+export function claimTreeCache(save,{location,key,day,revision=0},amount){
+  if(!currentCycle(save,day,revision) || !Number.isSafeInteger(amount) || amount<=0)return 0;
+  const island=dailyFindings(save,location,Math.random,'tree');
+  const caches=island.cacheClaims??={};
+  if(caches[key])return 0;
+  caches[key]=true;
+  save.coins+=amount;
+  return amount;
+}
+
 export function scanCell(save, {location, cells, key, day, revision = 0, skill = 'grass', face}, random = Math.random) {
   if (!currentCycle(save,day,revision) || !cells.has(key)) return null;
   const island = dailyFindings(save, location, random, skill);
   if (Object.hasOwn(island.cells, key)) return 'repeat';
   let entry = {kind:'empty'};
   if (island.hiddenPrizes) {
+    prepareFindingPreview(save,{location,day,revision,cells,skill},random);
     entry = island.hiddenPrizes[key] ?? entry;
     delete island.hiddenPrizes[key];
   } else {
-    const remaining = cells.size - Object.keys(island.cells).length;
+    const remaining = cells.size - Object.keys(island.cells).filter(visited=>cells.has(visited)).length;
     const draw = Math.floor(random() * remaining);
     if (draw < island.coinsLeft) entry = {kind:'coin'};
     else if (draw < island.coinsLeft + island.tabletsLeft) entry = tabletFinding(random, skill);

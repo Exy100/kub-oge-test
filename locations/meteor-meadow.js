@@ -10,7 +10,7 @@ export default {
     tip: 'Арка у входа возвращает в кузницу. За метеоритом слева — проход на Остров трёх арок.',
   },
   trees: [
-    {objectId:'tree.field-oak', x:226, z:-10, scale:1},
+    {objectId:'tree.field-oak', x:226, z:-10, scale:1, scanGold:15},
     {objectId:'tree.classic', x:250, z:-11, scale:.95},
     {objectId:'tree.classic', x:255, z:2, scale:1.05},
     {objectId:'tree.classic', x:228, z:5, scale:.85},
