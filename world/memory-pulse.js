@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.js';
-import { MEMORY_PULSE as pulse, pulsePosition } from '../catalog/memory-pulse.js';
+import { MEMORY_PULSE as pulse, pulsePosition } from '../catalog/memory-pulse.js?v=2';
 
 const clamp01 = value => Math.min(1, Math.max(0, value));
 const ease = value => { const t = clamp01(value); return t*t*(3-2*t) };
