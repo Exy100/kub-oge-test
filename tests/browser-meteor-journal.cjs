@@ -24,7 +24,7 @@ const {chromium} = require('playwright');
         if(this.src.endsWith('/grabber-discharge.wav'))droneSounds.push(this);
         if(this.dataset.track==='marya-gravity-pulse.mp3')gliderClips.push(this);
         if(this.dataset.track==='horseshoe-flight.mp3')flightClips.push(this);
-        if(this.dataset.track==='marya-crystal-call.mp3')maryaCalls.push({clip:this,age:battle().time});
+        if(this.dataset.track==='marya-crystal-call.mp3')maryaCalls.push({clip:this,age:battle().time,offset:this.currentTime});
         if(this.src.endsWith('/marya-rune-seal.wav'))runeCasts.push({clip:this,age:battle().time});
         return play.call(this);
       };
@@ -472,8 +472,9 @@ const {chromium} = require('playwright');
     // Re-enter while Marya is speaking, then once more during the subtitle-only tail.
     await enterMeadow();
     await page.waitForFunction(()=>{advance(1,false);return maryaCalls.length===3},null,{polling:50});
-    const spoken=await page.evaluate(()=>({age:battle().time,time:maryaCalls[2].clip.currentTime}));
-    assert.ok(Math.abs(spoken.time-(spoken.age-3))<.15);
+    // Sample both clocks at play(): media time continues during Playwright round trips.
+    const spoken=await page.evaluate(()=>({age:maryaCalls[2].age,offset:maryaCalls[2].offset}));
+    assert.ok(Math.abs(spoken.offset-(spoken.age-3))<.15);
     assert.equal(await bubble.count(),1);
     await page.evaluate(()=>{while(battle().time<6.8)advance(1,false)});
     await enterMeadow();
