@@ -59,9 +59,10 @@ export function createInventoryWindows({ bag, playerAccount, open, mode, setMode
         cell.dataset.item = entry.id;
         cell.classList.add('occupied');
         cell.setAttribute('aria-pressed', String(entry.id === selected));
-        if (entry.id === 'wand' || entry.id === 'wood-axe') {
+        if (entry.id === 'wand' || entry.id === 'wood-axe' || entry.id === 'plastic') {
           const icon = element('img', 'wand-icon');
-          icon.src = entry.id === 'wood-axe' ? './assets/inventory-axe.webp' : './assets/inventory-wand.webp';
+          const asset = entry.id === 'wood-axe' ? 'axe' : entry.id;
+          icon.src = './assets/inventory-' + asset + '.webp';
           icon.alt = '';
           icon.draggable = false;
           cell.append(icon);

@@ -9,6 +9,8 @@ export const resources = [
 ].map(resource => ({ type: 'resource', kind: 'resource', category: 'Материал', glyph: '◆', ...resource }));
 
 resources.push(
+  { id: 'plastic', type: 'resource', kind: 'resource', name: 'Пластик', category: 'Материал', glyph: '⊔',
+    description: 'Светлый литой блок из корпуса «Захвата». Два ребра жёсткости образуют глубокую продольную выемку.' },
   { id: 'bit', type: 'resource', kind: 'resource', name: 'Бит', category: 'Ресурс', glyph: '01',
     description: 'Хранит одно двоичное значение: 0 или 1. Восемь битов составляют один байт.' },
   { id: 'byte', type: 'resource', kind: 'resource', name: 'Байт', category: 'Ресурс', glyph: '▣',

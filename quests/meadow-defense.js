@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.js';
+import {createMeadowPlastic} from './meadow-plastic.js';
 import {createMeadowSight} from './meadow-sight.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
@@ -22,7 +23,7 @@ const smooth=n=>{const t=clamp(n);return t*t*(3-2*t)};
 const mix=T.MathUtils.lerp;
 const radio='Инженер Марья: «Прикрой кристалл! Я бросаю ядро с кодом. Одна команда блокирует шесть ячеек сразу. Как только захлопнутся скобы — бей!»';
 
-export function createMeadowDefense({stage,site,island,player,camera,callClip,flightClip,gliderClip,notify,changed,lookAtArrival,onPunch,onDroneShot,onRuneCast,onPlayerHit,solids,obstacles}){
+export function createMeadowDefense({stage,site,island,player,camera,callClip,flightClip,gliderClip,notify,changed,lookAtArrival,onPunch,onDroneShot,onRuneCast,onPlayerHit,solids,obstacles,hasRoom,onPickup}){
   const state=stage.defense??={phase:'quiet',time:0,nextPulse:arrival+program.interval,
     robots:Array.from({length:5},()=>({hp:greenBug.maxHp,motion:0,until:0}))};
   for(const robot of state.robots)robot.scatter??=Math.random()-.5;
@@ -54,6 +55,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
   }
   const x=stage.center+site.x,z=site.z;
   const group=new T.Group();group.name='meadow-defense';island.add(group);
+  const plastic=createMeadowPlastic(state,group,player,hasRoom,onPickup,notify);
   let models,lastHit=-Infinity,flashUntil=0,reduceMotion=false;
   const target=new T.Vector3(),emitter=new T.Vector3(),up=new T.Vector3(0,1,0);
   const aimPoint=new T.Vector3(), candidate=new T.Vector3(),station=new T.Vector3(),probe=new T.Vector3();
@@ -295,6 +297,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     sight??=createMeadowSight(obstacles,solids,models,player);
     const previousTime=state.time;
     state.time+=dt;
+    plastic.animate(reduced);
     syncFlight();
     if(state.phase==='arrival' && state.time>=arrival){
       state.phase='fight';notify(radio,8500);changed();
@@ -327,6 +330,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
   function damage(i,amount){
     const robot=state.robots[i];
     robot.hp=Math.max(0,robot.hp-amount);
+    if(!robot.hp)plastic.release(i,models.drones[i].body.position,reduceMotion);
     robot.alert=!!robot.hp;lastTarget=i;flashUntil=state.time+.22;
     if(defeated()===5){
       state.phase='won';call.stop();
@@ -361,5 +365,5 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     if(applyDamage && index>=0)damage(index,STAFF_ATTACK.damage);
     return distance;
   }
-  return {tick,attack,pulseHit,defeated,pause,dispose(){pause();call.stop()}};
+  return {plastic,tick,attack,pulseHit,defeated,pause,dispose(){pause();call.stop()}};
 }
