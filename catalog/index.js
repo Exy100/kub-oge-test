@@ -3,7 +3,7 @@ import { pcParts } from './pc-parts.js';
 import { keys } from './keys.js';
 import { resources } from './resources.js?v=2';
 import { tools } from './tools.js?v=3';
-import { trees } from './trees.js';
+import { trees } from './trees.js?v=2';
 import { createCatalog } from './registry.js?v=3';
 
 import { blocker } from './blocker.js';

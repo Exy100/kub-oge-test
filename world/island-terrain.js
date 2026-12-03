@@ -2,7 +2,7 @@ import * as THREE from '../vendor/three.module.js';
 import { buildMeteorMeadow } from './meteor-meadow.js?v=9';
 import { buildForgeSlabs } from './forge-floor.js?v=2';
 import { boardMaterial } from './board-material.js';
-import { createTreeRenderer } from './trees.js';
+import { createTreeRenderer } from './trees.js?v=2';
 
 const grassPalette = [0x9cbb76, 0x96b570, 0xa0bd79, 0x91b16b];
 
