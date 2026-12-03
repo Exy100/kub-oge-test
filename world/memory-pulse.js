@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.js';
-import { MEMORY_PULSE as pulse, pulsePosition } from '../catalog/memory-pulse.js';
+import { MEMORY_PULSE as pulse, pulsePosition } from '../catalog/memory-pulse.js?v=2';
 
 const clamp01 = value => Math.min(1, Math.max(0, value));
 const ease = value => { const t = clamp01(value); return t*t*(3-2*t) };
@@ -9,7 +9,7 @@ export function buildMemoryPulse(parent){
   const map=new T.TextureLoader().load(new URL('../assets/meteor/magnetic-contact.webp',import.meta.url).href);
   map.colorSpace=T.SRGBColorSpace;
   map.anisotropy=4;
-  const face=new T.PlaneGeometry(.96,.96).rotateX(-Math.PI/2);
+  const face=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
   function array(name,geometry,material){
     const mesh=new T.InstancedMesh(geometry,material,pulse.columns*pulse.rows);
     mesh.name=name;
@@ -19,7 +19,7 @@ export function buildMemoryPulse(parent){
     field.add(mesh);
     return mesh;
   }
-  const rims=array('contact-bases',new T.BoxGeometry(.96,.045,.96),
+  const rims=array('contact-bases',new T.BoxGeometry(1,.045,1),
     new T.MeshStandardMaterial({color:0x4b473e,roughness:.62}));
   const plates=array('contact-plates',face,new T.MeshStandardMaterial({map,roughness:.62,metalness:.17}));
   plates.receiveShadow=true;

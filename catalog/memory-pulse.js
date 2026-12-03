@@ -19,6 +19,8 @@ export function insideMemoryField(pulse,position){
 export function pulsePosition(out,start,t){
   // Constant horizontal velocity and constant downward acceleration.
   const u=Math.max(0,Math.min(1,t));
-  return out.set(start.x*(1-u),start.y*(1-u)+MEMORY_PULSE.height*u+4*1.10*u*(1-u),
-    start.z+(1.35-start.z)*u);
+  const depth=MEMORY_PULSE.rows/2;
+  const lift=Math.max(1.10,.25*Math.hypot(start.x,depth-start.z));
+  return out.set(start.x*(1-u),start.y*(1-u)+MEMORY_PULSE.height*u+4*lift*u*(1-u),
+    start.z+(depth-start.z)*u);
 }

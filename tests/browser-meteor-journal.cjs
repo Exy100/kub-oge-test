@@ -57,9 +57,28 @@ const {chromium} = require('playwright');
           if(drawWorld)renderer.render(scene,camera);
         };
         window.battle=()=>stage.defense;
+        window.freshFight=()=>{
+          const i=stage.index;
+          stages[i]=createStage(i);goToIsland(i);
+          stage.meteorJournal.finishedReading=true;
+          advance(240,false);
+        };
+        window.disableRobot=i=>{
+          closeIn(i);
+          if(!meadowDefense.attack(false,10) || battle().robots[i].hp)throw Error('Robot survived: '+i);
+          player.position.set(stage.center,0,11);
+          advance(7,false);
+        };
         window.approachPlastic=()=>{
           const drop=stage.defense.plasticDrops.find(d=>!d.collected);
-          player.position.set(drop.x,0,drop.z+.35);advance(1,false);
+          const mesh=islandForTest().children.find(m=>m.name==='meadow-plastic' && m.visible && m.position.x===drop.x && m.position.z===drop.z);
+          third=false;player.position.set(drop.x,0,drop.z+2);
+          yaw=0;pitch=Math.atan2(1.5-mesh.position.y-.24,2);advance(1);
+        };
+        window.tryPickup=()=>act(0);
+        window.buildTool=id=>{
+          if(id==='wood-axe')bag.add({id,quantity:1});
+          if(!bag.equip('build','tool',id))throw Error('Failed to equip '+id);
         };
         window.faceEngineer=p=>{
           third=false;yaw=Math.atan2(player.position.x-p.x,player.position.z-p.z);pitch=0;advance(1,false);
@@ -143,6 +162,9 @@ const {chromium} = require('playwright');
           return {rendererName,width:gl.drawingBufferWidth,height:gl.drawingBufferHeight,time,
             ...Object.fromEntries(Object.entries(result).map(([k,v])=>{v.sort((a,b)=>a-b);return [k,{n:v.length,median:v[v.length>>1],p95:v[Math.ceil(v.length*.95)-1]}]}))};
         };
+        window.drawNextFrame=()=>frame(last+40);
+        window.fractureView=()=>meteorJournal.inspectionView(camera.aspect)?.name;
+        window.fractureArc=()=>island.getObjectByName('sample-fracture-arc');
         window.journalState=()=>stage.meteorJournal;
         window.observation=()=>({pos:player.position.toArray(),yaw,stage:stage.locationId,modals:[...document.querySelectorAll('dialog[open]')].map(d=>d.id),hidden:document.querySelector('#field-action').hidden});
       `}));
@@ -185,9 +207,18 @@ const {chromium} = require('playwright');
     });
     assert.equal(sweeps.length,2);
     assert.ok(sweeps.every(pass=>pass.at(-1)-pass[0]>.25));
+    const trace=await page.evaluate(()=>{
+      let seen=false,grew=false,previous=0;
+      for(let i=0;i<138;i++){
+        advance(1,false);const arc=fractureArc();
+        if(arc.visible){seen=true;grew ||= previous>0 && arc.geometry.drawRange.count>previous;previous=arc.geometry.drawRange.count}
+      }
+      return {seen,grew,ended:!fractureArc().visible};
+    });
+    assert.deepEqual(trace,{seen:true,grew:true,ended:true});
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.ok(await page.evaluate(()=>{
-      for(let i=0;i<130;i++){advance(1,false);if(!journalCue().mark || journalCue().glint)return false}
+      for(let i=0;i<130;i++){advance(1,false);if(!journalCue().mark || journalCue().glint || fractureArc().visible)return false}
       return true;
     }));
     await page.emulateMedia({reducedMotion:'no-preference'});
@@ -196,7 +227,13 @@ const {chromium} = require('playwright');
     assert.match(await prompt.innerText(),/Осмотреть скол/);
     await page.keyboard.press('KeyE');
     assert.ok(await dialog.isHidden());
-    assert.match(await page.locator('#message').innerText(),/следы зубила/);
+    assert.match(await page.locator('#message').innerText(),/три зарубки/);
+    assert.equal(await page.evaluate(()=>fractureView()),'sample-inspection-view');
+    await page.evaluate(()=>drawNextFrame());
+    assert.ok(await prompt.isHidden());
+    if(process.env.FRACTURE_SHOT)await page.screenshot({path:process.env.FRACTURE_SHOT});
+    await page.evaluate(()=>advance(44,false));
+    assert.equal(await page.evaluate(()=>fractureView()),undefined);
     assert.match(await action.innerText(),/у входа в палатку/);
     await page.keyboard.press('KeyE');
     assert.ok(await dialog.isHidden());
@@ -224,9 +261,12 @@ const {chromium} = require('playwright');
     await dialog.getByText('Повторить опыт',{exact:true}).click();
     await dialog.locator('.mj-next').click();
     await plate('case');
+    assert.match(await dialog.locator('blockquote').innerText(),/вызову подмогу/);
     assert.ok(await dialog.locator('.mj-order').isHidden());
     await dialog.getByRole('button',{name:/Осмотреть крышку/}).click();
     assert.ok(await dialog.locator('.mj-order').isVisible());
+    assert.match(await dialog.locator('.mj-order').innerText(),/в обычную продажу/);
+    assert.match(await dialog.locator('.mj-finding').innerText(),/команды издалека/);
     assert.equal((await page.evaluate(()=>battle())).phase,'quiet');
     await page.keyboard.press('Escape');
     const bubble=page.locator('.marya-call');
@@ -391,8 +431,8 @@ const {chromium} = require('playwright');
     for(const {t,p} of samples){
       const u=t/.72,origin=cast.pulse.origin;
       assert.ok(Math.abs(p[0]-origin.x*(1-u))<1e-6);
-      assert.ok(Math.abs(p[1]-(origin.y*(1-u)+.255*u+4.4*u*(1-u)))<1e-6,'parabolic height in the actual scene');
-      assert.ok(Math.abs(p[2]-(origin.z+(1.35-origin.z)*u))<1e-6,'constant horizontal velocity');
+      assert.ok(Math.abs(p[1]-(origin.y*(1-u)+.255*u+4*Math.max(1.1,.25*Math.hypot(origin.x,1-origin.z))*u*(1-u)))<1e-6,'parabolic height in the actual scene');
+      assert.ok(Math.abs(p[2]-(origin.z+(1-origin.z)*u))<1e-6,'constant horizontal velocity');
     }
     assert.ok(cast.pulse.landed && cast.robots.some(r=>r.until>cast.time),'impact catches a drone');
     assert.ok(Math.abs(cast.nextPulse-cast.pulse.time-10)<.05);
@@ -436,6 +476,19 @@ const {chromium} = require('playwright');
     await page.evaluate(()=>advance(50));
     assert.equal(await page.evaluate(i=>gripperAngles()[i],held),heldAngle);
     assert.equal((await page.evaluate(()=>battle())).robots[held].motion,cast.robots[held].motion);
+    const footprints=await page.evaluate(()=>['contact-plates','contact-bases'].map(name=>{
+      const mesh=islandForTest().getObjectByName(name);
+      mesh.geometry.computeBoundingBox();
+      const matrix=mesh.matrix.clone();
+      return Array.from({length:mesh.count},(_,i)=>{
+        mesh.getMatrixAt(i,matrix);
+        const {min,max}=mesh.geometry.boundingBox.clone().applyMatrix4(matrix);
+        return [min.x,min.z,max.x,max.z];
+      });
+    }));
+    const cells=[[-1.5,0,-.5,1],[-.5,0,.5,1],[.5,0,1.5,1],
+                 [-1.5,1,-.5,2],[-.5,1,.5,2],[.5,1,1.5,2]];
+    assert.deepEqual(footprints,[cells,cells],'deployed faces and bases fill six adjacent unit cells');
     assert.deepEqual((await clamps())[held],[0,0],'both wrist clamps are closed during the hold');
     if(process.env.DEFENSE_SHOT)writeFileSync(process.env.DEFENSE_SHOT+'-capture.jpg',Buffer.from(await page.evaluate(()=>photo('capture')),'base64'));
     await page.evaluate(()=>advance(130));
@@ -468,13 +521,22 @@ const {chromium} = require('playwright');
     assert.equal(await page.evaluate(()=>dropSounds.length),2,'one cue per robot that released plastic');
     await page.waitForFunction(()=>dropSounds[0]?.readyState>=2 && Math.abs(dropSounds[0].duration-.4)<.005,null,{polling:50});
     await page.evaluate(()=>approachPlastic());
-    assert.match(await prompt.innerText(),/Подобрать пластик/);
+    const collected=()=>page.evaluate(()=>battle().plasticDrops.filter(d=>d.collected).length);
     await page.keyboard.press('KeyE');
+    await page.evaluate(()=>tryPickup());
+    assert.equal(await collected(),0,'approach, E and combat cannot collect plastic');
+    await page.keyboard.press('KeyL');
+    for(const tool of [null,'wood-axe']){
+      await page.evaluate(id=>{buildTool(id);tryPickup()},tool);
+      assert.equal(await collected(),0);
+    }
+    await page.evaluate(()=>{buildTool('wand');tryPickup()});
+    assert.equal(await collected(),1,'aimed wand collects exactly one block');
     await enterMeadow();
-    assert.equal((await page.evaluate(()=>battle())).plasticDrops.filter(d=>d.collected).length,1);
+    assert.equal(await collected(),1);
     for(let i=1;i<3;i++){
-      await page.evaluate(()=>approachPlastic());
-      await prompt.click();
+      await page.evaluate(()=>{approachPlastic();tryPickup()});
+      assert.equal(await collected(),i+1);
     }
     await page.keyboard.press('KeyB');
     const plasticCell=page.locator('#inventory-dialog [data-item="plastic"]');
@@ -512,6 +574,15 @@ const {chromium} = require('playwright');
     await prompt.click();
     await plate('fall');
     assert.equal((await page.evaluate(()=>journalState())).inspected,false);
+    assert.match(await dialog.locator('.mj-finding').innerText(),/трижды ударила зубилом/);
+    await dialog.locator('.mj-close').click();
+    await walk('KeyD',64);await walk('KeyW',13);
+    await page.keyboard.press('KeyE');
+    assert.match(await page.locator('#message').innerText(),/Марья взяла образец/);
+    assert.equal(await page.evaluate(()=>battle().phase),'quiet');
+    await walk('KeyS',13);await walk('KeyA',64);
+    assert.equal(await page.evaluate(()=>fractureView()),undefined);
+    await prompt.click();await plate('fall');
     for(let i=0;i<3;i++)await dialog.locator('.mj-next').click();
     await dialog.locator('.mj-close').click();await page.evaluate(()=>advance(2));
     assert.equal((await page.evaluate(()=>battle())).phase,'arrival');
@@ -578,6 +649,51 @@ const {chromium} = require('playwright');
       return {entered,kept,tracking,spaced:spacing>=3,early,aimed,left:westOfRobot(6.5),neutral:westOfRobot(5)};
     });
     assert.deepEqual(reaction,{entered:true,kept:true,tracking:true,spaced:true,early:false,aimed:true,left:false,neutral:false});
+    for(const order of ['front-first','flanks-first']){
+      const result=await page.evaluate(order=>{
+        freshFight();
+        const squad=battle().robots,scene=islandForTest(),pilot=scene.getObjectByName('engineer');
+        const field=scene.getObjectByName('memory-field'),orb=scene.getObjectByName('memory-core');
+        const position=i=>scene.getObjectByName('grabber-'+(i+1)).position;
+        const range=i=>Math.hypot(position(i).x-pilot.position.x,position(i).z-pilot.position.z);
+        const living=()=>squad.map((_,i)=>i).filter(i=>squad[i].hp).sort((a,b)=>range(a)-range(b));
+        if(order==='flanks-first'){disableRobot(living().at(-1));disableRobot(living()[0])}
+        const shots=[];
+        for(let number=1;number<=5;number++){
+          if(number===5)while(living().length>1)disableRobot(living()[0]);
+          const previous=battle().pulse?.time;
+          for(let i=0;i<260 && battle().pulse?.time===previous;i++)advance(1,false);
+          const pulse=battle().pulse;
+          if(pulse?.number!==number)throw Error('Missing cast '+number);
+          const sorted=living(),target=number===4?sorted.at(-1):sorted[0];
+          const aim=field.localToWorld(orb.position.clone().set(0,0,1));
+          const error=Math.hypot(aim.x-position(target).x,aim.z-position(target).z);
+          const launch=orb.getWorldPosition(orb.position.clone());
+          const handDistance=Math.hypot(launch.x-pilot.position.x,launch.z-pilot.position.z);
+          const interrupted=number===1 && order==='front-first';
+          if(interrupted)disableRobot(target);
+          advance(19,false);
+          const locks=squad.map((r,i)=>r.hp>0 && r.until>battle().time?i:-1).filter(i=>i>=0);
+          const centre=field.localToWorld(aim.clone().set(0,0,1));
+          shots.push({error,handDistance,range:range(target),hit:locks.includes(target),interrupted,
+            drift:aim.distanceTo(centre),
+            locks:locks.length,alive:sorted.length});
+        }
+        disableRobot(living()[0]);
+        const sounds=runeCasts.length;
+        advance(260,false);
+        return {shots,won:battle().phase==='won' && sounds===runeCasts.length};
+      },order);
+      for(const shot of result.shots){
+        assert.ok(shot.error<1e-6 && shot.drift<1e-6,JSON.stringify(shot));
+        assert.ok(shot.handDistance<1.2,'the core leaves Marya even for a distant target');
+        assert.equal(shot.hit,!shot.interrupted,JSON.stringify(shot));
+        if(shot.interrupted)assert.equal(shot.locks,0,'a cast already in flight stays on its ground target');
+      }
+      assert.ok(result.shots[3].alive>1 && result.shots[3].range>5,'the fourth cast reaches the distant flank');
+      assert.equal(result.shots[4].alive,1);
+      assert.ok(result.won,'victory stops further throws');
+    }
     assert.deepEqual(errors,[]);
     console.log('PASS forge portal, walking to the chip, all journal pages, lens, thermal experiment, airborne arrival, tank pulse, player combat, re-entry, narrow viewports and island restart.');
   } finally { await browser?.close();server.kill(); }

@@ -1,7 +1,9 @@
 import { TK501_NAME } from './catalog/tk-501.js';
 import { createPlayerReturn } from './world/player-return.js';
-import { createMeadowDefense } from './quests/meadow-defense.js?v=17';
-import { createMeteorJournal } from './quests/meteor-journal.js?v=10';
+import { hoverPickup } from './world/pickup-hover.js';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=19';
+import { createMeteorJournal } from './quests/meteor-journal.js?v=13';
+import {buildMeteorFracture} from './world/meteor-fracture.js?v=2';
 import { buildFieldCamp } from './world/field-camp.js?v=2';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
@@ -21,7 +23,7 @@ import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=9
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=9';
 import { equipGatheringWand } from './gathering-wand.js?v=34';
-import { createPlayerPanel } from './player-panel.js?v=46';
+import { createPlayerPanel } from './player-panel.js?v=47';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=5';
@@ -371,9 +373,12 @@ function enterIsland(next) {
     runeSealVoice??=loadSound('marya-rune-seal.wav');
     const camp=LOCATIONS[stage.index].camp;
     const journal=buildFieldCamp({island,box,obstacles:cameraObstacles,x:stage.center+camp.x,z:camp.z});
-    meteorJournal=createMeteorJournal({stage,site,journal,obstacles:cameraObstacles,plastic:()=>meadowDefense.plastic,box,player,pause:pauseForScanMenu,changed:update,notify});
+    const fracture=buildMeteorFracture(island,stage.center+site.x,site.z);
+    cameraObstacles.push(fracture.face);
+    meteorJournal=createMeteorJournal({stage,fracture,journal,player,
+      pause:pauseForScanMenu,changed:update,notify,narrate:panel.narrate});
     meadowDefense=createMeadowDefense({stage,site,island,player,camera,flightClip:loadMeadowTrack('horseshoe-flight.mp3'),
-      gliderClip:loadMeadowTrack('marya-gravity-pulse.mp3'),callClip:loadMeadowTrack('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,hasRoom:hasBagRoom,onPickup:playPickup,solids,obstacles:[...cameraObstacles],
+      gliderClip:loadMeadowTrack('marya-gravity-pulse.mp3'),callClip:loadMeadowTrack('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,hasRoom:hasBagRoom,onPickup:onCollect,solids,obstacles:[...cameraObstacles],
       lookAtArrival(x,y,z){
         const dx=player.position.x-x,dz=player.position.z-z;
         yaw=Math.atan2(dx,dz);
@@ -723,6 +728,9 @@ function act(button){
   if(panel.isBattle()){notify('Для строительства нажми L / Д или C + V.');return}
   if (button===0 && scanner?.interact('collect')) return;
   ray.setFromCamera(new THREE.Vector2(),camera);
+  if(button===0 && bag.loadouts.build.tool==='wand' && meadowDefense?.plastic.take(ray,solids,cameraObstacles)){
+    character.react();update();return;
+  }
   if(button===0 && bag.loadouts.build.tool==='wood-axe'){
     const hit=ray.intersectObjects(trunks,false)[0];
     if(hit && hit.point.distanceTo(player.position)<3.4){
@@ -865,14 +873,14 @@ if (!outsideView) {
   camera.position.copy(eye);
   camera.lookAt(eye.clone().add(look));
 }
-stage.pickups.forEach(m=>{const phase=m.userData.animationPhase;m.rotation.y=now*.0008+phase;m.position.y=.65+Math.sin(now*.002+phase)*.12});
+stage.pickups.forEach(m=>hoverPickup(m,now/1000,m.userData.animationPhase));
 const showingGift=workshop?.presenting() && !customizer.isOpen();
 workshop?.tick(dt,active,reducedHandMotion.matches);
 if(showingGift){workshop.frameGift();player.visible=false}
 signalStation?.tick(dt,active,reducedHandMotion.matches);
 meadowDefense?.tick(dt,active && !document.hidden,reducedHandMotion.matches);
 if(playerReturn.active)player.visible=false;
-meteorJournal?.tick(active && !document.hidden,dt,reducedHandMotion.matches);
+meteorJournal?.tick(active && !document.hidden,dt,reducedHandMotion.matches,previousX!==player.position.x || previousZ!==player.position.z);
 processorLab?.tick(active,dt,reducedHandMotion.matches);
 scanner?.update(now,active && !document.hidden && !third && !panel.isBattle(),reducedHandMotion.matches);
 panel.updatePortal(nearbyRoute(),active&&!document.hidden,now);
@@ -892,7 +900,13 @@ if(processorLab){
 const heldTool=nearbyWall?'wand':panel.isBattle()?bag.loadouts.battle.weapon:bag.loadouts.build.tool;
 gathering.update(dt,now/1000,{active,third:player.visible,combatWand,visible:!playerReturn.active&&!showingGift&&!!heldTool,tool:heldTool,dx:player.position.x-previousX,dz:player.position.z-previousZ,yaw,pitch,grounded:physics.grounded,reducedMotion:reducedHandMotion.matches});
 if(nearbyWall?.holding)nearbyWall.move(wallRay(),gathering.tipPosition());
-if(!customizer.isOpen()){renderer.render(scene,camera);gathering.render()}customizer.render(dt,now/1000)}requestAnimationFrame(frame);
+if(!customizer.isOpen()){
+  const inspection=meteorJournal?.inspectionView(camera.aspect);
+  if(inspection)player.visible=false;
+  renderer.render(scene,inspection ?? camera);
+  if(!inspection)gathering.render();
+}
+customizer.render(dt,now/1000)}requestAnimationFrame(frame);
 
 // Temporary cheats: remove this installation and its import to disable the menu.
 extraDialog = installCheatMenu({
