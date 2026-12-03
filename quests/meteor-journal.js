@@ -14,7 +14,7 @@ const pages=[
     finding:'Под крышкой застряла копия заявки. Заказчику нужна плотная подложка: в том же корпусе поместится ещё одна, тайная часть схемы. Изменённые чипы собираются выдать за обычные. Если партия попадёт в поставку, придётся искать каждый такой чип и менять его. Даже чистая программа запустится на той же детали.'},
 ];
 
-export function createMeteorJournal({stage,site,box,player,plastic,pause,changed,notify}){
+export function createMeteorJournal({stage,site,journal,box,obstacles,player,plastic,pause,changed,notify}){
   const state=stage.meteorJournal??={page:0,inspected:false,read:false,zoom:2,turned:false};
   const dialog=document.querySelector('#meteor-journal');
   const prompt=document.querySelector('#field-action');
@@ -34,27 +34,16 @@ export function createMeteorJournal({stage,site,box,player,plastic,pause,changed
     clip.play().catch(()=>{});
   }
   const x=stage.center+site.x,z=site.z;
-  const chip={x:x-.64,z:z+1.85}, desk={x:x+4.9,z:z+3.7};
-
-  // A freshly exposed face at chest height, a field bench and a case with an empty insert.
+  const chip={x:x-.64,z:z+1.85};
   const facet=box(chip.x,1.35,chip.z,.49,.67,.16,0xce9ae2);
-  facet.rotation.z=-.24;facet.rotation.x=-.13;
-  box(desk.x,.94,desk.z,1.65,.14,.85,0x846242,true);
-  for(const dx of [-.65,.65])for(const dz of [-.29,.29])box(desk.x+dx,.44,desk.z+dz,.11,.88,.11,0x665744);
-  box(desk.x-.48,1.075,desk.z,.46,.12,.32,0x514436);
-  box(desk.x-.48,1.14,desk.z,.42,.035,.3,0xd4bb86);
-  box(desk.x-.48,1.17,desk.z,.46,.025,.32,0x40534c);
-  box(desk.x-.38,1.19,desk.z,.038,.018,.33,0xa78450);
-  box(desk.x+.37,1.075,desk.z,.65,.12,.41,0x46535b);
-  box(desk.x+.37,1.14,desk.z,.52,.035,.30,0x252e37);
-  box(desk.x+.37,1.31,desk.z-.19,.66,.40,.06,0x53616a).rotation.x=-.13;
+  facet.rotation.z=-.24;facet.rotation.x=-.13;obstacles.push(facet);
   function brief(){
     if(stage.defense?.phase==='won')return 'Метеорит под защитой. Марья остаётся на поляне.';
     if(stage.defense?.phase==='fight')return 'Помоги Марье отключить пять «Захватов».';
     if(stage.defense?.phase==='arrival')return 'Прикрой высадку инженера у метеорита.';
     if(state.read)return 'Закрой дневник и вернись на поляну.';
     if(state.page===3)return 'Осмотри крышку футляра в полевом дневнике.';
-    if(state.inspected || state.page>0)return 'Прочитай полевой дневник на ноутбуке у метеорита.';
+    if(state.inspected || state.page>0)return 'Прочитай полевой дневник у входа в палатку слева на поляне.';
     return 'Осмотри свежий скол на метеорите.';
   }
   function near(point,radius){
@@ -63,7 +52,7 @@ export function createMeteorJournal({stage,site,box,player,plastic,pause,changed
   function target(){
     if(plastic().nearest())return 'plastic';
     if(near(chip,2.5))return 'chip';
-    if(near(desk,2))return 'desk';
+    if(near(journal,1.65))return 'journal';
     return null;
   }
   function render(){
@@ -129,7 +118,7 @@ export function createMeteorJournal({stage,site,box,player,plastic,pause,changed
     if(which==='plastic'){plastic().take();changed();return true}
     if(which==='chip'){
       if(!state.inspected){state.inspected=true;changed()}
-      notify('На светлой грани видны следы зубила. Здесь откололи пробу. Записи экспедиции — на ноутбуке у полевого стола.',7500);
+      notify('На светлой грани видны следы зубила. Здесь откололи пробу. Слева на поляне стоит палатка экспедиции. Поищи там полевой дневник.',7500);
     }else{
       pause();render();dialog.showModal();dialog.querySelector('.mj-close').focus();
     }
@@ -149,13 +138,13 @@ export function createMeteorJournal({stage,site,box,player,plastic,pause,changed
   return {brief,interact,tip(){
     if(stage.defense?.phase==='won')return 'За метеоритом слева — проход на Остров трёх арок.';
     if(state.read)return MEMORY_PULSE.description+' Роботы скованы 5 секунд. L — бой, ЛКМ или 1 — удар.';
-    if(state.inspected || state.page>0)return 'Ноутбук стоит на полевом столе рядом с метеоритом.';
+    if(state.inspected || state.page>0)return 'Дневник лежит на ящике под боковым навесом палатки у дуба.';
     return 'Светлая грань на стороне входа отмечает место, где экспедиция взяла пробу.';
   },tick(active){
     const which=active&&target();
     prompt.hidden=!which;
     if(which){
-      const label=which==='plastic'?'E · Подобрать пластик':which==='chip'?'E · Осмотреть скол':'E · Открыть ноутбук';
+      const label=which==='plastic'?'E · Подобрать пластик':which==='chip'?'E · Осмотреть скол':'E · Прочитать дневник';
       if(prompt.textContent!==label)prompt.textContent=label;
     }
   },dispose(){
