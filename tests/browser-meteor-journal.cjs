@@ -143,6 +143,9 @@ const {chromium} = require('playwright');
           return {rendererName,width:gl.drawingBufferWidth,height:gl.drawingBufferHeight,time,
             ...Object.fromEntries(Object.entries(result).map(([k,v])=>{v.sort((a,b)=>a-b);return [k,{n:v.length,median:v[v.length>>1],p95:v[Math.ceil(v.length*.95)-1]}]}))};
         };
+        window.drawNextFrame=()=>frame(last+40);
+        window.fractureView=()=>meteorJournal.inspectionView(camera.aspect)?.name;
+        window.fractureArc=()=>island.getObjectByName('sample-fracture-arc');
         window.journalState=()=>stage.meteorJournal;
         window.observation=()=>({pos:player.position.toArray(),yaw,stage:stage.locationId,modals:[...document.querySelectorAll('dialog[open]')].map(d=>d.id),hidden:document.querySelector('#field-action').hidden});
       `}));
@@ -185,9 +188,18 @@ const {chromium} = require('playwright');
     });
     assert.equal(sweeps.length,2);
     assert.ok(sweeps.every(pass=>pass.at(-1)-pass[0]>.25));
+    const trace=await page.evaluate(()=>{
+      let seen=false,grew=false,previous=0;
+      for(let i=0;i<138;i++){
+        advance(1,false);const arc=fractureArc();
+        if(arc.visible){seen=true;grew ||= previous>0 && arc.geometry.drawRange.count>previous;previous=arc.geometry.drawRange.count}
+      }
+      return {seen,grew,ended:!fractureArc().visible};
+    });
+    assert.deepEqual(trace,{seen:true,grew:true,ended:true});
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.ok(await page.evaluate(()=>{
-      for(let i=0;i<130;i++){advance(1,false);if(!journalCue().mark || journalCue().glint)return false}
+      for(let i=0;i<130;i++){advance(1,false);if(!journalCue().mark || journalCue().glint || fractureArc().visible)return false}
       return true;
     }));
     await page.emulateMedia({reducedMotion:'no-preference'});
@@ -196,7 +208,13 @@ const {chromium} = require('playwright');
     assert.match(await prompt.innerText(),/Осмотреть скол/);
     await page.keyboard.press('KeyE');
     assert.ok(await dialog.isHidden());
-    assert.match(await page.locator('#message').innerText(),/следы зубила/);
+    assert.match(await page.locator('#message').innerText(),/три зарубки/);
+    assert.equal(await page.evaluate(()=>fractureView()),'sample-inspection-view');
+    await page.evaluate(()=>drawNextFrame());
+    assert.ok(await prompt.isHidden());
+    if(process.env.FRACTURE_SHOT)await page.screenshot({path:process.env.FRACTURE_SHOT});
+    await page.evaluate(()=>advance(44,false));
+    assert.equal(await page.evaluate(()=>fractureView()),undefined);
     assert.match(await action.innerText(),/у входа в палатку/);
     await page.keyboard.press('KeyE');
     assert.ok(await dialog.isHidden());
@@ -508,6 +526,15 @@ const {chromium} = require('playwright');
     await prompt.click();
     await plate('fall');
     assert.equal((await page.evaluate(()=>journalState())).inspected,false);
+    assert.match(await dialog.locator('.mj-finding').innerText(),/трижды ударила зубилом/);
+    await dialog.locator('.mj-close').click();
+    await walk('KeyD',64);await walk('KeyW',13);
+    await page.keyboard.press('KeyE');
+    assert.match(await page.locator('#message').innerText(),/Марья взяла образец/);
+    assert.equal(await page.evaluate(()=>battle().phase),'quiet');
+    await walk('KeyS',13);await walk('KeyA',64);
+    assert.equal(await page.evaluate(()=>fractureView()),undefined);
+    await prompt.click();await plate('fall');
     for(let i=0;i<3;i++)await dialog.locator('.mj-next').click();
     await dialog.locator('.mj-close').click();await page.evaluate(()=>advance(2));
     assert.equal((await page.evaluate(()=>battle())).phase,'arrival');

@@ -266,7 +266,7 @@ export function createPlayerPanel({ onOpen, mission, notify, camera, blocked, ba
       if (questIntro) showQuest(false);
       speech.enterLocation();
     },
-    setQuestIntro, scanResult, updatePortal, start, update,
+    setQuestIntro, scanResult, narrate:speech.scanResult, updatePortal, start, update,
     storageOpen:storage.isOpen, guideOpen:()=>guideDialog.open,
     isOpen:()=>guideDialog.open || dialog.open || storage.isOpen() || choice.isOpen(),
     setStability,
