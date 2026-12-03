@@ -1,15 +1,17 @@
 import * as T from '../vendor/three.module.js';
+import {createMeadowSight} from './meadow-sight.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {inWandArc} from './workshop.js?v=24';
-import {buildRescueModels} from '../world/meadow-rescue-models.js?v=9';
+import {buildRescueModels} from '../world/meadow-rescue-models.js?v=10';
 
 import { MEMORY_PULSE as program, insideMemoryField } from '../catalog/memory-pulse.js';
 
 import {createMaryaCall, callAt, callEndsAt} from './marya-call.js?v=2';
 
-// Separate sectors leave room for each robot to circle the crystal at its own depth.
-const sectors=[[-1.91,4.76,3.05],[-.86,3.58,4.18],[-.14,4.11,3.72],[.82,5.02,4.02],[2.13,4.46,4.34]];
+// World-cell offsets from the meteor. The central scout is within Marya's field;
+// the flanks cover her from wider angles with a clear gap between hulls.
+const sectors=[[-7,3.8,3.05],[-3.7,1.6,4.18],[-.30,3.74,3.72],[3.25,1.2,4.02],[6.75,4.1,4.34]];
 const detectPlayer=4, losePlayer=6;
 const firstRelease=1.68, releaseSpacing=.72, descent=1.92;
 const lastRelease=firstRelease+4*releaseSpacing, arrival=Math.max(8.55,...sectors.map((slot,i)=>firstRelease+i*releaseSpacing+slot[2]));
@@ -20,7 +22,7 @@ const smooth=n=>{const t=clamp(n);return t*t*(3-2*t)};
 const mix=T.MathUtils.lerp;
 const radio='Инженер Марья: «Прикрой кристалл! Я бросаю ядро с кодом. Одна команда блокирует шесть ячеек сразу. Как только захлопнутся скобы — бей!»';
 
-export function createMeadowDefense({stage,site,island,player,camera,callClip,flightClip,gliderClip,notify,changed,lookAtArrival,onPunch,onDroneShot,onRuneCast,onPlayerHit,solids}){
+export function createMeadowDefense({stage,site,island,player,camera,callClip,flightClip,gliderClip,notify,changed,lookAtArrival,onPunch,onDroneShot,onRuneCast,onPlayerHit,solids,obstacles}){
   const state=stage.defense??={phase:'quiet',time:0,nextPulse:arrival+program.interval,
     robots:Array.from({length:5},()=>({hp:greenBug.maxHp,motion:0,until:0}))};
   for(const robot of state.robots)robot.scatter??=Math.random()-.5;
@@ -54,31 +56,28 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
   const group=new T.Group();group.name='meadow-defense';island.add(group);
   let models,lastHit=-Infinity,flashUntil=0,reduceMotion=false;
   const target=new T.Vector3(),emitter=new T.Vector3(),up=new T.Vector3(0,1,0);
-  const shotRay=new T.Raycaster(),playerBounds=new T.Box3(),strikePoint=new T.Vector3();
-  const playerLow=new T.Vector3(-.27,.08,-.27),playerHigh=new T.Vector3(.27,1.73,.27);
-  // Resolve contact once when a pulse leaves the lens. The short trail then
-  // follows its original endpoint even if the player moves during the discharge.
-  function traceShot(drone,end,aimedAtPlayer){
-    const path=shotRay.ray;
-    path.origin.copy(emitter);path.direction.subVectors(end,emitter);
-    const length=path.direction.length();
-    drone.hitPlayer=false;drone.hitShield=!aimedAtPlayer;
-    if(length<.001)return;
-    path.direction.divideScalar(length);shotRay.far=length;
-    let distance=length;
-    if(aimedAtPlayer){
-      models.shield.updateWorldMatrix(true,false);
-      const shieldHit=shotRay.intersectObject(models.shield,false)[0];
-      if(shieldHit){distance=shieldHit.distance;drone.hitShield=true}
+  const aimPoint=new T.Vector3(), candidate=new T.Vector3(),station=new T.Vector3(),probe=new T.Vector3();
+  const corridor=new T.Box3(),obstacleBox=new T.Box3();
+  let sight;
+  function sectorPosition(i,out){
+    const [dx,dz]=sectors[i],scatter=state.robots[i].scatter;
+    return out.set(x+dx+scatter*.32,1.24,z+dz+scatter*.42);
+  }
+  const laneOffsets=[[0,0],[0,1.2],[0,-1.2],[.6,2.3],[-.6,-2.3],[-.6,2.3],[.6,-2.3],[.65,0],[-.65,0]];
+  function findLane(drone,i,goal){
+    sectorPosition(i,station);
+    for(const offset of laneOffsets){
+      candidate.copy(station);candidate.x+=offset[0];candidate.z+=offset[1];
+      corridor.setFromPoints([drone.body.position,candidate]);
+      corridor.min.x-=.92;corridor.max.x+=.92;corridor.min.z-=.92;corridor.max.z+=.92;
+      corridor.min.y-=.46;corridor.max.y+=.46;
+      if(solids.some(mesh=>corridor.intersectsBox(obstacleBox.setFromObject(mesh))))continue;
+      // Keep each candidate in its own sector and trace from the prospective lens.
+      probe.subVectors(goal,candidate);probe.y=0;probe.normalize().multiplyScalar(.39).add(candidate);
+      const kind=sight(probe,goal,drone).kind;
+      if(kind==='player' || kind==='shield' || kind==='pilot')return offset;
     }
-    const cover=shotRay.intersectObjects(solids,false)[0];
-    if(cover && cover.distance<distance){distance=cover.distance;drone.hitShield=false}
-    playerBounds.min.copy(player.position).add(playerLow);playerBounds.max.copy(player.position).add(playerHigh);
-    if(path.intersectBox(playerBounds,strikePoint)){
-      const contact=emitter.distanceTo(strikePoint);
-      if(contact<distance){distance=contact;drone.hitPlayer=true;drone.hitShield=false}
-    }
-    path.at(distance,end);
+    return drone.lane;
   }
   const defeated=()=>state.robots.filter(robot=>!robot.hp).length;
   function flyCarrier(age,reduced){
@@ -104,13 +103,12 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
   }
 
   function positionRobot(robot,i,sinceRelease){
-    const [sector,reach,travel]=sectors[i], motion=robot.motion;
-    const angle=sector+robot.scatter*.20+.045*Math.sin(motion*1.25+i)*smooth(motion/2);
-    const radius=reach+robot.scatter*.36+.19*Math.sin(motion*1.4+i)*smooth(motion/2);
-    const body=models.drones[i].body;
+    const travel=sectors[i][2],drone=models.drones[i],body=drone.body;
+    sectorPosition(i,station);
     if(sinceRelease>=travel){
-      body.position.set(x+Math.sin(angle)*radius,1.24,z+Math.cos(angle)*radius);return;
+      body.position.copy(station);body.position.x+=robot.laneX??0;body.position.z+=robot.laneZ??0;return;
     }
+    const angle=Math.atan2(station.x-x,station.z-z),radius=Math.hypot(station.x-x,station.z-z);
     // The carrier hovers level from loading the first robot until the last clears the rim.
     const feed=smooth((sinceRelease+.49)/.49);
     const eject=smooth(sinceRelease/.43);
@@ -168,15 +166,28 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     const beforeCast=age-state.nextPulse;
     models.pose(age,victory,beforeCast>=-.30 && beforeCast<0?beforeCast:since,reduced,landing.stride);
     shield.visible=!victory && age>3.55;
-    shield.material.opacity=.23;models.impact.visible=false;
-    group.worldToLocal(models.impact.getWorldPosition(target));
+    shield.material.opacity=.23;
+    shield.getWorldPosition(target);
+    // Place every hull before testing any firing lane, including on the first frame after re-entry.
+    for(const [i,drone] of drones.entries()){
+      const robot=state.robots[i],dropped=age-firstRelease-i*releaseSpacing;
+      drone.body.visible=!!robot.hp && dropped>=-.49;
+      if(!drone.body.visible)continue;
+      drone.lane??=[robot.laneX??0,robot.laneZ??0];
+      const step=Math.min(.12,Math.max(0,age-(drone.poseTime??age)))*1.6;
+      drone.poseTime=age;
+      if(state.phase==='fight' && robot.until<=age){
+        const dx=drone.lane[0]-(robot.laneX??0),dz=drone.lane[1]-(robot.laneZ??0);
+        const fraction=Math.min(1,step/Math.max(.001,Math.hypot(dx,dz)));
+        robot.laneX=(robot.laneX??0)+dx*fraction;robot.laneZ=(robot.laneZ??0)+dz*fraction;
+      }
+      positionRobot(robot,i,dropped);
+    }
     for(const [i,drone] of drones.entries()){
       const robot=state.robots[i], {body,shade,laser,hands,hooks,eye}=drone;
       const dropped=age-firstRelease-i*releaseSpacing;
-      body.visible=!!robot.hp && dropped>=-.49;
-      shade.visible=body.visible && dropped>0;laser.visible=false;
+      shade.visible=body.visible && dropped>0;laser.visible=drone.impact.visible=false;
       if(!body.visible)continue;
-      positionRobot(robot,i,dropped);
       const airborne=1-smooth((dropped-.54)/(descent-.54));
       const kickOut=Math.sin(Math.PI*clamp(dropped/.75));
       const brake=Math.sin(Math.PI*clamp((dropped-.65)/(descent-.65)));
@@ -200,25 +211,25 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
       const firing=armed && t>=0 && t<discharge;
       const distance=Math.hypot(body.position.x-player.position.x,body.position.z-player.position.z);
       if(state.phase==='fight')robot.alert=distance<=(robot.alert?losePlayer:detectPlayer);
-      if(armed && drone.aimCycle!==release){
-        drone.aimCycle=release;
-        drone.aim=robot.alert?player.position.clone():null;
-        if(drone.aim)drone.aim.y+=1.06;
+      const facing=robot.alert?player.position:target;
+      if(!frozen){
+        const tracking=robot.alert?1:turn;
+        face(body,mix(x,facing.x,tracking),mix(z,facing.z,tracking));
       }
-      const aim=armed && drone.aim;
-      const facing=aim || (robot.alert && !armed?player.position:pilot.position);
-      face(body,mix(x,facing.x,turn),mix(z,facing.z,turn));
       if(airborne>0){
         const delta=body.rotation.y-carrierYaw;
         body.rotation.y=carrierYaw+(1-airborne)*Math.atan2(Math.sin(delta),Math.cos(delta));
       }
       drone.shotTime=release;
       const charge=armed?smooth((t+windup)/windup)*(1-smooth(t/.36)):0;
-      const kick=armed?smooth(t/.065)*(1-smooth((t-.065)/.29)):0;
+      const kick=armed && drone.emitted===release?smooth(t/.065)*(1-smooth((t-.065)/.29)):0;
       const motion=reduced?0:1;
       const {chassis}=drone;
       chassis.position.z=motion*(.065*charge-.20*kick);
-      chassis.rotation.x=motion*(-.09*charge+.17*kick+.30*kickOut-.16*brake);
+      const aimHeight=robot.alert?player.position.y+1.06:target.y;
+      const pitch=state.phase==='fight'?-Math.atan2(aimHeight-body.position.y,
+        Math.max(.45,Math.hypot(facing.x-body.position.x,facing.z-body.position.z))):0;
+      chassis.rotation.x=pitch+motion*(-.09*charge+.17*kick+.30*kickOut-.16*brake);
       hands.forEach((hand,j)=>{
         const side=j?1:-1;
         hand.rotation.z=side*(frozen?.17:.025+.10*(1-turn)+motion*(.17*charge+.13*kick-.36*airborne+.60*kickOut));
@@ -231,24 +242,38 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
       const aperture=.92+.17*charge-.12*kick;
       eye.scale.set(aperture,aperture,1);
       shade.position.set(body.position.x,.065,body.position.z);
-      if(firing){
-        // Both endpoints follow their articulated mounts throughout the recoil.
-        eye.localToWorld(emitter.set(0,0,.024));
-        group.worldToLocal(emitter);
-        if(drone.traced!==release){
-          drone.traced=release;
-          drone.end??=new T.Vector3();
-          drone.end.copy(aim || target);traceShot(drone,drone.end,!!aim);
-        }
-        const end=drone.hitShield && !aim?target:drone.end;
-        laser.position.copy(end).add(emitter).multiplyScalar(.5);
-        emitter.subVectors(end,emitter);
-        const width=reduced?1:.65+1.15*(1-smooth(t/discharge));
-        laser.scale.set(width,emitter.length(),width);
-        laser.quaternion.setFromUnitVectors(up,emitter.normalize());
-        laser.visible=true;
-        if(drone.hitShield){shield.material.opacity=.48;models.impact.visible=true}
+      drone.firing=firing;
+    }
+    // Trace only after all articulated bodies (including allies' claws) have their final poses.
+    for(const [i,drone] of drones.entries()){
+      if(!drone.body.visible || !drone.firing)continue;
+      const {eye,laser,shotTime:release}=drone,robot=state.robots[i],t=age-release;
+      eye.localToWorld(emitter.set(0,0,.024));
+      if(robot.alert)aimPoint.copy(player.position).y+=1.06;
+      else aimPoint.copy(target);
+      const contact=sight(emitter,aimPoint,drone);
+      const blocked=contact.kind==='ally' || contact.kind==='cover' || !contact.kind;
+      if(drone.attempt!==release){
+        drone.attempt=release;
+        if(blocked){drone.lane=findLane(drone,i,aimPoint);continue}
+        drone.emitted=release;drone.firedAtPlayer=!!robot.alert;
       }
+      if(drone.firedAtPlayer!==!!robot.alert)drone.emitted=null;
+      if(drone.emitted!==release)continue;
+      // A moving obstruction clips a pulse already in flight. Recheck both endpoints
+      // during recoil, but apply damage and sound only once per discharge.
+      if(!contact.kind)continue;
+      const end=group.worldToLocal(contact.point);
+      group.worldToLocal(emitter);
+      laser.position.copy(end).add(emitter).multiplyScalar(.5);
+      emitter.subVectors(end,emitter);
+      const width=reduced?1:.65+1.15*(1-smooth(t/discharge));
+      laser.scale.set(width,emitter.length(),width);
+      laser.quaternion.setFromUnitVectors(up,emitter.normalize());
+      laser.visible=true;
+      drone.hitPlayer=contact.kind==='player';
+      drone.impact.position.copy(end);drone.impact.scale.setScalar(width);drone.impact.visible=true;
+      if(contact.kind==='shield')shield.material.opacity=.48;
     }
     const pulse=state.pulse,field=models.pulse.field;
     field.visible=!victory && !!pulse?.origin && since<program.flight+program.hold;
@@ -267,6 +292,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
       notify('Марья спускается на платформе у метеорита. «Подкова» высаживает пятерых «Захватов»!',4200);
     }
     models??=buildRescueModels(group);
+    sight??=createMeadowSight(obstacles,solids,models,player);
     const previousTime=state.time;
     state.time+=dt;
     syncFlight();
@@ -287,8 +313,13 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
       land();display(reduced);
     }
     for(const [i,drone] of models.drones.entries()){
-      if(drone.laser.visible && drone.shotTime>previousTime && drone.shotTime<=state.time){
-        if(drone.hitPlayer)onPlayerHit();
+      if(!drone.laser.visible)continue;
+      const robot=state.robots[i];
+      if(drone.hitPlayer && robot.lastDamage!==drone.emitted){
+        robot.lastDamage=drone.emitted;onPlayerHit();
+      }
+      if(robot.lastShotSound!==drone.emitted){
+        robot.lastShotSound=drone.emitted;
         onDroneShot(i,player.position.distanceTo(drone.body.position));
       }
     }

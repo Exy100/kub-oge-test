@@ -366,9 +366,12 @@ function enterIsland(next) {
   const site=LOCATIONS[stage.index].meteor;
   if(site){
     runeSealVoice??=loadSound('marya-rune-seal.wav');
-    meteorJournal=createMeteorJournal({stage,site,box,player,pause:pauseForScanMenu,changed:update,notify});
+    const fieldProps=[];
+    meteorJournal=createMeteorJournal({stage,site,box(...args){
+      const mesh=box(...args);fieldProps.push(mesh);return mesh;
+    },player,pause:pauseForScanMenu,changed:update,notify});
     meadowDefense=createMeadowDefense({stage,site,island,player,camera,flightClip:loadMeadowTrack('horseshoe-flight.mp3'),
-      gliderClip:loadMeadowTrack('marya-gravity-pulse.mp3'),callClip:loadMeadowTrack('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,solids,
+      gliderClip:loadMeadowTrack('marya-gravity-pulse.mp3'),callClip:loadMeadowTrack('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,solids,obstacles:[...cameraObstacles,...fieldProps.filter(mesh=>!solids.includes(mesh))],
       lookAtArrival(x,y,z){
         const dx=player.position.x-x,dz=player.position.z-z;
         yaw=Math.atan2(dx,dz);

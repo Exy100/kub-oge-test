@@ -51,6 +51,14 @@ const {chromium} = require('playwright');
           .map(m=>m.getObjectByName('grabber-hook').rotation.z);
         window.islandForTest=()=>island.getObjectByName('meadow-defense');
         window.visibleBeams=()=>island.getObjectByName('meadow-defense').children.some(m=>m.name==='shield-beam' && m.visible);
+        window.placeLaneCover=()=>{
+          const p=island.getObjectByName('grabber-1').position;
+          return box(p.x-1.75,1.15,p.z,.42,2.2,1.05,0x444444,true);
+        };
+        window.sidestepPlayer=()=>{
+          const p=island.getObjectByName('grabber-1').position;
+          player.position.set(p.x,0,p.z+3.6);advance(1,false);
+        };
         window.westOfRobot=distance=>{
           const p=island.getObjectByName('grabber-1').position;
           player.position.set(p.x-distance,0,p.z);
@@ -273,21 +281,33 @@ const {chromium} = require('playwright');
     }
     const volley=await page.evaluate(()=>{
       const group=islandForTest(), beams=group.children.filter(o=>o.name==='shield-beam');
-      const chassis=group.getObjectByName('grabber-1').getObjectByName('grabber-chassis');
+      const chassis=Array.from({length:5},(_,i)=>group.getObjectByName('grabber-'+(i+1)).getObjectByName('grabber-chassis'));
       viewBattle();
-      let flashes=0,matched=true,maxForward=0,maxKick=0;
+      const shooters=new Set();
+      const impacts=group.children.filter(o=>o.name==='grabber-impact');
+      let flashes=0,matched=true,endpoints=true,maxForward=0,maxKick=0;
       for(let i=0;i<147;i++){
         const visible=beams.map(o=>o.visible), heard=droneSounds.length;
         advance(1,false);
         const starts=beams.filter((o,j)=>o.visible && !visible[j]).length;
+        beams.forEach((beam,j)=>{
+          if(!beam.visible)return;
+          shooters.add(j);
+          const point=(object,y,z)=>object.localToWorld(object.position.clone().set(0,y,z));
+          endpoints &&= impacts[j].visible &&
+            point(beam,-.5,0).distanceTo(point(chassis[j].getObjectByName('grabber-lens'),0,.024))<.001 &&
+            point(beam,.5,0).distanceTo(point(impacts[j],0,0))<.001;
+        });
         flashes+=starts;matched &&= droneSounds.length-heard===starts;
-        maxForward=Math.max(maxForward,chassis.position.z);maxKick=Math.min(maxKick,chassis.position.z);
+        for(const part of chassis){maxForward=Math.max(maxForward,part.position.z);maxKick=Math.min(maxKick,part.position.z)}
       }
-      return {flashes,matched,maxForward,maxKick,voices:new Set(droneSounds).size};
+      return {flashes,matched,endpoints,maxForward,maxKick,shooters:shooters.size,voices:new Set(droneSounds).size};
     });
     assert.ok(volley.matched && volley.flashes>=5,'one sound per beam onset');
     assert.equal(await page.evaluate(()=>islandForTest().getObjectByName('horseshoe-carrier').visible),false);
-    assert.equal(volley.voices,5,'independent audio for overlapping shots');
+    assert.ok(volley.endpoints,'each rendered segment joins the live lens and the contact flash');
+    assert.ok(volley.shooters>=3,'multiple open firing lanes');
+    assert.equal(volley.voices,volley.shooters,'one independent voice per firing robot');
     assert.ok(volley.maxForward>.04 && volley.maxKick<-.09,'wind-up and recoil');
     await page.waitForFunction(()=>droneSounds.every(clip=>clip.ended),null,{polling:50,timeout:16000});
     const grips=await page.evaluate(()=>gripperAngles());
@@ -441,17 +461,28 @@ const {chromium} = require('playwright');
     assert.equal(await bubble.count(),0);
     const reaction=await page.evaluate(()=>{
       while(battle().phase==='arrival')advance(1,false);
-      const entered=westOfRobot(3.8),kept=westOfRobot(5);
       const robot=islandForTest().getObjectByName('grabber-1');
       const beam=islandForTest().children.find(o=>o.name==='shield-beam');
-      let aimed=false;
-      for(let i=0;i<110;i++){
-        if(beam.visible && Math.abs(robot.rotation.y+Math.PI/2)<.15){aimed=true;break}
+      const squad=Array.from({length:5},(_,i)=>islandForTest().getObjectByName('grabber-'+(i+1)).position);
+      const spacing=Math.min(...squad.flatMap((p,i)=>squad.slice(i+1).map(q=>p.distanceTo(q))));
+      const entered=westOfRobot(3.8);
+      // Change bearing between discharges. Facing should track on the very next frame.
+      sidestepPlayer();
+      const tracking=Math.abs(robot.rotation.y)<.06;
+      const kept=westOfRobot(5);
+      placeLaneCover();
+      const startZ=robot.position.z;
+      let early=false,aimed=false;
+      for(let i=0;i<155;i++){
         advance(1,false);
+        if(beam.visible){
+          if(Math.abs(robot.position.z-startZ)<.4)early=true;
+          else aimed=true;
+        }
       }
-      return {entered,kept,aimed,left:westOfRobot(6.5),neutral:westOfRobot(5)};
+      return {entered,kept,tracking,spaced:spacing>=3,early,aimed,left:westOfRobot(6.5),neutral:westOfRobot(5)};
     });
-    assert.deepEqual(reaction,{entered:true,kept:true,aimed:true,left:false,neutral:false});
+    assert.deepEqual(reaction,{entered:true,kept:true,tracking:true,spaced:true,early:false,aimed:true,left:false,neutral:false});
     assert.deepEqual(errors,[]);
     console.log('PASS forge portal, walking to the chip, all journal pages, lens, thermal experiment, airborne arrival, tank pulse, player combat, re-entry, narrow viewports and island restart.');
   } finally { await browser?.close();server.kill(); }

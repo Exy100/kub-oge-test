@@ -83,6 +83,7 @@ export function buildRescueModels(parent){
   const cuffArc=new T.TorusGeometry(.162,.020,4,8,Math.PI*.83);
   const cuffLight=new T.MeshBasicMaterial({color:0x97ffc0});
   beam.add(new T.Mesh(new T.CylinderGeometry(.009,.009,1,6),new T.MeshBasicMaterial({color:0xfff3bc})));
+  const contactGlow=new T.Mesh(new T.IcosahedronGeometry(.065,0),new T.MeshBasicMaterial({color:0xffec9f}));
   const drones=Array.from({length:5},(_,i)=>{
     const body=new T.Group();body.name='grabber-'+(i+1);
     const hands=claws.map(m=>m.clone());
@@ -90,9 +91,9 @@ export function buildRescueModels(parent){
     const chassis=new T.Group();chassis.name='grabber-chassis';body.add(chassis);
     chassis.add(...hands);
     const eye=optic.clone(),bindings=clawBindings(hooks,cuffArc,cuffLight);
-    eye.material=optic.material.clone();chassis.add(hull.clone(),eye);
-    const shade=shadow.clone(),laser=beam.clone();laser.name='shield-beam';parent.add(body,shade,laser);
-    return {body,chassis,hands,hooks,eye,shade,laser,bindings};
+    eye.name='grabber-lens';eye.material=optic.material.clone();chassis.add(hull.clone(),eye);
+    const impact=contactGlow.clone(),shade=shadow.clone(),laser=beam.clone();laser.name='shield-beam';impact.name='grabber-impact';parent.add(body,shade,laser,impact);
+    return {body,chassis,hands,hooks,eye,shade,laser,impact,bindings};
   });
 
   const {pilot,shieldMount,castHand,pose}=buildMarya(baked,fabric,drum);
@@ -101,10 +102,8 @@ export function buildRescueModels(parent){
   shield.rotation.x=Math.PI/2;shield.position.z=.09;shieldMount.add(shield);
   const rim=new T.LineSegments(new T.EdgesGeometry(shield.geometry),new T.LineBasicMaterial({color:0xb2fff4}));
   shield.add(rim);
-  const impact=new T.Mesh(new T.RingGeometry(.095,.12,8),new T.MeshBasicMaterial({color:0xffed9c,side:T.DoubleSide}));
-  impact.position.z=.118;shieldMount.add(impact);
   const glider=buildMaryaGlider(baked);parent.add(glider.plane);
   const dropship=buildHorseshoe(baked);parent.add(dropship.carrier);
   const pulse=buildMemoryPulse(parent);box.dispose();drum.dispose();
-  return {pilot,glider,dropship,shield,impact,pulse,drones,castHand,pose};
+  return {pilot,glider,dropship,shield,pulse,drones,castHand,pose};
 }
