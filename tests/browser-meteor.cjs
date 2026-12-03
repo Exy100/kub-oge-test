@@ -55,8 +55,10 @@ const {chromium} = require('playwright');
           const origin=face.parent.position;
           function sample(x,y){
             ray.set(new THREE.Vector3(origin.x+x,origin.y+y,origin.z+4),dir);
-            const hit=ray.intersectObjects([face,core],true)[0];
-            if(hit?.object!==face)throw Error('Crystal skin or open hole in the sample cut');
+            if(ray.intersectObject(core,true).some(hit=>hit.point.z>origin.z))
+              throw Error('Original crystal skin still spans the recess');
+            const hit=ray.intersectObject(face,false)[0];
+            if(!hit)throw Error('Open hole in the cleavage plane');
             return hit.point.z;
           }
           // Both shoulders lie on the same cleavage plane. Their midpoint is
