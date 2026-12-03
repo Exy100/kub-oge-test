@@ -1,6 +1,6 @@
 import { BLOCKER_ID } from './catalog/blocker.js';
 import { STAFF_ID } from './catalog/pulse-staff.js';
-import { createInventoryWindows } from './inventory-window.js?v=8';
+import { createInventoryWindows } from './inventory-window.js?v=9';
 import { createLiveNavigator } from './navigator-live.js?v=11';
 import { createNavigatorSpeech } from './navigator-speech.js?v=16';
 import { createNavigatorChoice } from './navigator-choice.js?v=12';

@@ -1,6 +1,6 @@
 import { createPlayerReturn } from './world/player-return.js';
-import { createMeadowDefense } from './quests/meadow-defense.js?v=12';
-import { createMeteorJournal } from './quests/meteor-journal.js?v=5';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=13';
+import { createMeteorJournal } from './quests/meteor-journal.js?v=6';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
 import { timberMaterial } from './world/timber.js';
@@ -17,9 +17,9 @@ import { createSimpleArchEffect } from './world/simple-arch.js';
 import { buildIslandTerrain } from './world/island-terrain.js?v=12';
 import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=9';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
-import { createPlayerInventory } from './player-inventory.js?v=8';
+import { createPlayerInventory } from './player-inventory.js?v=9';
 import { equipGatheringWand } from './gathering-wand.js?v=34';
-import { createPlayerPanel } from './player-panel.js?v=45';
+import { createPlayerPanel } from './player-panel.js?v=46';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=5';
@@ -175,6 +175,7 @@ const bag=createPlayerInventory(()=>[
   {id:'wood-axe',quantity:stages.some(s=>s.repair?.axe)?1:0},
   ...pcParts.map((part,i)=>({id:part.id,quantity:stages.some(s=>s.repair?.parts[i]==='bag')?1:0})),
   ...BUILD_MATERIALS.map((item,i)=>({id:item.id,quantity:stages.reduce((sum,island)=>sum+island.inventory[i],0)})),
+  {id:'plastic',quantity:stages.reduce((sum,s)=>sum+(s.defense?.plasticDrops?.filter(drop=>drop.collected).length??0),0)},
   {id:'bit',quantity:forgeState.bits},
   {id:'byte',quantity:forgeState.bytes},
 ]);
@@ -367,11 +368,11 @@ function enterIsland(next) {
   if(site){
     runeSealVoice??=loadSound('marya-rune-seal.wav');
     const fieldProps=[];
-    meteorJournal=createMeteorJournal({stage,site,box(...args){
+    meteorJournal=createMeteorJournal({stage,site,plastic:()=>meadowDefense.plastic,box(...args){
       const mesh=box(...args);fieldProps.push(mesh);return mesh;
     },player,pause:pauseForScanMenu,changed:update,notify});
     meadowDefense=createMeadowDefense({stage,site,island,player,camera,flightClip:loadMeadowTrack('horseshoe-flight.mp3'),
-      gliderClip:loadMeadowTrack('marya-gravity-pulse.mp3'),callClip:loadMeadowTrack('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,solids,obstacles:[...cameraObstacles,...fieldProps.filter(mesh=>!solids.includes(mesh))],
+      gliderClip:loadMeadowTrack('marya-gravity-pulse.mp3'),callClip:loadMeadowTrack('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,hasRoom:hasBagRoom,onPickup:playPickup,solids,obstacles:[...cameraObstacles,...fieldProps.filter(mesh=>!solids.includes(mesh))],
       lookAtArrival(x,y,z){
         const dx=player.position.x-x,dz=player.position.z-z;
         yaw=Math.atan2(dx,dz);

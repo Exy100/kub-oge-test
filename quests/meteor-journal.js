@@ -14,7 +14,7 @@ const pages=[
     finding:'Под крышкой застряла копия заявки. Заказчику нужна плотная подложка: в том же корпусе поместится ещё одна, тайная часть схемы. Изменённые чипы собираются выдать за обычные. Если партия попадёт в поставку, придётся искать каждый такой чип и менять его. Даже чистая программа запустится на той же детали.'},
 ];
 
-export function createMeteorJournal({stage,site,box,player,pause,changed,notify}){
+export function createMeteorJournal({stage,site,box,player,plastic,pause,changed,notify}){
   const state=stage.meteorJournal??={page:0,inspected:false,read:false,zoom:2,turned:false};
   const dialog=document.querySelector('#meteor-journal');
   const prompt=document.querySelector('#field-action');
@@ -61,6 +61,7 @@ export function createMeteorJournal({stage,site,box,player,pause,changed,notify}
     return player.position.y<2.5 && Math.hypot(player.position.x-point.x,player.position.z-point.z)<radius;
   }
   function target(){
+    if(plastic().nearest())return 'plastic';
     if(near(chip,2.5))return 'chip';
     if(near(desk,2))return 'desk';
     return null;
@@ -125,6 +126,7 @@ export function createMeteorJournal({stage,site,box,player,pause,changed,notify}
   function interact(){
     if(dialog.open)return false;
     const which=target();if(!which)return false;
+    if(which==='plastic'){plastic().take();changed();return true}
     if(which==='chip'){
       if(!state.inspected){state.inspected=true;changed()}
       notify('На светлой грани видны следы зубила. Здесь откололи пробу. Записи экспедиции — на ноутбуке у полевого стола.',7500);
@@ -153,7 +155,7 @@ export function createMeteorJournal({stage,site,box,player,pause,changed,notify}
     const which=active&&target();
     prompt.hidden=!which;
     if(which){
-      const label=which==='chip'?'E · Осмотреть скол':'E · Открыть ноутбук';
+      const label=which==='plastic'?'E · Подобрать пластик':which==='chip'?'E · Осмотреть скол':'E · Открыть ноутбук';
       if(prompt.textContent!==label)prompt.textContent=label;
     }
   },dispose(){

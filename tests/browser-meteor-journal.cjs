@@ -42,6 +42,10 @@ const {chromium} = require('playwright');
           if(drawWorld)renderer.render(scene,camera);
         };
         window.battle=()=>stage.defense;
+        window.approachPlastic=()=>{
+          const drop=stage.defense.plasticDrops.find(d=>!d.collected);
+          player.position.set(drop.x,0,drop.z+.35);advance(1,false);
+        };
         window.faceEngineer=p=>{
           third=false;yaw=Math.atan2(player.position.x-p.x,player.position.z-p.z);pitch=0;advance(1,false);
         };
@@ -388,6 +392,21 @@ const {chromium} = require('playwright');
       }
     }
     assert.equal((await page.evaluate(()=>battle())).phase,'won',JSON.stringify(await page.evaluate(()=>battle())));
+    assert.equal((await page.evaluate(()=>battle())).plasticDrops.length,5);
+    await page.evaluate(()=>approachPlastic());
+    assert.match(await prompt.innerText(),/Подобрать пластик/);
+    await page.keyboard.press('KeyE');
+    await enterMeadow();
+    assert.equal((await page.evaluate(()=>battle())).plasticDrops.filter(d=>d.collected).length,1);
+    for(let i=1;i<5;i++){
+      await page.evaluate(()=>approachPlastic());
+      await prompt.click();
+    }
+    await page.keyboard.press('KeyB');
+    const plasticCell=page.locator('#inventory-dialog [data-item="plastic"]');
+    assert.match(await plasticCell.innerText(),/×5/);
+    assert.ok(await plasticCell.locator('img').evaluate(async img=>{await img.decode();return img.naturalWidth>0}));
+    await page.keyboard.press('Escape');
     assert.match(await action.innerText(),/Марья остаётся на поляне/);
     if(process.env.DEFENSE_SHOT)writeFileSync(process.env.DEFENSE_SHOT+'-engineer.jpg',Buffer.from(await page.evaluate(()=>photo('engineer')),'base64'));
     await enterMeadow();
