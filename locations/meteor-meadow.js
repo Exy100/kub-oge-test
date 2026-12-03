@@ -8,6 +8,10 @@ export default {
     brief: 'Чуть правее середины поляны из земли выступает тёмный метеорит с фиолетовыми прожилками.',
     tip: 'Арка у входа возвращает в кузницу. За метеоритом слева — проход на Остров трёх арок.',
   },
-  trees: [[226,-10,1.1],[250,-11,.95],[255,2,1.05],[228,5,.85]]
-    .map(([x,z,scale]) => ({ objectId: 'tree.classic', x, z, scale })),
+  trees: [
+    {objectId:'tree.field-oak', x:226, z:-10, scale:1},
+    {objectId:'tree.classic', x:250, z:-11, scale:.95},
+    {objectId:'tree.classic', x:255, z:2, scale:1.05},
+    {objectId:'tree.classic', x:228, z:5, scale:.85},
+  ],
 };

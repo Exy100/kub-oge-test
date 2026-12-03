@@ -75,7 +75,9 @@ test('tree instances share materials but keep separate meshes and original trunk
     const parts = render(tree), colliders = parts.filter(part => part.collide);
     assert.equal(colliders.length, 1);
     const trunk = colliders[0];
-    assert.deepEqual([trunk.x,trunk.z,trunk.w,trunk.h,trunk.d], [tree.x,tree.z,.6*tree.scale,2.5*tree.scale,.6*tree.scale]);
+    const footprint=tree.objectId==='tree.field-oak'?[1.7,3,1.7]:[.6,2.5,.6];
+    assert.deepEqual([trunk.x,trunk.z], [tree.x,tree.z]);
+    assert.deepEqual([trunk.w,trunk.h,trunk.d], footprint.map(n=>n*tree.scale));
     assert.equal(trunk.y - trunk.h / 2, 0);
     assert.ok(parts.every(part => part.userData.objectId === tree.objectId));
   }

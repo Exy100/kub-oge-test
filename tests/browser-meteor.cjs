@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
+const {readFileSync,writeFileSync} = require('node:fs');
 const path = require('node:path');
 const {spawn} = require('node:child_process');
 const {chromium} = require('playwright');
@@ -18,6 +18,22 @@ const {chromium} = require('playwright');
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',
       body:readFileSync(path.join(root,'game.js'),'utf8')+`
         window.openMeadow=()=>goToIsland(stages.find(s=>s.locationId==='island.meteor-meadow').index);
+        window.oakDetails=()=>{
+          const parts=island.children.filter(m=>m.userData.objectId==='tree.field-oak');
+          const bounds=new THREE.Box3();
+          parts.forEach(m=>bounds.expandByObject(m));
+          const trunk=parts.find(m=>m.name==='tree-trunk'),gate=new THREE.Vector3(stage.center-7,1,-8);
+          return {sections:parts.length,trunkSolid:solids.includes(trunk),width:bounds.max.x-bounds.min.x,
+            height:bounds.max.y,key:trunk.userData.treeKey,gateGap:bounds.distanceToPoint(gate),
+            triangles:parts.reduce((n,m)=>n+m.geometry.attributes.position.count/3,0)};
+        };
+        window.oakPhoto=close=>{
+          const shot=camera.clone();
+          if(close){shot.position.set(231,3.6,.8);shot.lookAt(226,3.3,-10)}
+          else{shot.position.set(236,4.3,12.2);shot.lookAt(234.6,3.0,-7.5)}
+          renderer.render(scene,shot);
+          return renderer.domElement.toDataURL('image/png').split(',')[1];
+        };
         window.loadedMineral=()=>{
           const materials=island.getObjectByName('meteor-crystal').material;
           return materials.every(m=>[m.map,m.bumpMap].every(t=>t.image?.width===768));
@@ -95,12 +111,30 @@ const {chromium} = require('playwright');
           }
           return moving>10;
         };
+        window.walkToMeadowGate=()=>{
+          player.position.set(exitGlow.position.x,0,exitGlow.position.z+3.2);
+          yaw=0;keys.KeyW=true;
+          for(let i=0;i<18;i++)frame(last+40);
+          keys.KeyW=false;
+          return nearbyRoute()?.to;
+        };
+        window.activeIsland=()=>stage.locationId;
         window.leaveMeadow=()=>{goToIsland(stage.index-1);return typeof animateTerrain};
       `}));
     await page.goto('http://127.0.0.1:8307/game.html');
     await page.locator('#play').click();
     await page.evaluate(()=>openMeadow());
     await page.waitForFunction(()=>loadedMineral(),null,{polling:50});
+    const oak=await page.evaluate(()=>oakDetails());
+    assert.equal(oak.sections,4);
+    assert.equal(oak.trunkSolid,true);
+    assert.equal(oak.key,'tree:226,-10');
+    assert.ok(oak.width>1.3*oak.height && oak.height>6 && oak.gateGap>1.7,JSON.stringify(oak));
+    assert.ok(oak.triangles<12000,JSON.stringify(oak));
+    if(process.env.OAK_SHOT)for(const [name,close] of [['meadow',false],['close',true]]){
+      const png=await page.evaluate(value=>oakPhoto(value),close);
+      writeFileSync(process.env.OAK_SHOT+'-'+name+'.png',Buffer.from(png,'base64'));
+    }
     const details=await page.evaluate(()=>surfaceDetails());
     console.log(details);
     assert.equal(details.count,5);
@@ -136,6 +170,9 @@ const {chromium} = require('playwright');
     assert.equal(await page.evaluate(()=>leaveMeadow()),'undefined');
     await page.evaluate(()=>openMeadow());
     await page.waitForFunction(()=>loadedMineral(),null,{polling:50});
+    assert.ok(Number.isInteger(await page.evaluate(()=>walkToMeadowGate())));
+    await page.keyboard.press('KeyE');
+    assert.equal(await page.evaluate(()=>activeIsland()),'island.three-arches');
     assert.deepEqual(errors,[]);
     console.log('PASS meteor height, arrival cameras, surface textures, pulse, reduced motion and re-entry.');
   } finally { await browser?.close();server.kill(); }
