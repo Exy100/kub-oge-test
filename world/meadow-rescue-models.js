@@ -1,4 +1,4 @@
-import { buildMemoryPulse, clawBindings } from './memory-pulse.js';
+import { buildMemoryPulse, buildClampJaw, clawBindings } from './memory-pulse.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildMaryaGlider} from './marya-glider.js?v=4';
 import {buildHorseshoe} from './horseshoe-carrier.js?v=2';
@@ -80,8 +80,7 @@ export function buildRescueModels(parent){
   const shadow=new T.Mesh(new T.PlaneGeometry(1.95,1.45),new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,depthWrite:false}));
   shadow.rotation.x=-Math.PI/2;
   const beam=new T.Mesh(new T.CylinderGeometry(.022,.016,1,6),amber);
-  const cuffArc=new T.TorusGeometry(.162,.020,4,8,Math.PI*.83);
-  const cuffLight=new T.MeshBasicMaterial({color:0x97ffc0});
+  const clampJaw=buildClampJaw(baked);
   beam.add(new T.Mesh(new T.CylinderGeometry(.009,.009,1,6),new T.MeshBasicMaterial({color:0xfff3bc})));
   const contactGlow=new T.Mesh(new T.IcosahedronGeometry(.065,0),new T.MeshBasicMaterial({color:0xffec9f}));
   const drones=Array.from({length:5},(_,i)=>{
@@ -90,7 +89,7 @@ export function buildRescueModels(parent){
     const hooks=hands.map(hand=>hand.getObjectByName('grabber-hook'));
     const chassis=new T.Group();chassis.name='grabber-chassis';body.add(chassis);
     chassis.add(...hands);
-    const eye=optic.clone(),bindings=clawBindings(hooks,cuffArc,cuffLight);
+    const eye=optic.clone(),bindings=clawBindings(hooks,clampJaw);
     eye.name='grabber-lens';eye.material=optic.material.clone();chassis.add(hull.clone(),eye);
     const impact=contactGlow.clone(),shade=shadow.clone(),laser=beam.clone();laser.name='shield-beam';impact.name='grabber-impact';parent.add(body,shade,laser,impact);
     return {body,chassis,hands,hooks,eye,shade,laser,impact,bindings};

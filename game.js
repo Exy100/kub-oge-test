@@ -1,5 +1,5 @@
 import { createPlayerReturn } from './world/player-return.js';
-import { createMeadowDefense } from './quests/meadow-defense.js?v=15';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=16';
 import { createMeteorJournal } from './quests/meteor-journal.js?v=7';
 import { buildFieldCamp } from './world/field-camp.js';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';

@@ -104,6 +104,13 @@ const {chromium} = require('playwright');
             const pilot=island.getObjectByName('engineer');
             shot.position.copy(pilot.position).add(new THREE.Vector3(1.2,1.48,1.8).applyAxisAngle(new THREE.Vector3(0,1,0),pilot.rotation.y));
             shot.lookAt(pilot.position.x,pilot.position.y+1.04,pilot.position.z);
+          }else if(subject==='capture'){
+            const field=island.getObjectByName('memory-field');
+            const focus=field.localToWorld(new THREE.Vector3(0,.38,1));
+            const caught=battle().robots.findIndex(robot=>robot.until>battle().time);
+            const robot=island.getObjectByName('grabber-'+(caught+1));
+            shot.position.copy(focus).add(new THREE.Vector3(1.05,2.35,3.65).applyAxisAngle(new THREE.Vector3(0,1,0),robot.rotation.y));
+            shot.lookAt(focus);
           }else if(subject==='robot' || subject==='robot-front'){
             const offset=subject==='robot'?new THREE.Vector3(1.4,.39,2):new THREE.Vector3(0,.05,2.45);
             shot.position.copy(m.position).add(offset.applyAxisAngle(new THREE.Vector3(0,1,0),m.rotation.y));shot.lookAt(m.position);
@@ -384,11 +391,23 @@ const {chromium} = require('playwright');
       if(process.env.DEFENSE_BENCH)console.log('Frame sample',await page.evaluate(()=>frameCosts()));
     }
     const held=cast.robots.findIndex(r=>r.until);
+    const clamps=()=>page.evaluate(()=>battle().robots.map((_,i)=>
+      islandForTest().getObjectByName('grabber-'+(i+1)).getObjectsByProperty('name','magnetic-clamp')
+        .filter(cuff=>cuff.visible).map(cuff=>cuff.children[0].position.z)));
+    assert.deepEqual((await clamps()).map(jaws=>jaws.length),mask.map(hit=>hit?2:0));
+    assert.deepEqual(await page.evaluate(()=>{
+      const plates=islandForTest().getObjectByName('contact-plates');
+      return [plates.visible,plates.count,plates.material.map.image?.naturalWidth];
+    }),[true,6,512],'all six textured plates deployed at impact');
     const heldAngle=await page.evaluate(i=>gripperAngles()[i],held);
     await page.evaluate(()=>advance(50));
     assert.equal(await page.evaluate(i=>gripperAngles()[i],held),heldAngle);
     assert.equal((await page.evaluate(()=>battle())).robots[held].motion,cast.robots[held].motion);
+    assert.deepEqual((await clamps())[held],[0,0],'both wrist clamps are closed during the hold');
+    if(process.env.DEFENSE_SHOT)writeFileSync(process.env.DEFENSE_SHOT+'-capture.jpg',Buffer.from(await page.evaluate(()=>photo('capture')),'base64'));
     await page.evaluate(()=>advance(130));
+    assert.ok((await clamps()).every(jaws=>!jaws.length),'clamps removed on release');
+    assert.equal(await page.evaluate(()=>islandForTest().getObjectByName('memory-field').visible),false);
     assert.ok((await page.evaluate(()=>battle())).robots[held].motion>cast.robots[held].motion);
     await page.evaluate(()=>closeIn(0));
     await page.keyboard.press('Digit1');
