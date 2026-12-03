@@ -1,9 +1,9 @@
 import * as T from '../vendor/three.module.js';
-import {createMeadowPlastic} from './meadow-plastic.js';
+import {createMeadowPlastic} from './meadow-plastic.js?v=2';
 import {createMeadowSight} from './meadow-sight.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {inWandArc} from './workshop.js?v=24';
+import {inWandArc} from './workshop.js?v=25';
 import {buildRescueModels} from '../world/meadow-rescue-models.js?v=10';
 
 import { MEMORY_PULSE as program, insideMemoryField } from '../catalog/memory-pulse.js';
