@@ -1,7 +1,7 @@
 import { createPlayerReturn } from './world/player-return.js';
 import { createMeadowDefense } from './quests/meadow-defense.js?v=16';
-import { createMeteorJournal } from './quests/meteor-journal.js?v=7';
-import { buildFieldCamp } from './world/field-camp.js';
+import { createMeteorJournal } from './quests/meteor-journal.js?v=8';
+import { buildFieldCamp } from './world/field-camp.js?v=2';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
 import { timberMaterial } from './world/timber.js';
@@ -871,7 +871,7 @@ if(showingGift){workshop.frameGift();player.visible=false}
 signalStation?.tick(dt,active,reducedHandMotion.matches);
 meadowDefense?.tick(dt,active && !document.hidden,reducedHandMotion.matches);
 if(playerReturn.active)player.visible=false;
-meteorJournal?.tick(active && !document.hidden);
+meteorJournal?.tick(active && !document.hidden,dt,reducedHandMotion.matches);
 processorLab?.tick(active,dt,reducedHandMotion.matches);
 scanner?.update(now,active && !document.hidden && !third && !panel.isBattle(),reducedHandMotion.matches);
 panel.updatePortal(nearbyRoute(),active&&!document.hidden,now);
