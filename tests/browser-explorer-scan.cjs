@@ -38,7 +38,7 @@ const {chromium} = require('playwright');
       Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class {constructor(text){this.text=text}}});
     });
     const source = file=>fs.readFileSync(path.join(repo,file),'utf8');
-    await page.route('**/skills/explorer-scan.js',r=>r.fulfill({contentType:'text/javascript',
+    await page.route('**/skills/explorer-scan.js*',r=>r.fulfill({contentType:'text/javascript',
       body:source('skills/explorer-scan.js').replaceAll('random = Math.random','random = window.scanRandom ?? (() => 0)')}));
     await page.route('**/game.js*',r=>r.fulfill({contentType:'text/javascript',body:source('game.js')+`
       window.scanTest={
@@ -342,6 +342,27 @@ const {chromium} = require('playwright');
     await press('KeyV');await aim(211,10);await press('Digit0');await tick(3001);
     assert.equal(await gridVisible(),false);
     await page.waitForFunction(()=>scanTest.saved().locations['island.processor-lab']?.cells['211,10'],null,{polling:50});
+    await page.evaluate(()=>scanTest.travel('island.meteor-meadow'));
+    await aimTree(226,-10);
+    const beforeOak=await balance(),goldSounds=await page.evaluate(()=>goldDrops.length);
+    await openMenu();await toggle('Показать призы');await press('Escape');
+    assert.ok((await markers()).includes('tree:226,-10'));
+    assert.equal(await balance(),beforeOak,'preview only reveals the cache location');
+    await openMenu();await toggle('Скрыть призы');await press('Escape');
+    await aimTree(226,-10);
+    await press('Digit0');await tick(1500);await press('KeyV');await tick(16);
+    assert.equal(await balance(),beforeOak,'a cancelled echo awards nothing');
+    await press('KeyV');await aimTree(226,-10);await press('Digit0');await tick(3001);
+    await page.waitForFunction(n=>scanTest.saved().coins===n,beforeOak+15,{polling:50});
+    assert.match(await page.locator('#navigator-greeting').innerText(),/Золото \+15/);
+    assert.equal(await page.evaluate(()=>goldDrops.length),goldSounds+1);
+    await page.reload();await click('#play');await press('KeyV');
+    await page.evaluate(()=>scanTest.travel('island.meteor-meadow'));
+    await aimTree(226,-10);await press('Digit0');await tick(3001);
+    assert.match(await page.locator('#navigator-greeting').innerText(),/уже просканировано/);
+    assert.equal(await balance(),beforeOak+15);
+    await press('KeyB');
+    assert.equal(await page.locator('.balance-amount').innerText(),String(beforeOak+15));
     assert.deepEqual(errors,[]);
     console.log('PASS skill menu, videos, grass and tree targets, one prize tree, pickup, Excel, travel, reload and midnight');
   } finally {await browser?.close();server.kill()}

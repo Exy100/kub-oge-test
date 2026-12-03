@@ -1,3 +1,4 @@
+import {createQuestMark} from '../world/quest-mark.js';
 import {playRewardDrop} from '../audio/reward-drop.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {orangeBug,greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
@@ -71,33 +72,14 @@ function fieldLabel(text) {
   label.visible=false;
   return label;
 }
-function createQuestMark() {
-  const canvas=document.createElement('canvas');
-  canvas.width=canvas.height=128;
-  const ctx=canvas.getContext('2d');
-  ctx.font='bold 92px sans-serif';
-  ctx.textAlign='center';
-  ctx.lineJoin='round';
-  ctx.lineWidth=6;
-  ctx.strokeStyle='#5b3815';
-  ctx.shadowColor='#ffd45b';
-  ctx.shadowBlur=10;
-  ctx.strokeText('!',64,96);
-  ctx.fillStyle='#fff397';
-  ctx.fillText('!',64,96);
-  const map=new CanvasTexture(canvas);
-  map.colorSpace=SRGBColorSpace;
-  const mark=new Sprite(new SpriteMaterial({map,depthWrite:false}));
-  mark.name='turtle-quest-mark';
-  mark.position.y=2.45;
-  mark.scale.setScalar(.95);
-  return mark;
-}
 export function createWorkshop({stage,parent,geometry,box,solids,player,camera,canStore,equipAxe,notify,pause,changed,collect,place,onHit}) {
   const state=stage.repair, center=stage.center;
   const models=workshopModels(parent,geometry);
   const turtle=createTurtleMechanic(parent,center-1.85,-.3);
   const questMark=createQuestMark();
+  questMark.name='turtle-quest-mark';
+  questMark.position.y=2.45;
+  questMark.scale.setScalar(.95);
   turtle.root.add(questMark);
   const worktop=box(center+1.1,.85,-1,1.9,.22,1.2,0xae895d,true);
   worktop.name='turtle-workbench-top';

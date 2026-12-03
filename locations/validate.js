@@ -11,6 +11,7 @@ export function validateLocations(locations, catalog) {
     if (!Array.isArray(location.trees)) fail('missing tree placements');
     for (const tree of location.trees) {
       if (!catalog.has(tree.objectId) || catalog.get(tree.objectId).type !== 'tree') fail(`unknown tree ${tree.objectId}`);
+      if (tree.scanGold !== undefined && (!Number.isSafeInteger(tree.scanGold) || tree.scanGold<=0)) fail('invalid scan gold');
       if (![tree.x, tree.z, tree.scale].every(Number.isFinite) || tree.scale <= 0
         || (tree.mirror !== undefined && typeof tree.mirror !== 'boolean')) fail('invalid tree placement');
     }

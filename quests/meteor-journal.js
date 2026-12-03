@@ -53,7 +53,7 @@ export function createMeteorJournal({stage,site,journal,box,obstacles,player,pla
   function target(){
     if(plastic().nearest())return 'plastic';
     if(near(chip,2.5))return 'chip';
-    if(near(journal,1.65))return 'journal';
+    if(near(journal.position,1.65))return 'journal';
     return null;
   }
   function render(){
@@ -141,7 +141,8 @@ export function createMeteorJournal({stage,site,journal,box,obstacles,player,pla
     if(state.read)return MEMORY_PULSE.description+` ${TK501_NAME} скованы 5 секунд. L — бой, ЛКМ или 1 — удар.`;
     if(state.inspected || state.page>0)return 'Дневник лежит на ящике под боковым навесом палатки у дуба.';
     return 'Светлая грань на стороне входа отмечает место, где экспедиция взяла пробу.';
-  },tick(active){
+  },tick(active,dt,reduced){
+    journal.updateCue(active && !state.finishedReading && !state.read && !dialog.open,dt,reduced);
     const which=active&&target();
     prompt.hidden=!which;
     if(which){

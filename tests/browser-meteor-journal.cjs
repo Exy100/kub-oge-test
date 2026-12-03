@@ -36,6 +36,10 @@ const {chromium} = require('playwright');
           forgeState.unlocked=true;
           player.position.set(forge.exit.x,0,forge.exit.z+1);
         };
+        window.journalCue=()=>{
+          const mark=island.getObjectByName('journal-quest-mark'),glint=island.getObjectByName('journal-sun-glint');
+          return {mark:mark.visible,glint:glint.visible,x:glint.position.x};
+        };
         window.walkToGuard=[];
         window.advance=(steps,drawWorld=true)=>{
           const draw=renderer.render;
@@ -165,6 +169,28 @@ const {chromium} = require('playwright');
     }
     await enterMeadow();
     assert.ok(await prompt.isHidden());
+    const sweeps=await page.evaluate(()=>{
+      const passes=[];let showing=false;
+      for(let i=0;i<200;i++){
+        advance(1,false);
+        const cue=journalCue();
+        if(!cue.mark)throw Error('Unread journal lost its marker');
+        if(cue.glint){
+          if(!showing)passes.push([]);
+          passes.at(-1).push(cue.x);
+        }
+        showing=cue.glint;
+      }
+      return passes;
+    });
+    assert.equal(sweeps.length,2);
+    assert.ok(sweeps.every(pass=>pass.at(-1)-pass[0]>.25));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.ok(await page.evaluate(()=>{
+      for(let i=0;i<130;i++){advance(1,false);if(!journalCue().mark || journalCue().glint)return false}
+      return true;
+    }));
+    await page.emulateMedia({reducedMotion:'no-preference'});
     await walk('KeyD',11);
     await walk('KeyW',77);
     assert.match(await prompt.innerText(),/Осмотреть скол/);
@@ -179,6 +205,8 @@ const {chromium} = require('playwright');
     assert.match(await prompt.innerText(),/Прочитать дневник/);
     await page.keyboard.press('KeyE');
     await plate('fall');
+    await page.evaluate(()=>advance(1,false));
+    assert.equal(await page.evaluate(()=>journalCue().mark),false);
     assert.ok(await dialog.locator('.mj-prev').isDisabled());
     await page.keyboard.press('ArrowRight');
     await plate('sample');
@@ -258,6 +286,7 @@ const {chromium} = require('playwright');
       return {feet:feet.length,penetration,liftHeights,opposed:upper.rotation.y*lower.rotation.y<0,loaded,released,settled,poses,earlyShot,scale:carrier.scale.toArray(),phase:battle().phase};
     });
     assert.equal(entry.phase,'arrival');
+    assert.equal(await page.evaluate(()=>journalCue().mark || journalCue().glint),false);
     assert.equal(entry.feet,2);
     assert.ok(entry.penetration<.001,'sole inside lift: '+entry.penetration);
     assert.ok(entry.opposed && entry.liftHeights.length>50);
