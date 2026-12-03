@@ -1,7 +1,7 @@
 import {createPlasticBlock} from '../world/plastic-block.js';
 
 // Counts by landing sector, from the left flank to the right flank.
-const yields=[2,0,1,0,2];
+const yields=[2,0,1,0,0];
 
 export function createMeadowPlastic(state,parent,player,hasRoom,collect,notify){
   const drops=state.plasticDrops??=[];

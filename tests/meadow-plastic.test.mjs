@@ -14,7 +14,7 @@ test('plastic stays in the world when the bag is full and only uncollected piece
     plastic.release(i,new T.Vector3(i*4,1,0));
     counts.push(state.plasticDrops.length-before);
   }
-  assert.deepEqual(counts,[2,0,1,0,2]);
+  assert.deepEqual(counts,[2,0,1,0,0]);
   state.time+=1;
   plastic.animate(false);
   plastic.take();
@@ -23,7 +23,7 @@ test('plastic stays in the world when the bag is full and only uncollected piece
   room=true;plastic.take();plastic.take();plastic.take();
   assert.equal(sounds,2);
   const next=new T.Group(),resumed=load(next);
-  assert.equal(next.children.length,3);
+  assert.equal(next.children.length,1);
   assert.equal(resumed.nearest(),null);
   player.position.x=8;resumed.take();
   assert.equal(state.plasticDrops.filter(d=>d.collected).length,3);

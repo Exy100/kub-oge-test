@@ -392,19 +392,19 @@ const {chromium} = require('playwright');
       }
     }
     assert.equal((await page.evaluate(()=>battle())).phase,'won',JSON.stringify(await page.evaluate(()=>battle())));
-    assert.equal((await page.evaluate(()=>battle())).plasticDrops.length,5);
+    assert.equal((await page.evaluate(()=>battle())).plasticDrops.length,3);
     await page.evaluate(()=>approachPlastic());
     assert.match(await prompt.innerText(),/Подобрать пластик/);
     await page.keyboard.press('KeyE');
     await enterMeadow();
     assert.equal((await page.evaluate(()=>battle())).plasticDrops.filter(d=>d.collected).length,1);
-    for(let i=1;i<5;i++){
+    for(let i=1;i<3;i++){
       await page.evaluate(()=>approachPlastic());
       await prompt.click();
     }
     await page.keyboard.press('KeyB');
     const plasticCell=page.locator('#inventory-dialog [data-item="plastic"]');
-    assert.match(await plasticCell.innerText(),/×5/);
+    assert.match(await plasticCell.innerText(),/×3$/);
     assert.ok(await plasticCell.locator('img').evaluate(async img=>{await img.decode();return img.naturalWidth>0}));
     await page.keyboard.press('Escape');
     assert.match(await action.innerText(),/Марья остаётся на поляне/);
