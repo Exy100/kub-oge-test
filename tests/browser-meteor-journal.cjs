@@ -57,6 +57,18 @@ const {chromium} = require('playwright');
           if(drawWorld)renderer.render(scene,camera);
         };
         window.battle=()=>stage.defense;
+        window.freshFight=()=>{
+          const i=stage.index;
+          stages[i]=createStage(i);goToIsland(i);
+          stage.meteorJournal.finishedReading=true;
+          advance(240,false);
+        };
+        window.disableRobot=i=>{
+          closeIn(i);
+          if(!meadowDefense.attack(false,10) || battle().robots[i].hp)throw Error('Robot survived: '+i);
+          player.position.set(stage.center,0,11);
+          advance(7,false);
+        };
         window.approachPlastic=()=>{
           const drop=stage.defense.plasticDrops.find(d=>!d.collected);
           player.position.set(drop.x,0,drop.z+.35);advance(1,false);
@@ -391,8 +403,8 @@ const {chromium} = require('playwright');
     for(const {t,p} of samples){
       const u=t/.72,origin=cast.pulse.origin;
       assert.ok(Math.abs(p[0]-origin.x*(1-u))<1e-6);
-      assert.ok(Math.abs(p[1]-(origin.y*(1-u)+.255*u+4.4*u*(1-u)))<1e-6,'parabolic height in the actual scene');
-      assert.ok(Math.abs(p[2]-(origin.z+(1.35-origin.z)*u))<1e-6,'constant horizontal velocity');
+      assert.ok(Math.abs(p[1]-(origin.y*(1-u)+.255*u+4*Math.max(1.1,.25*Math.hypot(origin.x,1-origin.z))*u*(1-u)))<1e-6,'parabolic height in the actual scene');
+      assert.ok(Math.abs(p[2]-(origin.z+(1-origin.z)*u))<1e-6,'constant horizontal velocity');
     }
     assert.ok(cast.pulse.landed && cast.robots.some(r=>r.until>cast.time),'impact catches a drone');
     assert.ok(Math.abs(cast.nextPulse-cast.pulse.time-10)<.05);
@@ -574,6 +586,51 @@ const {chromium} = require('playwright');
       return {entered,kept,tracking,spaced:spacing>=3,early,aimed,left:westOfRobot(6.5),neutral:westOfRobot(5)};
     });
     assert.deepEqual(reaction,{entered:true,kept:true,tracking:true,spaced:true,early:false,aimed:true,left:false,neutral:false});
+    for(const order of ['front-first','flanks-first']){
+      const result=await page.evaluate(order=>{
+        freshFight();
+        const squad=battle().robots,scene=islandForTest(),pilot=scene.getObjectByName('engineer');
+        const field=scene.getObjectByName('memory-field'),orb=scene.getObjectByName('memory-core');
+        const position=i=>scene.getObjectByName('grabber-'+(i+1)).position;
+        const range=i=>Math.hypot(position(i).x-pilot.position.x,position(i).z-pilot.position.z);
+        const living=()=>squad.map((_,i)=>i).filter(i=>squad[i].hp).sort((a,b)=>range(a)-range(b));
+        if(order==='flanks-first'){disableRobot(living().at(-1));disableRobot(living()[0])}
+        const shots=[];
+        for(let number=1;number<=5;number++){
+          if(number===5)while(living().length>1)disableRobot(living()[0]);
+          const previous=battle().pulse?.time;
+          for(let i=0;i<260 && battle().pulse?.time===previous;i++)advance(1,false);
+          const pulse=battle().pulse;
+          if(pulse?.number!==number)throw Error('Missing cast '+number);
+          const sorted=living(),target=number===4?sorted.at(-1):sorted[0];
+          const aim=field.localToWorld(orb.position.clone().set(0,0,1));
+          const error=Math.hypot(aim.x-position(target).x,aim.z-position(target).z);
+          const launch=orb.getWorldPosition(orb.position.clone());
+          const handDistance=Math.hypot(launch.x-pilot.position.x,launch.z-pilot.position.z);
+          const interrupted=number===1 && order==='front-first';
+          if(interrupted)disableRobot(target);
+          advance(19,false);
+          const locks=squad.map((r,i)=>r.hp>0 && r.until>battle().time?i:-1).filter(i=>i>=0);
+          const centre=field.localToWorld(aim.clone().set(0,0,1));
+          shots.push({error,handDistance,range:range(target),hit:locks.includes(target),interrupted,
+            drift:aim.distanceTo(centre),
+            locks:locks.length,alive:sorted.length});
+        }
+        disableRobot(living()[0]);
+        const sounds=runeCasts.length;
+        advance(260,false);
+        return {shots,won:battle().phase==='won' && sounds===runeCasts.length};
+      },order);
+      for(const shot of result.shots){
+        assert.ok(shot.error<1e-6 && shot.drift<1e-6,JSON.stringify(shot));
+        assert.ok(shot.handDistance<1.2,'the core leaves Marya even for a distant target');
+        assert.equal(shot.hit,!shot.interrupted,JSON.stringify(shot));
+        if(shot.interrupted)assert.equal(shot.locks,0,'a cast already in flight stays on its ground target');
+      }
+      assert.ok(result.shots[3].alive>1 && result.shots[3].range>5,'the fourth cast reaches the distant flank');
+      assert.equal(result.shots[4].alive,1);
+      assert.ok(result.won,'victory stops further throws');
+    }
     assert.deepEqual(errors,[]);
     console.log('PASS forge portal, walking to the chip, all journal pages, lens, thermal experiment, airborne arrival, tank pulse, player combat, re-entry, narrow viewports and island restart.');
   } finally { await browser?.close();server.kill(); }

@@ -1,4 +1,4 @@
-import { buildMemoryPulse, buildClampJaw, clawBindings } from './memory-pulse.js?v=2';
+import { buildMemoryPulse, buildClampJaw, clawBindings } from './memory-pulse.js?v=3';
 import * as T from '../vendor/three.module.js';
 import {buildMaryaGlider} from './marya-glider.js?v=4';
 import {buildHorseshoe} from './horseshoe-carrier.js?v=2';
