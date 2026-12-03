@@ -124,13 +124,17 @@ export function buildMaryaGlider(baked){
   plane.add(column);
   const wave=new T.Mesh(ring(.90,.065,.018),new T.MeshBasicMaterial({color:0x96ebff,transparent:true,depthWrite:false}));
   platform.add(wave);wave.position.y=.082;
+  // Cell offsets from the meteor. Step off to the west, then round the
+  // outside of the expedition desk and hold the near edge of the eastern sector.
+  const stepX=9.54,stepZ=-1.30,bendX=8.22,bendZ=-1.05,guardX=7.2,guardZ=5.7;
+  const guardHeading=Math.atan2(6.75-guardX,4.1-guardZ);
   function update(age,x,z,reduced,pilot){
     const approach=1-smooth(age,0,1),depart=smooth(age,5.18,7.7);
     const down=smooth(age,.95,3.36),up=smooth(age,4.55,5.55);
     plane.visible=age<7.7;
     if(age>=8.55){
-      pilot.position.set(x,0,z+5.35);
-      return {stride:0,heading:Math.PI};
+      pilot.position.set(x+guardX,0,z+guardZ);
+      return {stride:0,heading:guardHeading};
     }
     const stepPulse=smooth(age,3.8,4.48);
     wave.visible=stepPulse>0 && stepPulse<1 && !reduced;
@@ -144,14 +148,17 @@ export function buildMaryaGlider(baked){
     column.visible=glow>.001;column.position.y=platform.position.y;
     column.scale.y=upper.position.y-platform.position.y;
     field.uniforms.strength.value=glow;field.uniforms.time.value=reduced?0:age*.90;
-    const clear=smooth(age,3.36,4.48),walk=smooth(age,4.48,8.55);
-    // Walk round the field desk on its crystal-facing side before taking the combat mark.
-    // Keep weight on the deck until the trailing boot passes the rotating rim.
-    pilot.position.set(mix(x+11.4-1.86*clear+13*approach,x,walk),
+    const clear=smooth(age,3.36,4.48),walk=smooth(age,4.48,8.28);
+    const deckX=mix(11.4,stepX,clear)+13*approach,deckZ=mix(-1.65,stepZ,clear)-7*approach;
+    const ax=mix(deckX,bendX,walk),az=mix(deckZ,bendZ,walk);
+    const bx=mix(bendX,guardX,walk),bz=mix(bendZ,guardZ,walk);
+    pilot.position.set(x+mix(ax,bx,walk),
       age<=3.36?plane.position.y+platform.position.y+.13:.22*(1-smooth(clear,.84,1)),
-      mix(z-1.65+.35*clear-7*approach,z+5.35,walk));
-    return {stride:(reduced?.35:1)*Math.sin((age-3.36)*10)*smooth(age,3.36,3.65)*(1-smooth(age,8.24,8.55)),
-      heading:mix(mix(-.68,-1.32,clear),-Math.PI,smooth(age,7.80,8.55))};
+      z+mix(az,bz,walk));
+    const walkingHeading=Math.atan2(bx-ax,bz-az);
+    const heading=age<4.48?mix(-.68,Math.atan2(bendX-stepX,bendZ-stepZ),clear)
+      :mix(walkingHeading,guardHeading,smooth(age,7.98,8.55));
+    return {stride:(reduced?.35:1)*Math.sin((age-3.36)*10)*smooth(age,3.36,3.65)*(1-walk*walk*walk),heading};
   }
   return {plane,update};
 }
