@@ -4,15 +4,15 @@ import {createMeadowSight} from './meadow-sight.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {inWandArc} from './workshop.js?v=25';
-import {buildRescueModels} from '../world/meadow-rescue-models.js?v=10';
+import {buildRescueModels} from '../world/meadow-rescue-models.js?v=12';
 
 import { MEMORY_PULSE as program, insideMemoryField } from '../catalog/memory-pulse.js';
 
 import {createMaryaCall, callAt, callEndsAt} from './marya-call.js?v=2';
 
-// World-cell offsets from the meteor. The central scout is within Marya's field;
+// World-cell offsets from the meteor. The eastern scout is within Marya's field;
 // the flanks cover her from wider angles with a clear gap between hulls.
-const sectors=[[-7,3.8,3.05],[-3.7,1.6,4.18],[-.30,3.74,3.72],[3.25,1.2,4.02],[6.75,4.1,4.34]];
+const sectors=[[-7,3.8,3.05],[-3.7,1.6,4.18],[-.30,3.74,3.72],[3.25,1.2,4.02],[7.53,4.72,4.34]];
 const detectPlayer=4, losePlayer=6;
 const firstRelease=1.68, releaseSpacing=.72, descent=1.92;
 const lastRelease=firstRelease+4*releaseSpacing, arrival=Math.max(8.55,...sectors.map((slot,i)=>firstRelease+i*releaseSpacing+slot[2]));

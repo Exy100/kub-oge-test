@@ -36,10 +36,20 @@ const {chromium} = require('playwright');
           forgeState.unlocked=true;
           player.position.set(forge.exit.x,0,forge.exit.z+1);
         };
+        window.walkToGuard=[];
         window.advance=(steps,drawWorld=true)=>{
           const draw=renderer.render;
           renderer.render=()=>{};
-          try { for(let i=0;i<steps;i++) frame(last+40) } finally { renderer.render=draw }
+          try {
+            for(let i=0;i<steps;i++){
+              frame(last+40);
+              const age=stage.defense?.time;
+              if(age>=3.36 && age<=8.55){
+                const p=island.getObjectByName('engineer').position,site=LOCATIONS[stage.index].meteor;
+                walkToGuard.push([p.x-stage.center-site.x,p.z-site.z]);
+              }
+            }
+          } finally { renderer.render=draw }
           if(drawWorld)renderer.render(scene,camera);
         };
         window.battle=()=>stage.defense;
@@ -280,6 +290,15 @@ const {chromium} = require('playwright');
     await page.evaluate(()=>{for(let i=0;i<80 && battle().phase==='arrival';i++)advance(1,false)});
     assert.match(await action.innerText(),/Помоги Марье отключить пять «Захватов»/);
     assert.deepEqual((await page.evaluate(()=>battle())).robots.map(r=>r.hp),Array(5).fill(10));
+    const route=await page.evaluate(()=>walkToGuard);
+    assert.ok(route.length>120 && route.every(([x,z])=>x>7.1 && Math.hypot(x,z)>8),
+      'the entire walk stays on the east flank, clear of the central arena and field desk');
+    assert.ok(route.every(([x,z],i)=>!i || Math.hypot(x-route[i-1][0],z-route[i-1][1])<.16),
+      'no jump from the lift to the guard position');
+    const [guardX,guardZ]=route.at(-1);
+    assert.ok(Math.abs(Math.hypot(guardX-7.2,guardZ-5.7)-1)<.001 &&
+      Math.abs(Math.hypot(guardX,guardZ)-Math.hypot(7.2,5.7)-1)<.001,
+      'guard position is one cell directly outward from the previous mark');
     if(process.env.DEFENSE_SHOT){
       for(const view of ['robot','robot-front'])
         writeFileSync(process.env.DEFENSE_SHOT+'-'+view+'.jpg',Buffer.from(await page.evaluate(v=>photo(v),view),'base64'));
