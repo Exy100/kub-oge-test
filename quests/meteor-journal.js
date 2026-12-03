@@ -3,19 +3,19 @@ import { MEMORY_PULSE } from '../catalog/memory-pulse.js';
 const pages=[
   {title:'Три дня назад',art:'fall',alt:'На таёжной поляне над следом удара возвышается фиолетовый метеорит.',
     note:'«Я проснулась оттого, что в палатке стало светло. На секунду я увидела каждую сосну. Потом свет погас. И только тогда пришёл грохот».',
-    finding:'К утру из одной поляны всё ещё поднимался пар. Первый осколок остался у меня в рукавице. Ни в одном справочнике земных минералов я не нашла такой породы. Как долго этот кристалл рос в космосе?'},
-  {title:'Первая проба',art:'sample',alt:'Исследовательница держит пробу рядом с микроскопом.',
-    note:'«Я решила, что прибор показывает свою сетку. Тогда я повернула осколок. Ряды повернулись вместе с ним».',
-    finding:'Кристаллическая решётка — повторяющийся порядок атомов. На всём исследованном участке ряды оказались удивительно ровными.'},
-  {title:'Куда уходит тепло?',art:'substrate',alt:'Разрез лабораторного образца. Под слоями микросхемы видна тонкая подложка.',
-    note:'«Подложка — пластина, на которой формируют элементы микросхемы. Если она хорошо проводит тепло, ему легче уйти от горячего участка».',
-    finding:'По расчётам экспедиции, с этой породой удастся разместить вдвое больше элементов на той же площади. Это прогноз для найденного образца.'},
-  {title:'Пустое гнездо',art:'case',alt:'Футляр для пробы пуст. У дороги видны задние фонари грузовика.',
-    note:'«Кейс был заперт. Пломба цела. А в гнезде от образца осталась одна фиолетовая крупинка».',
-    finding:'Под крышкой застряла копия заявки. Заказчику нужна плотная подложка: в том же корпусе поместится ещё одна, тайная часть схемы. Изменённые чипы собираются выдать за обычные. Если партия попадёт в поставку, придётся искать каждый такой чип и менять его. Даже чистая программа запустится на той же детали.'},
+    finding:'Три дня шла по следу. За просекой наконец увидела фиолетовую верхушку над елями. Утром я трижды ударила зубилом по светлой грани. На третий удар в рукавицу лёг осколок величиной с ноготь. Для полевой пробы хватит. — Марья'},
+  {title:'Проба у палатки',art:'sample',alt:'Марья рассматривает пробу метеорита рядом с микроскопом.',
+    note:'«Ещё до падения зонд поймал крупинку из пылевого следа этого метеорита. Я запомнила строчку из отчёта. Даже край крупинки нагрелся почти сразу. Наконец могу проверить сама».',
+    finding:'На снимке видны ровные ряды атомов. Повернула образец и сняла ещё раз. Ряды тоже повернулись. Значит, это решётка кристалла. На полях обвела одну и ту же цепочку точек на обоих снимках.'},
+  {title:'Две пластины',art:'substrate',alt:'Разрез опытной пластины. Под слоями микросхемы видна тонкая подложка.',
+    note:'«Отшлифовала плоский край осколка. Дала ему и кусочку кремния одинаковый импульс тепла. На кремнии осталось горячее пятнышко. На осколке к этому времени прогрелись уже и края».',
+    finding:`Подложка служит основанием для деталей чипа. Если она хорошо отводит тепло, детали можно разместить плотнее. Теперь понимаю, зачем меня предупредили на базе. Копия отчёта зонда попала к тем, кто командует роботами ${TK501_NAME}. Они тоже ищут место падения.`},
+  {title:'Ухожу за подмогой',art:'case',alt:'Открытый футляр для пробы. За деревьями видны задние фонари машины экспедиции.',
+    note:`«Осколок переложила из футляра в нагрудный карман. Пять ${TK501_NAME} прочёсывают тайгу. Одной мне поляну не удержать. Рация в низине не добивает до базы. На просеке ждёт наша машина. Доберусь до станции, вызову подмогу и первой вернусь на глайдере со щитом».`,
+    finding:'Теперь понятно, зачем им кристалл. На такой подложке в чипе хватит места для скрытой схемы. Устройство будет работать как обычно, а тот, кто спрятал схему, сможет тайно отдавать ему команды издалека. Деталь для одной станции ещё можно отозвать. Если чипы разойдутся по магазинам и мастерским, как мы потом найдём всех покупателей? — Марья'},
 ];
 
-export function createMeteorJournal({stage,site,journal,box,obstacles,player,plastic,pause,changed,notify}){
+export function createMeteorJournal({stage,fracture,journal,player,plastic,pause,changed,notify,narrate}){
   const state=stage.meteorJournal??={page:0,inspected:false,read:false,zoom:2,turned:false};
   const dialog=document.querySelector('#meteor-journal');
   const prompt=document.querySelector('#field-action');
@@ -34,10 +34,6 @@ export function createMeteorJournal({stage,site,journal,box,obstacles,player,pla
     clip.volume=.5;
     clip.play().catch(()=>{});
   }
-  const x=stage.center+site.x,z=site.z;
-  const chip={x:x-.64,z:z+1.85};
-  const facet=box(chip.x,1.35,chip.z,.49,.67,.16,0xce9ae2);
-  facet.rotation.z=-.24;facet.rotation.x=-.13;obstacles.push(facet);
   function brief(){
     if(stage.defense?.phase==='won')return 'Метеорит под защитой. Марья остаётся на поляне.';
     if(stage.defense?.phase==='fight')return `Помоги Марье отключить пять роботов ${TK501_NAME}.`;
@@ -45,18 +41,19 @@ export function createMeteorJournal({stage,site,journal,box,obstacles,player,pla
     if(state.read)return 'Закрой дневник и вернись на поляну.';
     if(state.page===3)return 'Осмотри крышку футляра в полевом дневнике.';
     if(state.inspected || state.page>0)return 'Прочитай полевой дневник у входа в палатку слева на поляне.';
-    return 'Осмотри свежий скол на метеорите.';
+    return 'Осмотри свежий скол. Кто уже побывал у метеорита?';
   }
   function near(point,radius){
     return player.position.y<2.5 && Math.hypot(player.position.x-point.x,player.position.z-point.z)<radius;
   }
   function target(){
     if(plastic().nearest())return 'plastic';
-    if(near(chip,2.5))return 'chip';
+    if(near(fracture.position,2.5))return 'chip';
     if(near(journal.position,1.65))return 'journal';
     return null;
   }
   function render(){
+    state.opened=true;
     const p=pages[state.page];
     dialog.scrollTop=0;
     playSound(p.art==='fall'?'rumble':null);
@@ -94,10 +91,10 @@ export function createMeteorJournal({stage,site,journal,box,obstacles,player,pla
     if(state.page===3){
       state.finishedReading=true;
       const finding=body.querySelector('.mj-finding');
-      experiment.innerHTML='<button type="button" aria-controls="mj-order">Осмотреть крышку футляра</button><div id="mj-order" class="mj-order"><small>Копия заводской заявки</small><p>«Опытная партия контроллеров. Изменения в схеме заказчику не сообщать».</p></div>';
+      experiment.innerHTML='<button type="button" aria-controls="mj-order">Осмотреть крышку футляра</button><div id="mj-order" class="mj-order"><small>Выписка из предупреждения базы</small><p>«В перехваченном заказе две партии контроллеров. Первая предназначена для ремонтной бригады одной станции. Вторая пойдёт через оптовый склад в обычную продажу».</p></div>';
       const inspect=experiment.querySelector('button'), order=experiment.querySelector('.mj-order');
       function showOrder(){
-        finding.textContent=state.read?p.finding:'Из-под подкладки торчит уголок бумаги.';
+        finding.textContent=state.read?p.finding:'Под подкладкой оставила выписку из предупреждения базы. Прочти, если придёшь раньше меня.';
         order.hidden=!state.read;
         inspect.hidden=state.read;
       }
@@ -119,7 +116,11 @@ export function createMeteorJournal({stage,site,journal,box,obstacles,player,pla
     if(which==='plastic'){plastic().take();changed();return true}
     if(which==='chip'){
       if(!state.inspected){state.inspected=true;changed()}
-      notify('На светлой грани видны следы зубила. Здесь откололи пробу. Слева на поляне стоит палатка экспедиции. Поищи там полевой дневник.',7500);
+      const knowsMarya=state.opened || state.page>0 || state.read || state.finishedReading;
+      const line=knowsMarya?'Вот откуда Марья взяла образец. На краю остались следы её зубила.'
+        :'Видишь три зарубки? Кто-то поставил сюда зубило и отколол образец.';
+      fracture.inspect();
+      narrate(line);notify('Навигатор: '+line,6200);
     }else{
       pause();render();dialog.showModal();dialog.querySelector('.mj-close').focus();
     }
@@ -140,10 +141,11 @@ export function createMeteorJournal({stage,site,journal,box,obstacles,player,pla
     if(stage.defense?.phase==='won')return 'За метеоритом слева — проход на Остров трёх арок.';
     if(state.read)return MEMORY_PULSE.description+` ${TK501_NAME} скованы 5 секунд. L — бой, ЛКМ или 1 — удар.`;
     if(state.inspected || state.page>0)return 'Дневник лежит на ящике под боковым навесом палатки у дуба.';
-    return 'Светлая грань на стороне входа отмечает место, где экспедиция взяла пробу.';
-  },tick(active,dt,reduced){
+    return 'Со стороны ворот видна светлая выемка. Подойди и рассмотри её края.';
+  },inspectionView:fracture.view,tick(active,dt,reduced,moving){
+    fracture.update(active,dt,reduced,state.inspected,moving);
     journal.updateCue(active && !state.finishedReading && !state.read && !dialog.open,dt,reduced);
-    const which=active&&target();
+    const which=active && !fracture.inspecting && target();
     prompt.hidden=!which;
     if(which){
       const label=which==='plastic'?'E · Подобрать пластик':which==='chip'?'E · Осмотреть скол':'E · Прочитать дневник';

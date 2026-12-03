@@ -48,6 +48,24 @@ const {chromium} = require('playwright');
           const materials=island.getObjectByName('meteor-crystal').material;
           return materials.every(m=>[m.map,m.bumpMap].every(t=>t.image?.width===768));
         };
+        window.checkChiselCuts=()=>{
+          const face=island.getObjectByName('chisel-marks'),core=island.getObjectByName('meteor-crystal');
+          const ray=new THREE.Raycaster(),dir=new THREE.Vector3(0,0,-1);
+          face.updateWorldMatrix(true,false);
+          const origin=face.parent.position;
+          function sample(x,y){
+            ray.set(new THREE.Vector3(origin.x+x,origin.y+y,origin.z+4),dir);
+            if(ray.intersectObject(core,true).some(hit=>hit.point.z>origin.z))
+              throw Error('Original crystal skin still spans the recess');
+            const hit=ray.intersectObject(face,false)[0];
+            if(!hit)throw Error('Open hole in the cleavage plane');
+            return hit.point.z;
+          }
+          // Both shoulders lie on the same cleavage plane. Their midpoint is
+          // the expected surface height at the bottom of each individual cut.
+          return [[-.17,.01],[.01,.055],[.19,-.004]].map(([x,y])=>
+            (sample(x-.07,y)+sample(x+.07,y))/2-sample(x,y));
+        };
         window.surfaceDetails=()=>{
           const core=island.getObjectByName('meteor-crystal');
           const horns=island.children.filter(mesh=>mesh.name==='meteor-horn');
@@ -147,6 +165,8 @@ const {chromium} = require('playwright');
       const png=await page.evaluate(value=>oakPhoto(value),close);
       writeFileSync(process.env.OAK_SHOT+'-'+name+'.png',Buffer.from(png,'base64'));
     }
+    const depths=await page.evaluate(()=>checkChiselCuts());
+    assert.ok(depths.every(depth=>depth>.02 && depth<.12),'three recessed chisel tracks: '+depths);
     const details=await page.evaluate(()=>surfaceDetails());
     console.log(details);
     assert.equal(details.count,5);
