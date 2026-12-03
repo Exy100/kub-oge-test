@@ -1,3 +1,4 @@
+import { TK501_NAME } from '../catalog/tk-501.js';
 import { MEMORY_PULSE } from '../catalog/memory-pulse.js';
 const pages=[
   {title:'Три дня назад',art:'fall',alt:'На таёжной поляне над следом удара возвышается фиолетовый метеорит.',
@@ -39,7 +40,7 @@ export function createMeteorJournal({stage,site,journal,box,obstacles,player,pla
   facet.rotation.z=-.24;facet.rotation.x=-.13;obstacles.push(facet);
   function brief(){
     if(stage.defense?.phase==='won')return 'Метеорит под защитой. Марья остаётся на поляне.';
-    if(stage.defense?.phase==='fight')return 'Помоги Марье отключить пять «Захватов».';
+    if(stage.defense?.phase==='fight')return `Помоги Марье отключить пять роботов ${TK501_NAME}.`;
     if(stage.defense?.phase==='arrival')return 'Прикрой высадку инженера у метеорита.';
     if(state.read)return 'Закрой дневник и вернись на поляну.';
     if(state.page===3)return 'Осмотри крышку футляра в полевом дневнике.';
@@ -137,7 +138,7 @@ export function createMeteorJournal({stage,site,journal,box,obstacles,player,pla
   prompt.onclick=interact;
   return {brief,interact,tip(){
     if(stage.defense?.phase==='won')return 'За метеоритом слева — проход на Остров трёх арок.';
-    if(state.read)return MEMORY_PULSE.description+' Роботы скованы 5 секунд. L — бой, ЛКМ или 1 — удар.';
+    if(state.read)return MEMORY_PULSE.description+` ${TK501_NAME} скованы 5 секунд. L — бой, ЛКМ или 1 — удар.`;
     if(state.inspected || state.page>0)return 'Дневник лежит на ящике под боковым навесом палатки у дуба.';
     return 'Светлая грань на стороне входа отмечает место, где экспедиция взяла пробу.';
   },tick(active,dt,reduced){

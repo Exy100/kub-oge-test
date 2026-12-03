@@ -324,7 +324,7 @@ const {chromium} = require('playwright');
     await page.evaluate(()=>turnFromEngineer());
     assert.ok(await bubble.isVisible());
     await page.evaluate(()=>{for(let i=0;i<80 && battle().phase==='arrival';i++)advance(1,false)});
-    assert.match(await action.innerText(),/Помоги Марье отключить пять «Захватов»/);
+    assert.match(await action.innerText(),/Помоги Марье отключить пять роботов ТК-501/);
     assert.deepEqual((await page.evaluate(()=>battle())).robots.map(r=>r.hp),Array(5).fill(10));
     const route=await page.evaluate(()=>walkToGuard);
     assert.ok(route.length>120 && route.every(([x,z])=>x>7.1 && Math.hypot(x,z)>8),

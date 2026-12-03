@@ -1,6 +1,7 @@
+import { TK501_NAME } from './catalog/tk-501.js';
 import { createPlayerReturn } from './world/player-return.js';
-import { createMeadowDefense } from './quests/meadow-defense.js?v=16';
-import { createMeteorJournal } from './quests/meteor-journal.js?v=8';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=17';
+import { createMeteorJournal } from './quests/meteor-journal.js?v=9';
 import { buildFieldCamp } from './world/field-camp.js?v=2';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
@@ -536,7 +537,7 @@ function update(){
   if(meadow){
     $('#count').textContent=['fight','won'].includes(stage.defense.phase)?meadowDefense.defeated()+' / 5':'';
     $('#quest-action').textContent=currentQuestBrief();
-    $('.progress-label > span').textContent=stage.defense.phase==='won'?'Поляна защищена':stage.defense.phase==='fight'?'Отключено роботов':stage.meteorJournal.read?'Высадка инженера':'Записи экспедиции';
+    $('.progress-label > span').textContent=stage.defense.phase==='won'?'Поляна защищена':stage.defense.phase==='fight'?`Отключено ${TK501_NAME}`:stage.meteorJournal.read?'Высадка инженера':'Записи экспедиции';
     $('.tip').textContent=meteorJournal.tip();
   }
   else drawQuestDiagram(diagram,stage,forgeState.cells);
