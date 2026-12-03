@@ -1,6 +1,7 @@
 import { createPlayerReturn } from './world/player-return.js';
 import { createMeadowDefense } from './quests/meadow-defense.js?v=15';
-import { createMeteorJournal } from './quests/meteor-journal.js?v=6';
+import { createMeteorJournal } from './quests/meteor-journal.js?v=7';
+import { buildFieldCamp } from './world/field-camp.js';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
 import { timberMaterial } from './world/timber.js';
@@ -12,7 +13,7 @@ import { createScanStore, resetDailyFindings } from './skills/explorer-scan.js';
 import { createScanInteraction } from './skills/scan-interaction.js';
 import { installCheatMenu } from './dev/cheat-menu.js?v=2';
 import { BUILD_MATERIALS } from './catalog/index.js';
-import { LOCATIONS } from './locations/index.js?v=11';
+import { LOCATIONS } from './locations/index.js?v=12';
 import { createSimpleArchEffect } from './world/simple-arch.js';
 import { buildIslandTerrain } from './world/island-terrain.js?v=13';
 import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=9';
@@ -27,7 +28,7 @@ import { createForge } from './forge.js?v=41';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
 import { createFollowState, followCamera } from './follow-camera.js?v=2';
-import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=13';
+import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=14';
 const $=s=>document.querySelector(s), scene=new THREE.Scene();scene.background=new THREE.Color('#c9dfda');scene.fog=new THREE.Fog('#c9dfda',35,85);
 const renderer=new THREE.WebGLRenderer({canvas:$('#world'),antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,140);scene.add(new THREE.HemisphereLight(0xf6ffe6,0x788974,2.5));const sun=new THREE.DirectionalLight(0xffeed0,3);sun.position.set(-10,25,10);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22});sun.shadow.normalBias=.03;scene.add(sun);
@@ -367,12 +368,11 @@ function enterIsland(next) {
   const site=LOCATIONS[stage.index].meteor;
   if(site){
     runeSealVoice??=loadSound('marya-rune-seal.wav');
-    const fieldProps=[];
-    meteorJournal=createMeteorJournal({stage,site,plastic:()=>meadowDefense.plastic,box(...args){
-      const mesh=box(...args);fieldProps.push(mesh);return mesh;
-    },player,pause:pauseForScanMenu,changed:update,notify});
+    const camp=LOCATIONS[stage.index].camp;
+    const journal=buildFieldCamp({island,box,obstacles:cameraObstacles,x:stage.center+camp.x,z:camp.z});
+    meteorJournal=createMeteorJournal({stage,site,journal,obstacles:cameraObstacles,plastic:()=>meadowDefense.plastic,box,player,pause:pauseForScanMenu,changed:update,notify});
     meadowDefense=createMeadowDefense({stage,site,island,player,camera,flightClip:loadMeadowTrack('horseshoe-flight.mp3'),
-      gliderClip:loadMeadowTrack('marya-gravity-pulse.mp3'),callClip:loadMeadowTrack('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,hasRoom:hasBagRoom,onPickup:playPickup,solids,obstacles:[...cameraObstacles,...fieldProps.filter(mesh=>!solids.includes(mesh))],
+      gliderClip:loadMeadowTrack('marya-gravity-pulse.mp3'),callClip:loadMeadowTrack('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,hasRoom:hasBagRoom,onPickup:playPickup,solids,obstacles:[...cameraObstacles],
       lookAtArrival(x,y,z){
         const dx=player.position.x-x,dz=player.position.z-z;
         yaw=Math.atan2(dx,dz);

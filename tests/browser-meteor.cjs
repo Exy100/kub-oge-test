@@ -34,6 +34,16 @@ const {chromium} = require('playwright');
           renderer.render(scene,shot);
           return renderer.domElement.toDataURL('image/png').split(',')[1];
         };
+        window.campDetails=()=>{
+          const camp=island.getObjectByName('expedition-camp');
+          const fly=camp.getObjectByName('camp-flysheet'),awning=camp.getObjectByName('camp-side-awning');
+          const book=camp.getObjectByName('field-journal');
+          const maps=[fly.material.map,fly.material.bumpMap,book.material.map,
+            camp.children.find(m=>m.material.map?.image?.src?.endsWith('/ash.webp'))?.material.map];
+          return {ready:maps.every(map=>map?.image?.width===768),left:camp.position.x<stage.center,
+            covered:new THREE.Box3().setFromObject(awning).containsPoint(
+              new THREE.Box3().setFromObject(book).getCenter(new THREE.Vector3()).setY(1.83))};
+        };
         window.loadedMineral=()=>{
           const materials=island.getObjectByName('meteor-crystal').material;
           return materials.every(m=>[m.map,m.bumpMap].every(t=>t.image?.width===768));
@@ -124,6 +134,8 @@ const {chromium} = require('playwright');
     await page.goto('http://127.0.0.1:8307/game.html');
     await page.locator('#play').click();
     await page.evaluate(()=>openMeadow());
+    await page.waitForFunction(()=>campDetails().ready,null,{polling:50});
+    assert.deepEqual(await page.evaluate(()=>campDetails()),{ready:true,left:true,covered:true});
     await page.waitForFunction(()=>loadedMineral(),null,{polling:50});
     const oak=await page.evaluate(()=>oakDetails());
     assert.equal(oak.sections,4);
@@ -169,6 +181,8 @@ const {chromium} = require('playwright');
     assert.equal((await sample(6)).dust,false);
     assert.equal(await page.evaluate(()=>leaveMeadow()),'undefined');
     await page.evaluate(()=>openMeadow());
+    await page.waitForFunction(()=>campDetails().ready,null,{polling:50});
+    assert.deepEqual(await page.evaluate(()=>campDetails()),{ready:true,left:true,covered:true});
     await page.waitForFunction(()=>loadedMineral(),null,{polling:50});
     assert.ok(Number.isInteger(await page.evaluate(()=>walkToMeadowGate())));
     await page.keyboard.press('KeyE');
