@@ -126,8 +126,8 @@ export function buildMaryaGlider(baked){
   platform.add(wave);wave.position.y=.082;
   // Cell offsets from the meteor. Step off to the west, then round the
   // outside of the expedition desk and hold the near edge of the eastern sector.
-  const stepX=9.54,stepZ=-1.30,bendX=8.22,bendZ=-1.05,guardX=7.2,guardZ=5.7;
-  const guardHeading=Math.atan2(6.75-guardX,4.1-guardZ);
+  const stepX=9.54,stepZ=-1.30,bendX=8.22,bendZ=-1.05,guardX=7.98405,guardZ=6.32070;
+  const guardHeading=Math.atan2(7.53-guardX,4.72-guardZ);
   function update(age,x,z,reduced,pilot){
     const approach=1-smooth(age,0,1),depart=smooth(age,5.18,7.7);
     const down=smooth(age,.95,3.36),up=smooth(age,4.55,5.55);

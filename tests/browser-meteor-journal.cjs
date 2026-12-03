@@ -296,7 +296,9 @@ const {chromium} = require('playwright');
     assert.ok(route.every(([x,z],i)=>!i || Math.hypot(x-route[i-1][0],z-route[i-1][1])<.16),
       'no jump from the lift to the guard position');
     const [guardX,guardZ]=route.at(-1);
-    assert.ok(guardZ>5.6 && Math.hypot(guardX,guardZ)>9,'holds the outer edge facing the fight');
+    assert.ok(Math.abs(Math.hypot(guardX-7.2,guardZ-5.7)-1)<.001 &&
+      Math.abs(Math.hypot(guardX,guardZ)-Math.hypot(7.2,5.7)-1)<.001,
+      'guard position is one cell directly outward from the previous mark');
     if(process.env.DEFENSE_SHOT){
       for(const view of ['robot','robot-front'])
         writeFileSync(process.env.DEFENSE_SHOT+'-'+view+'.jpg',Buffer.from(await page.evaluate(v=>photo(v),view),'base64'));
