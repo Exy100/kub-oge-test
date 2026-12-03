@@ -5,10 +5,10 @@ import {createMeadowSight} from './meadow-sight.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {inWandArc} from './workshop.js?v=25';
-import {poseClamp} from '../world/memory-pulse.js?v=2';
-import {buildRescueModels} from '../world/meadow-rescue-models.js?v=13';
+import {poseClamp} from '../world/memory-pulse.js?v=3';
+import {buildRescueModels} from '../world/meadow-rescue-models.js?v=14';
 
-import { MEMORY_PULSE as program, insideMemoryField } from '../catalog/memory-pulse.js';
+import { MEMORY_PULSE as program, insideMemoryField } from '../catalog/memory-pulse.js?v=2';
 
 import {createMaryaCall, callAt, callEndsAt} from './marya-call.js?v=2';
 
@@ -135,19 +135,26 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
   function face(obj,tx,tz){obj.rotation.y=Math.atan2(tx-obj.position.x,tz-obj.position.z)}
   function cast(reduced){
     const {pilot}=models;
-    let nearest=null,distance=Infinity;
-    models.drones.forEach(({body},i)=>{
-      if(!state.robots[i].hp)return;
-      const d=pilot.position.distanceToSquared(body.position);
-      if(d<distance){nearest=body;distance=d}
-    });
-    if(!nearest)return;
-    face(pilot,nearest.position.x,nearest.position.z);
+    const number=(state.pulse?.number??0)+1;
+    const aimFar=number%4===0;
+    let target=null,bestDistance=aimFar?-Infinity:Infinity;
+    for(const [i,{body}] of models.drones.entries()){
+      if(!state.robots[i].hp)continue;
+      const p=body.position;
+      const distance=(p.x-pilot.position.x)**2+(p.z-pilot.position.z)**2;
+      if(aimFar?distance>bestDistance:distance<bestDistance){
+        target=p;bestDistance=distance;
+      }
+    }
+    if(!target)return;
+    face(pilot,target.x,target.z);
     const yaw=pilot.rotation.y,field=models.pulse.field;
-    field.position.set(pilot.position.x,0,pilot.position.z);field.rotation.y=yaw;
+    // Plates begin at local z=0. Anchor their centre on the target at release.
+    field.position.set(target.x-Math.sin(yaw)*program.rows/2,0,target.z-Math.cos(yaw)*program.rows/2);
+    field.rotation.y=yaw;
     models.pose(state.time,false,0,reduced);
     const origin=field.worldToLocal(models.castHand.getWorldPosition(new T.Vector3()));
-    state.pulse={time:state.time,x:pilot.position.x,z:pilot.position.z,yaw,origin,landed:false};
+    state.pulse={number,time:state.time,x:field.position.x,z:field.position.z,yaw,origin,landed:false};
     onRuneCast(player.position.distanceTo(pilot.position));
   }
   function land(){
