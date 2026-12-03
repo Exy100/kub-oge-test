@@ -1,7 +1,9 @@
+import { SCRIPT_WEAPON_TYPE } from './script-weapon.js';
+
 // Marya's field program reserves one rectangular block in the meadow's memory.
 export const MEMORY_PULSE=Object.freeze({
-  name:'Магнитный захват',columns:3,rows:2,height:.255,flight:.72,hold:5,interval:10,
-  description:'Каждая клетка поляны связана с ячейкой памяти. Ядро несёт программу «Магнитный захват». При приземлении она блокирует команды движения во всех шести ячейках сразу.',
+  name:'Магнитный захват',weaponType:SCRIPT_WEAPON_TYPE,columns:3,rows:2,height:.255,flight:.72,hold:5,interval:10,
+  description:'Ядро блокирует команды движения во всех шести ячейках поля.',
 });
 
 export function insideMemoryField(pulse,position){

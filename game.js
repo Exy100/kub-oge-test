@@ -1,7 +1,7 @@
 import { TK501_NAME } from './catalog/tk-501.js';
 import { createPlayerReturn } from './world/player-return.js';
 import { createMeadowDefense } from './quests/meadow-defense.js?v=17';
-import { createMeteorJournal } from './quests/meteor-journal.js?v=9';
+import { createMeteorJournal } from './quests/meteor-journal.js?v=10';
 import { buildFieldCamp } from './world/field-camp.js?v=2';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';

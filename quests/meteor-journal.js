@@ -1,5 +1,5 @@
 import { TK501_NAME } from '../catalog/tk-501.js';
-import { MEMORY_PULSE } from '../catalog/memory-pulse.js';
+import { MEMORY_PULSE } from '../catalog/memory-pulse.js?v=2';
 const pages=[
   {title:'Три дня назад',art:'fall',alt:'На таёжной поляне над следом удара возвышается фиолетовый метеорит.',
     note:'«Я проснулась оттого, что в палатке стало светло. На секунду я увидела каждую сосну. Потом свет погас. И только тогда пришёл грохот».',
@@ -138,7 +138,10 @@ export function createMeteorJournal({stage,site,journal,box,obstacles,player,pla
   prompt.onclick=interact;
   return {brief,interact,tip(){
     if(stage.defense?.phase==='won')return 'За метеоритом слева — проход на Остров трёх арок.';
-    if(state.read)return MEMORY_PULSE.description+` ${TK501_NAME} скованы 5 секунд. L — бой, ЛКМ или 1 — удар.`;
+    if(state.read){
+      const {weaponType,name,description,hold}=MEMORY_PULSE;
+      return `Тип оружия Марьи — ${weaponType.name}. ${weaponType.description} Эффект «${name}». ${description} ${TK501_NAME} скованы ${hold} секунд. L — бой, ЛКМ или 1 — удар.`;
+    }
     if(state.inspected || state.page>0)return 'Дневник лежит на ящике под боковым навесом палатки у дуба.';
     return 'Светлая грань на стороне входа отмечает место, где экспедиция взяла пробу.';
   },tick(active,dt,reduced){
