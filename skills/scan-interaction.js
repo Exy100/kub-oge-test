@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 import {scanCell, prepareFindingPreview, claimFinding, moscowDay} from './explorer-scan.js';
+import {playRewardDrop} from '../audio/reward-drop.js';
 import {createScanFindings} from '../world/scan-findings.js';
 
 const messages = {
@@ -102,6 +103,7 @@ export function createScanInteraction({location, island, solids, obstacles, stag
     cancel();
     store.change(save => scanCell(save,{...scan,cells:scan.skill === 'tree' ? trunks : cells})).then(result => {
       if (!result || disposed || scan.day!==moscowDay() || scan.revision!==revision) return;
+      if (result === 'coin') playRewardDrop('coin');
       if (scan.skill === 'tree' && result === 'empty') say('В этом дереве находок нет.');
       else if (scan.skill === 'tree' && result === 'repeat') say('Это дерево уже просканировано.');
       else say(messages[result]);
