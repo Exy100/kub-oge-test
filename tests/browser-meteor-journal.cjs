@@ -71,7 +71,14 @@ const {chromium} = require('playwright');
         };
         window.approachPlastic=()=>{
           const drop=stage.defense.plasticDrops.find(d=>!d.collected);
-          player.position.set(drop.x,0,drop.z+.35);advance(1,false);
+          const mesh=islandForTest().children.find(m=>m.name==='meadow-plastic' && m.visible && m.position.x===drop.x && m.position.z===drop.z);
+          third=false;player.position.set(drop.x,0,drop.z+2);
+          yaw=0;pitch=Math.atan2(1.5-mesh.position.y-.24,2);advance(1);
+        };
+        window.tryPickup=()=>act(0);
+        window.buildTool=id=>{
+          if(id==='wood-axe')bag.add({id,quantity:1});
+          if(!bag.equip('build','tool',id))throw Error('Failed to equip '+id);
         };
         window.faceEngineer=p=>{
           third=false;yaw=Math.atan2(player.position.x-p.x,player.position.z-p.z);pitch=0;advance(1,false);
@@ -497,13 +504,22 @@ const {chromium} = require('playwright');
     assert.equal(await page.evaluate(()=>dropSounds.length),2,'one cue per robot that released plastic');
     await page.waitForFunction(()=>dropSounds[0]?.readyState>=2 && Math.abs(dropSounds[0].duration-.4)<.005,null,{polling:50});
     await page.evaluate(()=>approachPlastic());
-    assert.match(await prompt.innerText(),/Подобрать пластик/);
+    const collected=()=>page.evaluate(()=>battle().plasticDrops.filter(d=>d.collected).length);
     await page.keyboard.press('KeyE');
+    await page.evaluate(()=>tryPickup());
+    assert.equal(await collected(),0,'approach, E and combat cannot collect plastic');
+    await page.keyboard.press('KeyL');
+    for(const tool of [null,'wood-axe']){
+      await page.evaluate(id=>{buildTool(id);tryPickup()},tool);
+      assert.equal(await collected(),0);
+    }
+    await page.evaluate(()=>{buildTool('wand');tryPickup()});
+    assert.equal(await collected(),1,'aimed wand collects exactly one block');
     await enterMeadow();
-    assert.equal((await page.evaluate(()=>battle())).plasticDrops.filter(d=>d.collected).length,1);
+    assert.equal(await collected(),1);
     for(let i=1;i<3;i++){
-      await page.evaluate(()=>approachPlastic());
-      await prompt.click();
+      await page.evaluate(()=>{approachPlastic();tryPickup()});
+      assert.equal(await collected(),i+1);
     }
     await page.keyboard.press('KeyB');
     const plasticCell=page.locator('#inventory-dialog [data-item="plastic"]');
