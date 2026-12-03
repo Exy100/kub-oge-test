@@ -446,7 +446,11 @@ const {chromium} = require('playwright');
       });
     });
     assert.deepEqual(cast.robots.map(r=>r.until>cast.time),mask,'only robots in the six addressed cells are locked');
-    assert.match(await page.locator('.tip').innerText(),/блокирует команды движения во всех шести ячейках/);
+    const weaponTip=await page.locator('.tip').innerText();
+    assert.match(weaponTip,/Тип оружия Марьи — Скрипт/);
+    assert.match(weaponTip,/по параболе и действует по площади/);
+    assert.match(weaponTip,/Эффект «Магнитный захват»/);
+    assert.match(weaponTip,/блокирует команды движения во всех шести ячейках/);
     if(process.env.DEFENSE_BENCH || process.env.DEFENSE_SHOT){
       const overlap=await page.evaluate(()=>{
         for(let i=0;i<19;i++){
