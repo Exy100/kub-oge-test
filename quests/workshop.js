@@ -1,3 +1,4 @@
+import {playRewardDrop} from '../audio/reward-drop.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {orangeBug,greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {workbenchView,bindWorkbench} from './workbench.js?v=3';
@@ -347,7 +348,8 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
         h.position.y=reduced?0:fraction*.95;h.scale.setScalar(1-fraction*.94);
         if(fraction===1){
           b.phase='gone';puzzles[i].parts.forEach(j=>state.parts[j]='ground');
-          sync();notify(puzzles[i].enemy.name+' говорит: «Вот детали!»');changed();
+          sync();playRewardDrop(...puzzles[i].parts.map(j=>pcParts[j].id));
+          notify(puzzles[i].enemy.name+' говорит: «Вот детали!»');changed();
         }
       }
     });

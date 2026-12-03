@@ -1,9 +1,10 @@
+import {playRewardDrop} from '../audio/reward-drop.js';
 import {createPlasticBlock} from '../world/plastic-block.js';
 
 // Counts by landing sector, from the left flank to the right flank.
 const yields=[2,0,1,0,0];
 
-export function createMeadowPlastic(state,parent,player,hasRoom,collect,notify){
+export function createMeadowPlastic(state,parent,player,hasRoom,collect,notify,onDrop=playRewardDrop){
   const drops=state.plasticDrops??=[];
   const pieces=new Map();
   let prototype;
@@ -24,6 +25,7 @@ export function createMeadowPlastic(state,parent,player,hasRoom,collect,notify){
       drops.push(drop);
       show(drop,reduced?.03:.88);
     }
+    if(yields[index])onDrop('plastic');
   }
   function animate(reduced){
     for(const [drop,mesh] of pieces){

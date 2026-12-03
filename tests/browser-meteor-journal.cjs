@@ -17,13 +17,14 @@ const {chromium} = require('playwright');
     page.on('response', res => { if(res.status() >= 400 && res.url().includes('/meteor/')) errors.push(res.url()) });
     await page.addInitScript(() => {
       requestAnimationFrame=()=>0; localStorage.setItem('kub.navigator.v1','27');
-      window.droneSounds=[];window.runeCasts=[];window.maryaCalls=[];window.flightClips=[];window.gliderClips=[];
+      window.dropSounds=[];window.droneSounds=[];window.runeCasts=[];window.maryaCalls=[];window.flightClips=[];window.gliderClips=[];
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
+        if(this.src.endsWith('/reward-drop.wav'))dropSounds.push(this);
         if(this.src.endsWith('/grabber-discharge.wav'))droneSounds.push(this);
         if(this.dataset.track==='marya-gravity-pulse.mp3')gliderClips.push(this);
         if(this.dataset.track==='horseshoe-flight.mp3')flightClips.push(this);
-        if(this.dataset.track==='marya-crystal-call.mp3')maryaCalls.push({clip:this,age:battle().time});
+        if(this.dataset.track==='marya-crystal-call.mp3')maryaCalls.push({clip:this,age:battle().time,offset:this.currentTime});
         if(this.src.endsWith('/marya-rune-seal.wav'))runeCasts.push({clip:this,age:battle().time});
         return play.call(this);
       };
@@ -410,6 +411,8 @@ const {chromium} = require('playwright');
     }
     assert.equal((await page.evaluate(()=>battle())).phase,'won',JSON.stringify(await page.evaluate(()=>battle())));
     assert.equal((await page.evaluate(()=>battle())).plasticDrops.length,3);
+    assert.equal(await page.evaluate(()=>dropSounds.length),2,'one cue per robot that released plastic');
+    await page.waitForFunction(()=>dropSounds[0]?.readyState>=2 && Math.abs(dropSounds[0].duration-.4)<.005,null,{polling:50});
     await page.evaluate(()=>approachPlastic());
     assert.match(await prompt.innerText(),/Подобрать пластик/);
     await page.keyboard.press('KeyE');
@@ -422,6 +425,7 @@ const {chromium} = require('playwright');
     await page.keyboard.press('KeyB');
     const plasticCell=page.locator('#inventory-dialog [data-item="plastic"]');
     assert.match(await plasticCell.innerText(),/×3$/);
+    assert.equal(await page.evaluate(()=>dropSounds.length),2,'returning and collecting do not replay the drop');
     assert.ok(await plasticCell.locator('img').evaluate(async img=>{await img.decode();return img.naturalWidth>0}));
     await page.keyboard.press('Escape');
     assert.match(await action.innerText(),/Марья остаётся на поляне/);
@@ -485,8 +489,9 @@ const {chromium} = require('playwright');
     // Re-enter while Marya is speaking, then once more during the subtitle-only tail.
     await enterMeadow();
     await page.waitForFunction(()=>{advance(1,false);return maryaCalls.length===3},null,{polling:50});
-    const spoken=await page.evaluate(()=>({age:battle().time,time:maryaCalls[2].clip.currentTime}));
-    assert.ok(Math.abs(spoken.time-(spoken.age-3))<.15);
+    // Sample both clocks at play(): media time continues during Playwright round trips.
+    const spoken=await page.evaluate(()=>({age:maryaCalls[2].age,offset:maryaCalls[2].offset}));
+    assert.ok(Math.abs(spoken.offset-(spoken.age-3))<.15);
     assert.equal(await bubble.count(),1);
     await page.evaluate(()=>{while(battle().time<6.8)advance(1,false)});
     await enterMeadow();
