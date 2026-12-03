@@ -17,6 +17,18 @@ export const trees = [
     ],
   },
   {
+    id: 'tree.field-oak', type: 'tree', name: 'Вековой дуб',
+    description: 'Раскидистый дуб Метеоритной поляны с мощными корнями и округлой ярусной кроной.',
+    palette: [0x57412c,0x765a38,0x8f7047,0x80884c,0x58752f,0x668137,0x708837],
+    // The first part sets the trunk collision and the anchor for scan rewards.
+    parts: [
+      [0,1.5,0,1.7,3,1.7,1,true,'tree-trunk'],
+      [0,0,0,1,1,1,0,false,'oak-roots'],
+      [0,0,0,1,1,1,1,false,'oak-boughs'],
+      [0,0,0,1,1,1,4,false,'oak-crown'],
+    ],
+  },
+  {
     id: 'tree.classic', type: 'tree', name: 'Островное дерево',
     description: 'Дерево с прямым стволом и тремя крупными блоками зелёной кроны.',
     palette: [0x8d6b44, 0x668d49, 0x7ca456, 0x85ac5e],

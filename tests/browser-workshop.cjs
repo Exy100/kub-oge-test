@@ -12,7 +12,15 @@ const {chromium} = require('playwright');
     const page=await browser.newPage({viewport:{width:880,height:700},hasTouch:true});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    await page.addInitScript(()=>{requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27')});
+    await page.addInitScript(()=>{
+      requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27');
+      window.partDropSounds=0;
+      const play=HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play=function(){
+        if(this.src.endsWith('/reward-drop.wav'))window.partDropSounds++;
+        return play.call(this);
+      };
+    });
     await page.route('**/game.js*',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
       window.addTestCoins=n=>{playerAccount.coins+=n};
       window.rewardForTest=()=>({
@@ -197,7 +205,9 @@ const {chromium} = require('playwright');
       await dialog.getByText('Проверить программу').click();
       assert.equal(await dialog.isVisible(),false);
       assert.equal(await page.evaluate(i=>workTest.state().bugs[i].phase,bug),'leaving');
+      assert.equal(await page.evaluate(()=>partDropSounds),bug);
       await tick(1.5);
+      assert.equal(await page.evaluate(()=>partDropSounds),bug+1);
       await at(167,7);await tick(.05);
       assert.equal((await page.evaluate(()=>workTest.pickupMarkers())).length,1);
       assert.match(await page.locator('#message').textContent(),/Вот детали/);
@@ -206,6 +216,7 @@ const {chromium} = require('playwright');
         await near(part);await press('KeyE');
       }
       assert.equal((await items()).length,bug?5:2);
+      assert.equal(await page.evaluate(()=>partDropSounds),bug+1);
       if(!bug){
         assert.match(await objective(),/зелёного жука/);
         assert.match(await progress(),/Найдено 2\/5/);
@@ -392,7 +403,7 @@ const {chromium} = require('playwright');
     await at(193,-7);
     assert.deepEqual(await arch(),{signs:1,open:true,destination:'Перейти в Кузницу байтов'});
     await press('KeyE');assert.equal(await index(),3);
-    assert.equal(await objective(),'Собери биты и создай байты');
+    assert.equal(await objective(),'Поговори с Робокузнецом у верстака.');
     await at(86,6);await press('KeyE');assert.equal(await index(),2);
     assert.deepEqual(await reward(),earned);
     await click('#reset');await click('#restart-confirm');

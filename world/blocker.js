@@ -1,3 +1,4 @@
+import {chainGeometry,chainVaryings,chainFinish} from './blocker-chain.js?v=2';
 import * as THREE from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js';
 
@@ -72,15 +73,47 @@ function plate(parent,name,outline,depth,material,z=0,bevel=.011,recess){
   mesh.name=name;mesh.position.z=z-depth/2;mesh.castShadow=true;parent.add(mesh);return mesh;
 }
 
+// The chain pays out along the arc of each jaw and retracts as the hands recover.
+function jawCurrent(parent,side) {
+  const links=5;
+  const material=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,toneMapped:false,uniforms:{phase:{value:0}},
+    vertexShader:`
+      attribute float link;uniform float phase;
+      ${chainVaryings}
+      void main(){
+        float t=(link+.5)/${links.toFixed(1)},a=3.14159*t,side=${side.toFixed(1)};
+        float pull=smoothstep(.08,.25,phase-.036*t);
+        float bow=.16+.20*pull;
+        vec3 path=vec3(side*(.45*t+.10*sin(a)),.40+bow*sin(a)-.20*t,-.045-(.35+.15*pull)*t);
+        vec3 derivative=vec3(side*(.45+.314*cos(a)),3.14159*bow*cos(a)-.20,-.35-.15*pull);
+        vec3 tangent=normalize(derivative);
+        vec3 depth=normalize(cross(tangent,vec3(0.,1.,0.)));
+        vec3 up=cross(depth,tangent);
+        float tilt=mix(.15,1.24,mod(link,2.));
+        mat3 basis=mat3(tangent,up*cos(tilt)+depth*sin(tilt),depth*cos(tilt)-up*sin(tilt));
+        vec3 scale=vec3(length(derivative)/${links.toFixed(1)},.19,.19);
+        vec3 pos=path+basis*(position*scale);
+        enamel=position;eyeNormal=normalMatrix*(basis*(normal/scale));patina=mix(.12,.92,t);
+        float front=1.18*smoothstep(.07,.255,phase),back=1.14*smoothstep(.20,.39,phase);
+        reveal=smoothstep(t-.13,t+.03,front)*(1.-smoothstep(t-.06,t+.12,back));
+        pulse=exp(-14.*abs(t-front+.12+position.x*.085));
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
+      }`,fragmentShader:chainFinish});
+  const mesh=new THREE.Mesh(chainGeometry(links),material);
+  mesh.name='blocker-jaw-current';mesh.visible=false;mesh.frustumCulled=false;
+  parent.add(mesh);
+  return mesh;
+}
+
 function lockFrame(){
-  // Draw four segmented rails, a travelling edge highlight and an afterimage
-  // on one transparent quad. All distances are local to the square.
+  // The idle corners and both contact traces share one transparent quad.
   const material=new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,
-    uniforms:{clock:{value:0},closure:{value:0},confirm:{value:0}},
+    uniforms:{travel:{value:0},closure:{value:0},confirm:{value:0}},
     vertexShader:'varying vec2 p; void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:`
-      varying vec2 p; uniform float clock,closure,confirm;
+      varying vec2 p; uniform float travel,closure,confirm;
       void main(){
         vec2 a=abs(p);
         float side=max(a.x,a.y), r=.73-.17*closure;
@@ -88,17 +121,22 @@ function lockFrame(){
         float aa=max(fwidth(side),.008);
         float core=1.-smoothstep(.015,.015+aa,d);
         float halo=exp(-d*33.);
-        float along=a.x>a.y ? p.y*sign(p.x) : -p.x*sign(p.y);
-        float cell=smoothstep(.04,.22,abs(fract((along/r+1.)*4.+.5)-.5));
-        float corner=smoothstep(.64,.88,min(a.x,a.y)/r);
-        float head=pow(.5+.5*cos(3.14159*(along/r-clock)),8.);
-        float echo=confirm*exp(-abs(side-r-.08-.11*(1.-confirm))*52.);
-        float cornerRail=corner*exp(-abs(side-r-.056)*80.);
-        float alpha=core*(.59+.41*cell)+.31*halo+.57*echo+.63*cornerRail;
-        vec3 ink=mix(vec3(.07,.77,.9),vec3(.83,1.,.98),clamp(head*.62+confirm*.8,0.,1.));
+        // Two traces start at the jaws (left/right edge midpoints) and
+        // meet at the top/bottom midpoints. Only a confirmed hit fills the gaps.
+        float along=min(a.x,a.y)/r;
+        float path=a.x>a.y ? along : 2.-along;
+        float corner=smoothstep(.62,.78,along);
+        float front=2.1*travel;
+        float traced=confirm*(1.-smoothstep(front-.07,front+.07,path));
+        float tip=confirm*exp(-24.*abs(path-front));
+        float rails=max(corner*(.53+.34*closure),traced);
+        // Light draws in along both jaws before the clamp lands.
+        float charge=closure*(1.-confirm)*exp(-22.*abs(path-(.97-.77*closure)));
+        float alpha=rails*(core+.25*halo)+tip*.60*halo+charge*(core+.30*halo);
+        vec3 ink=mix(vec3(.06,.70,.27),vec3(.70,1.,.56),clamp(tip+traced*.45,0.,1.));
         gl_FragColor=vec4(ink,clamp(alpha,0.,1.));
       }`});
-  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(.29,.29),material);
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(.34,.34),material);
   mesh.name='blocker-lock-frame';mesh.renderOrder=2;return mesh;
 }
 
@@ -178,6 +216,7 @@ export function createBlocker(){
       block(.045,.355,side*.099,.023,.005,.004,0xaf793d,.001);
     }
   });
+  const currents=[jawCurrent(left,1),jawCurrent(right,-1)];
   const frame=lockFrame();
   // First-person fingers curl across the front of the handles. The body rig
   // already has its own gloves at the wrist joints.
@@ -188,5 +227,5 @@ export function createBlocker(){
     }
     block(.045,.036,.053,.041,.073,.047,0x956f4e,.009,-.52);
   });
-  return {left,right,frame,pivot,fingers};
+  return {left,right,frame,pivot,fingers,currents};
 }

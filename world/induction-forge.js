@@ -158,5 +158,5 @@ export function buildInductionForge(scene, box, empty, byteModel) {
       forming.position.set(80+2.5*ease,1.89+(-.46+Math.floor(waitingBytes/2)*.72)*ease+(reduced?0:.20*Math.sin(Math.PI*ease)),-3.67+(1.27+(waitingBytes%2)*.8)*ease);
       forming.rotation.y=reduced?0:Math.PI*.72*(1-grow)+(1-ease)*grow*.23;
       return false;
-    },stop,dispose(){stop();reflection.dispose()}};
+    },reflection,stop,dispose(){stop();reflection.dispose()}};
 }

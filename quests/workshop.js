@@ -1,12 +1,14 @@
+import {createQuestMark} from '../world/quest-mark.js';
+import {playRewardDrop} from '../audio/reward-drop.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {orangeBug,greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {workbenchView,bindWorkbench} from './workbench.js?v=3';
 import {CanvasTexture, Sprite, SpriteMaterial, SRGBColorSpace, Vector3} from '../vendor/three.module.js';
 import {createTurtleMechanic} from '../world/turtle-mechanic.js?v=4';
 import {pcParts} from '../catalog/pc-parts.js';
-import {workshopModels} from '../world/repair-models.js?v=8';
+import {workshopModels} from '../world/repair-models.js?v=9';
 
-import {createBugEncounter} from '../world/bug-encounter.js?v=2';
+import {adjacentCells,createBugEncounter} from '../world/bug-encounter.js?v=5';
 
 const puzzles = [
   {enemy:orangeBug, color:'оранжевого', parts:[0,1], lines:[
@@ -25,9 +27,7 @@ const repairHints = {
   range:'Здесь нужна последовательность чисел.',
 };
 export function inWandArc(origin,yaw,target){
-  const cellX=Math.round(target.x)-Math.round(origin.x);
-  const cellZ=Math.round(target.z)-Math.round(origin.z);
-  if(Math.abs(cellX)>1 || Math.abs(cellZ)>1)return false;
+  if(!adjacentCells(origin,target))return false;
   const dx=target.x-origin.x,dz=target.z-origin.z;
   return -Math.sin(yaw)*dx-Math.cos(yaw)*dz>=.35*Math.hypot(dx,dz);
 }
@@ -72,33 +72,14 @@ function fieldLabel(text) {
   label.visible=false;
   return label;
 }
-function createQuestMark() {
-  const canvas=document.createElement('canvas');
-  canvas.width=canvas.height=128;
-  const ctx=canvas.getContext('2d');
-  ctx.font='bold 92px sans-serif';
-  ctx.textAlign='center';
-  ctx.lineJoin='round';
-  ctx.lineWidth=6;
-  ctx.strokeStyle='#5b3815';
-  ctx.shadowColor='#ffd45b';
-  ctx.shadowBlur=10;
-  ctx.strokeText('!',64,96);
-  ctx.fillStyle='#fff397';
-  ctx.fillText('!',64,96);
-  const map=new CanvasTexture(canvas);
-  map.colorSpace=SRGBColorSpace;
-  const mark=new Sprite(new SpriteMaterial({map,depthWrite:false}));
-  mark.name='turtle-quest-mark';
-  mark.position.y=2.45;
-  mark.scale.setScalar(.95);
-  return mark;
-}
 export function createWorkshop({stage,parent,geometry,box,solids,player,camera,canStore,equipAxe,notify,pause,changed,collect,place,onHit}) {
   const state=stage.repair, center=stage.center;
   const models=workshopModels(parent,geometry);
   const turtle=createTurtleMechanic(parent,center-1.85,-.3);
   const questMark=createQuestMark();
+  questMark.name='turtle-quest-mark';
+  questMark.position.y=2.45;
+  questMark.scale.setScalar(.95);
   turtle.root.add(questMark);
   const worktop=box(center+1.1,.85,-1,1.9,.22,1.2,0xae895d,true);
   worktop.name='turtle-workbench-top';
@@ -147,6 +128,7 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
     state.bugs.forEach((b,i)=>{
       const {g,hp,fill}=bugs[i];
       g.visible=b.phase==='running'||b.phase==='stopped';
+      if(b.phase!=='running')bugs[i].alert.clear();
       hp.visible=b.phase==='running';fill.scale.x=.93*b.hp/puzzles[i].enemy.maxHp;fill.position.x=(fill.scale.x-.93)/2;
       if(b.phase!=='running' && !settling[i]){
         g.position.set(b.x,0,b.z);g.rotation.y=b.yaw??0;
@@ -269,7 +251,7 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
     if(byBench())return {label:state.met?'Верстак черепахи':'Поговорить с черепахой',act:talk};
   }
   function interact(){const t=target();if(t)t.act();return !!t}
-  function attack(withWand=false,damage=UNARMED_DAMAGE){
+  function attack(withWand=false,damage=UNARMED_DAMAGE,onContact){
     const i=closest(bugs.map(b=>b.g),j=>{
       if(state.bugs[j].phase!=='running')return false;
       return !withWand || inWandArc(player.position,player.rotation.y,bugs[j].g.position);
@@ -278,6 +260,7 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
     if(time-lastHit<.25)return false;
     lastHit=time;if(!withWand)onHit();
     damageBug(i,damage);
+    onContact?.(bugs[i].body);
     return true;
   }
   function pulseHit(caster,applyDamage){
@@ -347,7 +330,8 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
         h.position.y=reduced?0:fraction*.95;h.scale.setScalar(1-fraction*.94);
         if(fraction===1){
           b.phase='gone';puzzles[i].parts.forEach(j=>state.parts[j]='ground');
-          sync();notify(puzzles[i].enemy.name+' говорит: «Вот детали!»');changed();
+          sync();playRewardDrop(...puzzles[i].parts.map(j=>pcParts[j].id));
+          notify(puzzles[i].enemy.name+' говорит: «Вот детали!»');changed();
         }
       }
     });

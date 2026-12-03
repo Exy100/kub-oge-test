@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
-import {scanCell, prepareFindingPreview, claimFinding, moscowDay} from './explorer-scan.js';
+import {scanCell, prepareFindingPreview, claimFinding, claimTreeCache, moscowDay} from './explorer-scan.js?v=2';
+import {playRewardDrop} from '../audio/reward-drop.js';
 import {createScanFindings} from '../world/scan-findings.js';
 
 const messages = {
@@ -27,6 +28,10 @@ export function createScanInteraction({location, island, solids, obstacles, stag
       }
     }
   }
+  const treeCaches=new Map(location.trees.filter(tree=>tree.scanGold)
+    .map(tree=>['tree:'+tree.x+','+tree.z,tree.scanGold]));
+  const ordinaryTrunks=new Map([...trunks].filter(([key])=>!treeCaches.has(key)));
+  const cacheClaims=save=>save.locations[treeLocation]?.cacheClaims??{};
   const board = location.scanSurface === 'board';
   const view = createScanFindings(island,trunks,board ? cells : null);
   const ray = new THREE.Raycaster(), center = new THREE.Vector2(), point = new THREE.Vector3();
@@ -49,7 +54,15 @@ export function createScanInteraction({location, island, solids, obstacles, stag
     revision = save.scanRevision ?? 0;
     const grass = save.locations[location.id], trees = save.locations[treeLocation];
     const preview = showingPrizes ? {...grass?.hiddenPrizes,...trees?.hiddenPrizes} : {};
-    view.sync({...preview,...grass?.cells,...trees?.cells});
+    const entries={...preview,...grass?.cells,...trees?.cells};
+    if(showingPrizes)for(const key of treeCaches.keys()){
+      // Keep unclaimed findings from older versions available for pickup.
+      const old=trees?.cells[key];
+      if(old && old.kind!=='empty' && !old.claimed)continue;
+      if(cacheClaims(save)[key])delete entries[key];
+      else entries[key]={kind:'coin'};
+    }
+    view.sync(entries);
     if (opened && (opened.day !== day || opened.revision !== revision || !view.markers.has(opened.key))) dialog.close();
   }
   function target(allowTreeHit) {
@@ -77,7 +90,8 @@ export function createScanInteraction({location, island, solids, obstacles, stag
       return;
     }
     const finding = ref(key);
-    if (store.state.locations[finding.location]?.cells[key]) {
+    const scanned=treeCaches.has(key)?cacheClaims(store.state)[key]:store.state.locations[finding.location]?.cells[key];
+    if (scanned) {
       say(tree ? 'Это дерево уже просканировано.' : messages.repeat);
       return;
     }
@@ -100,8 +114,17 @@ export function createScanInteraction({location, island, solids, obstacles, stag
     if (fraction < 1) return;
     const scan = pending;
     cancel();
-    store.change(save => scanCell(save,{...scan,cells:scan.skill === 'tree' ? trunks : cells})).then(result => {
+    if(scan.skill==='tree' && treeCaches.has(scan.key)){
+      store.change(save=>claimTreeCache(save,scan,treeCaches.get(scan.key))).then(amount=>{
+        if(!amount || disposed || scan.day!==moscowDay() || scan.revision!==revision)return;
+        playRewardDrop('coin');
+        say('В дереве найден тайник. Золото +'+amount+'.');
+      });
+      return;
+    }
+    store.change(save => scanCell(save,{...scan,cells:scan.skill === 'tree' ? ordinaryTrunks : cells})).then(result => {
       if (!result || disposed || scan.day!==moscowDay() || scan.revision!==revision) return;
+      if (result === 'coin') playRewardDrop('coin');
       if (scan.skill === 'tree' && result === 'empty') say('В этом дереве находок нет.');
       else if (scan.skill === 'tree' && result === 'repeat') say('Это дерево уже просканировано.');
       else say(messages[result]);
@@ -112,7 +135,8 @@ export function createScanInteraction({location, island, solids, obstacles, stag
     if (!marker) return false;
     const finding = ref(key);
     if (day !== finding.day) {store.refresh();return true}
-    if (!store.state.locations[finding.location]?.cells[key]) {
+    const revealed=store.state.locations[finding.location]?.cells[key];
+    if (!revealed || revealed.kind==='empty' || revealed.claimed) {
       notify(trunks.has(key) ? 'Сначала просканируй дерево с призом.' : 'Сначала просканируй клетку с призом.');
       return true;
     }
@@ -142,7 +166,7 @@ export function createScanInteraction({location, island, solids, obstacles, stag
       const cycle = {day, revision};
       if (visible) await store.change(save => {
         prepareFindingPreview(save, {location:location.id, ...cycle, cells});
-        prepareFindingPreview(save, {location:treeLocation, ...cycle, cells:trunks, skill:'tree'});
+        prepareFindingPreview(save, {location:treeLocation, ...cycle, cells:ordinaryTrunks, skill:'tree'});
       });
       else sync(store.state);
     },

@@ -1,5 +1,5 @@
 import { diagnostics } from './forge-tasks.js?v=3';
-import { answerBug, forgeBrief } from '../forge-state.js?v=9';
+import { answerBug, forgeBrief } from '../forge-state.js?v=10';
 import { choicePanel } from './forge-choice-panel.js';
 import { allocationPanel } from './forge-memory-panel.js';
 import { memoryReference } from './memory-reference.js';

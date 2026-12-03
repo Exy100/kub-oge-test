@@ -1,6 +1,6 @@
 import { BLOCKER_ID } from './catalog/blocker.js';
 import { STAFF_ID } from './catalog/pulse-staff.js';
-import { createInventoryWindows } from './inventory-window.js?v=8';
+import { createInventoryWindows } from './inventory-window.js?v=9';
 import { createLiveNavigator } from './navigator-live.js?v=11';
 import { createNavigatorSpeech } from './navigator-speech.js?v=16';
 import { createNavigatorChoice } from './navigator-choice.js?v=12';
@@ -65,6 +65,12 @@ export function createPlayerPanel({ onOpen, mission, notify, camera, blocked, ba
     <div class="dock-caption"><span class="dock-dot"></span><span id="dock-mode" aria-live="polite">СБОРКА</span></div>
     <div class="dock-frame">
       <button id="navigator-button" class="dock-end navigator" aria-label="Позвать Навигатора · Z + X / Я + Ч" title="Навигатор · Z + X / Я + Ч">${portrait}<span>Навигатор</span><kbd>Z + X</kbd></button>
+      <div id="player-stability" class="dock-end" role="meter" aria-label="Устойчивость" aria-valuemin="0"
+           title="Попадание гасит одно деление. В укрытии запас восстанавливается. При нуле герой вернётся к воротам.">
+        <b class="stability-label">Устойчивость</b>
+        <div class="stability-segments" aria-hidden="true"></div>
+        <div class="stability-count" aria-hidden="true"><strong></strong> из <span></span></div>
+      </div>
       <div class="dock-content">
         <button id="skill-slot" type="button" aria-haspopup="dialog" aria-controls="skill-list" hidden>
           <kbd>0</kbd><span></span><span aria-hidden="true">▾</span>
@@ -78,6 +84,18 @@ export function createPlayerPanel({ onOpen, mission, notify, camera, blocked, ba
       <button id="guide-button" type="button" aria-haspopup="dialog" aria-controls="controls-guide" title="Управление · H / Р"><b class="dock-glyph guide-glyph" aria-hidden="true">?</b><span>Справка</span><kbd>H / Р</kbd></button>
       <button id="quest-tab" type="button" aria-controls="quest-panel"><b class="dock-glyph" aria-hidden="true">✦</b><span>Задание</span><kbd>J / О</kbd></button>
     </div>`;
+  const meter=$('#player-stability'),segments=meter.querySelector('.stability-segments');
+  function setStability(current,max){
+    if(segments.childElementCount!==max){
+      segments.replaceChildren(...Array.from({length:max},()=>document.createElement('span')));
+      meter.setAttribute('aria-valuemax',max);
+      meter.querySelector('.stability-count span').textContent=max;
+    }
+    meter.setAttribute('aria-valuenow',current);
+    meter.setAttribute('aria-valuetext',current+' из '+max);
+    meter.querySelector('strong').textContent=current;
+    [...segments.children].forEach((cell,i)=>cell.classList.toggle('charged',i<current));
+  }
   const quest = $('#quest-panel');
   const questTab = $('#quest-tab');
   let questVisible = true;
@@ -227,7 +245,7 @@ export function createPlayerPanel({ onOpen, mission, notify, camera, blocked, ba
     if ($('#greeting-enabled').checked) speech.greet();
   }
   function update(dt,time,active) {
-    live.update(dt,time,active);
+    live.update(dt,time,active && mode==='build');
     if (active && !document.hidden && portal.hidden) speech.updateArrival(time*1000);
   }
   const strike=battle.querySelector('.combat-slot');
@@ -248,9 +266,10 @@ export function createPlayerPanel({ onOpen, mission, notify, camera, blocked, ba
       if (questIntro) showQuest(false);
       speech.enterLocation();
     },
-    setQuestIntro, scanResult, updatePortal, start, update,
+    setQuestIntro, scanResult, narrate:speech.scanResult, updatePortal, start, update,
     storageOpen:storage.isOpen, guideOpen:()=>guideDialog.open,
     isOpen:()=>guideDialog.open || dialog.open || storage.isOpen() || choice.isOpen(),
+    setStability,
     isBattle:()=>mode==='battle', toggleMode, input,
   };
 }

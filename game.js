@@ -1,30 +1,37 @@
+import { TK501_NAME } from './catalog/tk-501.js';
+import { createPlayerReturn } from './world/player-return.js';
+import { hoverPickup } from './world/pickup-hover.js';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=19';
+import { createMeteorJournal } from './quests/meteor-journal.js?v=14';
+import {buildMeteorFracture} from './world/meteor-fracture.js?v=2';
+import { buildFieldCamp } from './world/field-camp.js?v=3';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
 import { timberMaterial } from './world/timber.js';
-import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/workshop.js?v=21';
+import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/workshop.js?v=25';
 import { createProcessorLab, LAB_REWARD_COINS } from './quests/processor-lab.js?v=13';
 import { createSignalStation } from './quests/signal.js?v=2';
 import { pcParts } from './catalog/pc-parts.js';
-import { createScanStore, resetDailyFindings } from './skills/explorer-scan.js';
-import { createScanInteraction } from './skills/scan-interaction.js';
-import { installCheatMenu } from './dev/cheat-menu.js';
+import { createScanStore, resetDailyFindings } from './skills/explorer-scan.js?v=2';
+import { createScanInteraction } from './skills/scan-interaction.js?v=2';
+import { installCheatMenu } from './dev/cheat-menu.js?v=2';
 import { BUILD_MATERIALS } from './catalog/index.js';
-import { LOCATIONS } from './locations/index.js?v=7';
+import { LOCATIONS } from './locations/index.js?v=13';
 import { createSimpleArchEffect } from './world/simple-arch.js';
-import { buildIslandTerrain } from './world/island-terrain.js?v=3';
-import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=9';
+import { buildIslandTerrain } from './world/island-terrain.js?v=13';
+import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=10';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
-import { createPlayerInventory } from './player-inventory.js?v=8';
-import { equipGatheringWand } from './gathering-wand.js?v=28';
-import { createPlayerPanel } from './player-panel.js?v=44';
+import { createPlayerInventory } from './player-inventory.js?v=9';
+import { equipGatheringWand } from './gathering-wand.js?v=34';
+import { createPlayerPanel } from './player-panel.js?v=47';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=5';
-import { createForge } from './forge.js?v=35';
+import { createForge } from './forge.js?v=42';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
 import { createFollowState, followCamera } from './follow-camera.js?v=2';
-import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=9';
+import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=15';
 const $=s=>document.querySelector(s), scene=new THREE.Scene();scene.background=new THREE.Color('#c9dfda');scene.fog=new THREE.Fog('#c9dfda',35,85);
 const renderer=new THREE.WebGLRenderer({canvas:$('#world'),antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,140);scene.add(new THREE.HemisphereLight(0xf6ffe6,0x788974,2.5));const sun=new THREE.DirectionalLight(0xffeed0,3);sun.position.set(-10,25,10);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22});sun.shadow.normalBias=.03;scene.add(sun);
@@ -49,8 +56,9 @@ const forgeState = createForgeState();
 const island = new THREE.Group();
 const box = createBoxBuilder(island, solids);
 const cameraObstacles = [];
-let workshop, signalStation, processorLab, timber;
+let workshop, signalStation, processorLab, meteorJournal, meadowDefense, timber;
 let trunks=[],lastChop=-Infinity;
+let animateTerrain;
 let stage, forge, exitGlow, returnGlow, simpleArchEffect;
 scene.add(island);
 const character=createCharacter(loadAppearance(EXPLORER), EXPLORER), player=character.root;scene.add(player);
@@ -58,6 +66,7 @@ const reducedHandMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const gathering=equipGatheringWand({character,camera,scene,renderer});
 player.position.set(0,0,6);let yaw=0,pitch=.23,third=true,selected=0;const physics=createPhysicsState();let jumpRequested=false;const keys={},ray=new THREE.Raycaster();let last=performance.now();
 const customizer=createCustomizer({character,canEdit:()=>stage.index===0,onOpen(){document.exitPointerLock?.();Object.keys(keys).forEach(k=>keys[k]=false);jumpRequested=false;dragging=false;},notify});
+let playerReturn;
 let scanner = null;
 const scanDialog = $('#scan-dialog');
 const scanStore = createScanStore(save => scanner?.sync(save));
@@ -163,12 +172,14 @@ skillList.addEventListener('keydown',e=>{
     }
   }
 });
+const testerWeapons=new Set();
 const bag=createPlayerInventory(()=>[
-  {id:BLOCKER_ID,quantity:forgeState.rewardEarned?1:0},
-  {id:STAFF_ID,quantity:labRewardEarned()?1:0},
+  {id:BLOCKER_ID,quantity:(forgeState.rewardEarned || testerWeapons.has(BLOCKER_ID))?1:0},
+  {id:STAFF_ID,quantity:(labRewardEarned() || testerWeapons.has(STAFF_ID))?1:0},
   {id:'wood-axe',quantity:stages.some(s=>s.repair?.axe)?1:0},
   ...pcParts.map((part,i)=>({id:part.id,quantity:stages.some(s=>s.repair?.parts[i]==='bag')?1:0})),
   ...BUILD_MATERIALS.map((item,i)=>({id:item.id,quantity:stages.reduce((sum,island)=>sum+island.inventory[i],0)})),
+  {id:'plastic',quantity:stages.reduce((sum,s)=>sum+(s.defense?.plasticDrops?.filter(drop=>drop.collected).length??0),0)},
   {id:'bit',quantity:forgeState.bits},
   {id:'byte',quantity:forgeState.bytes},
 ]);
@@ -177,10 +188,14 @@ function hasBagRoom(id){
   notify('Инвентарь заполнен.');
   return false;
 }
-function buildSound(filename) {
+function loadSound(filename) {
   const clip = new Audio(new URL('./assets/audio/' + filename, import.meta.url).href);
   clip.preload = 'auto';
   clip.volume = 0.7;
+  return clip;
+}
+function buildSound(filename) {
+  const clip = loadSound(filename);
   return () => {
     clip.currentTime = 0;
     // Audio may be blocked by browser settings. Gameplay can still proceed.
@@ -195,19 +210,58 @@ const playStaffLaunch = buildSound(STAFF_SOUNDS.launch);
 const staffDischarges = STAFF_SOUNDS.impacts.map(buildSound);
 let nextStaffDischarge = 0;
 
+// A separate voice per robot lets neighbouring shots overlap without restarting one another.
+const grabberVoices = [];
+let runeSealVoice;
+const meadowSoundUrls=new Map();
+function loadMeadowTrack(filename){
+  const clip=new Audio(),url=new URL('./assets/audio/'+filename,import.meta.url);
+  clip.preload='auto';
+  clip.dataset.track=filename;
+  // Cache the two short tracks as complete files for seeking on static hosts.
+  if(!meadowSoundUrls.has(filename)){
+    meadowSoundUrls.set(filename,fetch(url).then(response=>{
+      if(!response.ok)throw new Error(response.statusText);
+      return response.blob();
+    }).then(blob=>URL.createObjectURL(blob)).catch(()=>{meadowSoundUrls.delete(filename);return url.href}));
+  }
+  meadowSoundUrls.get(filename).then(src=>{clip.src=src});
+  return clip;
+}
+function playRuneSeal(distance){
+  runeSealVoice.volume=.78/(1+(distance/9)**2);
+  runeSealVoice.currentTime=0;
+  runeSealVoice.play().catch(()=>{});
+}
+function playGrabberShot(index,distance) {
+  const clip = grabberVoices[index] ??= loadSound('grabber-discharge.wav');
+  clip.volume = .48 / (1 + (distance / 7) ** 2);
+  clip.preservesPitch = false;
+  clip.playbackRate = [1.02,.95,1.06,.98,1][index];
+  clip.currentTime = 0;
+  clip.play().catch(() => {});
+}
+
 function onCollect(mesh){
   playPickup();
   if(bag.loadouts.build.tool==='wand')gathering.collect(mesh);
 }
 const panel=createPlayerPanel({bag,playerAccount,onEquipmentChange:refreshStrike,onOpen(){document.exitPointerLock?.();Object.keys(keys).forEach(k=>keys[k]=false);jumpRequested=false;dragging=false;},mission:()=>({text:currentQuestBrief(),progress:$('#quest-title').textContent+' · '+$('#count').textContent}),notify,camera:toggle,blocked:()=>modalOpen()||!$('#welcome').classList.contains('hidden')});
+playerReturn=createPlayerReturn({scene,player,setStability:panel.setStability,returnToGate(){
+  positionPlayerAtArrival(stage.index===0?2:3);
+  player.rotation.y=yaw;followState=createFollowState();
+  Object.assign(physics,createPhysicsState());jumpRequested=false;
+  Object.keys(keys).forEach(k=>keys[k]=false);panel.input.clear();
+}});
 $('#skill-slot').onclick = () => {
   if (!modalOpen() && $('#welcome').classList.contains('hidden')) openSkillList();
 };
+const journalDialog=$('#meteor-journal');
 const fieldDialog=$('#workshop-dialog');
 fieldDialog.querySelector('.paths-heading button').onclick=()=>fieldDialog.close();
 const restartDialog=$('#restart-dialog');
 let restartStage=null, extraDialog=null;
-function modalOpen(){return fieldDialog.open||skillList.open||scanDialog.open||extraDialog?.open||restartDialog.open||customizer.isOpen()||panel.isOpen()}
+function modalOpen(includeReturn=true){return (includeReturn && playerReturn?.active)||journalDialog.open||fieldDialog.open||skillList.open||scanDialog.open||extraDialog?.open||restartDialog.open||customizer.isOpen()||panel.isOpen()}
 
 const messageBox=$('#message');
 let messageTimer;
@@ -231,6 +285,8 @@ function spawnPickups(state){
   });
 }
 function unloadIsland() {
+  meteorJournal?.dispose();meteorJournal=null;meadowDefense?.dispose();meadowDefense=null;
+  runeSealVoice?.pause();
   workshop?.dispose(); signalStation?.dispose(); processorLab?.dispose(); workshop=signalStation=processorLab=null;
   panel.setStrike(null);
   scanner?.dispose();
@@ -252,6 +308,8 @@ function unloadIsland() {
       if(material===timber)continue;
       if (!mats.includes(material)) resources.add(material);
       if (material.map) resources.add(material.map);
+      if (material.bumpMap) resources.add(material.bumpMap);
+      if (material.matcap) resources.add(material.matcap);
     }
   });
   for (const resource of resources) resource.dispose();
@@ -271,12 +329,22 @@ function addBlock(x, y, z, material, target) {
   stage.placed.push(block);
 }
 
+function travelArch(x,z) {
+  for(const side of [-1.15,1.15]) box(x+side,1.5,z,.6,3,.6,0x8bada5,true);
+  box(x,3.1,z,2.9,.5,.6,0x8bada5,true);
+  const surface=new THREE.Mesh(new THREE.PlaneGeometry(1.7,2.9),new THREE.MeshBasicMaterial({color:0x74e8d4,transparent:true,opacity:.38,side:THREE.DoubleSide,depthWrite:false}));
+  surface.position.set(x,1.45,z);
+  island.add(surface);
+  cameraObstacles.push(surface);
+  return surface;
+}
+
 function enterIsland(next) {
   if (stage === next) return;
   if (stage) unloadIsland();
   stage = next;
   island.name = stage.locationId;
-  buildIslandTerrain(LOCATIONS[stage.index], stage.index, island, geo, box, solids, cameraObstacles);
+  animateTerrain=buildIslandTerrain(LOCATIONS[stage.index], stage.index, island, geo, box, solids, cameraObstacles);
   trunks=solids.filter(mesh=>mesh.name==='island-tree-trunk' || mesh.name==='tree-trunk');
   if(stage.locationId==='island.turtle')timber=timberMaterial();
   stage.placed = [];
@@ -300,6 +368,24 @@ function enterIsland(next) {
   }
   simpleArchEffect = exitGlow = returnGlow = null;
   const lab = stage.locationId === 'island.processor-lab';
+  const site=LOCATIONS[stage.index].meteor;
+  if(site){
+    runeSealVoice??=loadSound('marya-rune-seal.wav');
+    const camp=LOCATIONS[stage.index].camp;
+    const journal=buildFieldCamp({island,box,obstacles:cameraObstacles,x:stage.center+camp.x,z:camp.z});
+    const fracture=buildMeteorFracture(island,stage.center+site.x,site.z);
+    cameraObstacles.push(fracture.face);
+    meteorJournal=createMeteorJournal({stage,fracture,journal,player,
+      pause:pauseForScanMenu,changed:update,notify,narrate:panel.narrate});
+    meadowDefense=createMeadowDefense({stage,site,island,player,camera,flightClip:loadMeadowTrack('horseshoe-flight.mp3'),
+      gliderClip:loadMeadowTrack('marya-gravity-pulse.mp3'),callClip:loadMeadowTrack('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,hasRoom:hasBagRoom,onPickup:onCollect,solids,obstacles:[...cameraObstacles],
+      lookAtArrival(x,y,z){
+        const dx=player.position.x-x,dz=player.position.z-z;
+        yaw=Math.atan2(dx,dz);
+        pitch=-Math.atan2(y-player.position.y-1.5,Math.hypot(dx,dz));
+      }
+    });
+  }
   if (lab) processorLab=createProcessorLab({stage,box,player,dialog:fieldDialog,pause:pauseForScanMenu,changed:update,canStore:hasBagRoom,notify});
   if (lab) {
     exitGlow = processorLab.exitSurface;
@@ -326,20 +412,11 @@ function enterIsland(next) {
   if(stage.locationId==='island.three-arches'){
     signalStation=createSignalStation({stage,box,player,pause:pauseForScanMenu,changed:update});
   }
-  if (stage.index > 0) {
-    const center = stage.center + 6;
-    const z = lab ? 8 : 6;
-    for(const x of [center-1.15,center+1.15])box(x,1.5,z,.6,3,.6,0x8bada5,true);
-    box(center,3.1,z,2.9,.5,.6,0x8bada5,true);
-    returnGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.7,2.9),new THREE.MeshBasicMaterial({color:0x74e8d4,transparent:true,opacity:.38,side:THREE.DoubleSide,depthWrite:false}));
-    returnGlow.position.set(center,1.45,z);
-    island.add(returnGlow);
-    cameraObstacles.push(returnGlow);
-  }
+  if (stage.index > 0) returnGlow = travelArch(stage.center+6,lab ? 8 : 6);
+  if (stage.locationId === 'island.meteor-meadow') exitGlow = travelArch(stage.center-7,-8);
   if (stage.locationId === 'island.data-forge') {
     forge = createForge({scene:island, player,camera,unitGeometry:geo,onHit:()=>character.react(), box, solids, state:forgeState, dialog:fieldDialog, pause:pauseForScanMenu, remainingBits:stage.remainingBits,
       canStore:hasBagRoom, onCollect, onPlace:playPlacement, notify, onChange:update});
-    cameraObstacles.push(...forge.cameraObstacles);
   }
   refreshStrike();
   if (character.profile.specialSkills?.length) {
@@ -357,21 +434,21 @@ function refreshStrike(){
     bag.equip('battle','weapon',null);
   }
   const weapon=bag.loadouts.battle.weapon;
-  panel.setStrike(weapon || workshop || forge?battleStrike:null,weapon);
+  panel.setStrike(weapon || workshop || forge || meadowDefense?battleStrike:null,weapon);
 }
 function battleStrike(){
   if(!panel.isBattle() || modalOpen())return;
   if(['wand',BLOCKER_ID].includes(bag.loadouts.battle.weapon)){
     const blocker=bag.loadouts.battle.weapon===BLOCKER_ID;
     const started=gathering.strike(()=>{
-      const hit=(workshop ?? forge)?.attack(true,blocker ? BLOCKER_DAMAGE : undefined);
+      const hit=(workshop ?? forge ?? meadowDefense)?.attack(true,blocker ? BLOCKER_DAMAGE : undefined,blocker ? gathering.blockerImpact : undefined);
       if(blocker && hit)playBlockerImpact();
       return hit;
     },bag.loadouts.battle.weapon);
     if(blocker && started)playBlockerSwing();
   }else if(bag.loadouts.battle.weapon===STAFF_ID){
     gathering.fire(releaseStaffPulse);
-  }else (workshop ?? forge)?.attack();
+  }else (workshop ?? forge ?? meadowDefense)?.attack();
 }
 function releaseStaffPulse(){
   const origin=player.position.clone();
@@ -383,7 +460,7 @@ function releaseStaffPulse(){
     caster.far=STAFF_ATTACK.range;
     const obstacle=caster.intersectObjects(solids,false)[0];
     if(obstacle)caster.far=obstacle.distance;
-    const distance=(workshop ?? forge)?.pulseHit(caster,applyDamage)??caster.far;
+    const distance=(workshop ?? forge ?? meadowDefense)?.pulseHit(caster,applyDamage)??caster.far;
     return caster.ray.at(distance,new THREE.Vector3());
   }
   playStaffLaunch();
@@ -394,6 +471,7 @@ function releaseStaffPulse(){
   }};
 }
 function currentQuestBrief() {
+  if(meteorJournal)return meteorJournal.brief();
   const complete = stage.locationId === 'island.data-forge' ? forgeState.unlocked : stage.unlocked;
   if (complete) return 'Пройди через открытый портал на следующий остров.';
   if(stage.locationId==='island.data-forge')return forgeBrief(forgeState);
@@ -435,7 +513,7 @@ function refreshMission(){
   controlStrip.querySelector('.forge-hint').hidden=stage.locationId!=='island.data-forge';
   const interact=controlStrip.querySelector('.interact-hint');
   interact.hidden=stage.arches.length>0 && !workshop;
-  interact.lastElementChild.textContent=workshop?'Черепаха / детали / портал':processorLab?'Ремонтик / портал':stage.locationId==='island.data-forge'?'Робокузнец / диагностика / портал':'Вернуться через портал';
+  interact.lastElementChild.textContent=meteorJournal?'Дневник / скол / портал':workshop?'Черепаха / детали / портал':processorLab?'Ремонтик / портал':stage.locationId==='island.data-forge'?'Робокузнец / диагностика / портал':'Вернуться через портал';
   select(selected);update();
 }
 function update(){
@@ -458,9 +536,18 @@ function update(){
   else if(repairing)$('#count').textContent=`Установлено ${n}/${total}`;
   else if(stage.repair && !hasArchWood(stage))$('#count').textContent=`${stage.inventory[2]+stage.built.size} / ${total}`;
   else $('#count').textContent=`${n} / ${total}`;
-  drawQuestDiagram($('#quest-diagram'),stage,forgeState.cells);
+  const meadow=stage.locationId==='island.meteor-meadow';
+  const diagram=$('#quest-diagram');
+  diagram.style.display=meadow?'none':'';
+  if(meadow){
+    $('#count').textContent=['fight','won'].includes(stage.defense.phase)?meadowDefense.defeated()+' / 5':'';
+    $('#quest-action').textContent=currentQuestBrief();
+    $('.progress-label > span').textContent=stage.defense.phase==='won'?'Поляна защищена':stage.defense.phase==='fight'?`Отключено ${TK501_NAME}`:stage.meteorJournal.read?'Высадка инженера':'Записи экспедиции';
+    $('.tip').textContent=meteorJournal.tip();
+  }
+  else drawQuestDiagram(diagram,stage,forgeState.cells);
   document.querySelectorAll('.slot b').forEach((el,i)=>el.textContent=isLimited(stage,i)?stage.inventory[i]:'∞');
-  if (exitGlow) exitGlow.visible = stage.unlocked;
+  if (exitGlow) exitGlow.visible = stage.unlocked || meadow;
   $('#arch-status').textContent=stage.locationId==='island.data-forge'?`Биты: ${forgeState.bits} · Байты: ${forgeState.bytes} · Создано: ${forgeState.crafted}/4`:stage.locationId==='island.three-arches'?stage.arches.map((arch,i)=>`${MATERIAL_NAMES[arch.material]}: ${Array.from(stage.built).filter(t=>Math.floor(t/7)===i).length}/7`).join(' · '):stage.index===0&&stage.unlocked?'Портал открыт · подойди к арке и нажми E':stage.locationId==='island.discovery-garden' && stages[stage.index-1].unlocked?'Путь в сад открыт · три арки собраны':'';
 }
 function select(i){
@@ -474,26 +561,29 @@ function nearbyRoute(){
   if(player.position.y>=1)return null;
   const routes=[];
   if(returnGlow)routes.push({x:returnGlow.position.x,z:returnGlow.position.z,to:stage.index-1,ready:true,label:'Вернуться в локацию «'+LOCATIONS[stage.index-1].name+'»'});
+  if(stage.locationId==='island.meteor-meadow')routes.push({x:exitGlow.position.x,z:exitGlow.position.z,to:stage.index+1,ready:true,label:'Перейти на Остров трёх арок'});
   if(stage.index===0)routes.push({x:0,z:-1,to:stage.index+1,ready:stage.unlocked,label:'Перейти в мастерскую черепахи',locked:'Дострой арку, чтобы открыть проход.'});
   if(processorLab)routes.push({...processorLab.exitArch,to:stage.index+1,ready:stage.unlocked,label:'Перейти в Кузницу байтов',locked:currentQuestBrief()});
   if(workshop)routes.push({x:stage.center,z:-6,to:stage.index+1,ready:stage.unlocked,label:'Перейти в лабораторию процессора',locked:stage.repair.axe?'Заверши деревянную арку.':'Помоги черепахе починить компьютер.'});
   if(stage.locationId==='island.three-arches')routes.push({x:40,z:-2,to:stage.index+1,ready:stage.unlocked,label:'Перейти в Сад открытий',locked:stage.sentWood?'Собери все три арки, чтобы открыть путь в сад.':'Включи на пульте указатель к дереву.'});
-  if(stage.locationId==='island.data-forge')routes.push({x:86,z:-4,to:stage.index+1,ready:forgeState.unlocked,label:'Перейти на Остров трёх арок',locked:forgeBrief(forgeState)});
+  if(stage.locationId==='island.data-forge')routes.push({x:forge.exit.x,z:forge.exit.z,to:stage.index+1,ready:forgeState.unlocked,label:'Перейти на Метеоритную поляну',locked:forgeBrief(forgeState)});
   return routes.find(route=>Math.hypot(player.position.x-route.x,player.position.z-route.z)<1.8);
 }
 function travel(){
   const route=nearbyRoute();if(!route)return false;
   if(!route.ready)return true;
   const labReady=stages[route.to].locationId==='island.processor-lab' && stages[route.to].unlocked;
-  goToIsland(route.to, labReady?'Процессор работает. Северный портал открыт.':['Ты вернулся на первый остров.','Черепаха ждёт у разобранного компьютера.','Процессор остановлен. Поговори с Ремонтиком.',forgeBrief(forgeState),'Станция кодирования и три арки ждут тебя.','✦ Дверь открыта. Добро пожаловать в Сад открытий!'][route.to]);
+  goToIsland(route.to, labReady?'Процессор работает. Северный портал открыт.':['Ты вернулся на первый остров.','Черепаха ждёт у разобранного компьютера.','Процессор остановлен. Поговори с Ремонтиком.',forgeBrief(forgeState),'Ты на Метеоритной поляне.','Станция кодирования и три арки ждут тебя.','✦ Дверь открыта. Добро пожаловать в Сад открытий!'][route.to]);
   return true;
 }
 function positionPlayerAtArrival(defaultZ){
   const arrival=LOCATIONS[stage.index].arrival;
   player.position.set(stage.center+(arrival?.x ?? 0),0,arrival?.z ?? defaultZ);
   yaw=arrival?.yaw ?? 0;
+  if (arrival?.pitch !== undefined) pitch=arrival.pitch;
 }
 function goToIsland(index, message){
+  playerReturn.reset();
   enterIsland(stages[index]);followState=createFollowState();
   positionPlayerAtArrival(index===0?2:3);
   Object.assign(physics,createPhysicsState());Object.keys(keys).forEach(k=>keys[k]=false);jumpRequested=false;selected=stage.repair?.axe?2:0;
@@ -571,7 +661,7 @@ document.addEventListener('mouseup',e=>{
 });
 renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('mousemove',e=>{if(processorLab?.wall.holding && !document.pointerLockElement)wallRay(e);if(mouseControlsCamera()){yaw-=e.movementX*.003;pitch=THREE.MathUtils.clamp(pitch+e.movementY*.003,-.7,1.1)}});
 addEventListener('keydown',e=>{
-  if(!$('#welcome').classList.contains('hidden'))return;
+  if(playerReturn.active || !$('#welcome').classList.contains('hidden'))return;
   if(e.code==='KeyP'){
     if(e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.isComposing||e.target?.closest?.('input,textarea,select,[contenteditable]'))return;
     if(customizer.isOpen()){e.preventDefault();customizer.close()}
@@ -608,7 +698,7 @@ addEventListener('keydown',e=>{
       e.preventDefault();return;
     }
     if(forge && !panel.isBattle())ray.setFromCamera(centerAim,camera);
-    if (forge?.interact(player.position,panel.isBattle()?null:ray) || workshop?.interact() || signalStation?.interact() || processorLab?.interact()){e.preventDefault();return}
+    if (meteorJournal?.interact() || forge?.interact(player.position,panel.isBattle()?null:ray) || workshop?.interact() || signalStation?.interact() || processorLab?.interact()){e.preventDefault();return}
     if (!panel.isBattle() && scanner?.interact('open')) return;
     travel();
     return;
@@ -617,7 +707,7 @@ addEventListener('keydown',e=>{
   if(e.code==='Space'&&!keys.Space)jumpRequested=true;
   keys[e.code]=true;
   if(/^Digit[1-6]$/.test(e.code)){
-    if(panel.isBattle() && (workshop || forge || bag.loadouts.battle.weapon) && e.code==='Digit1'){
+    if(panel.isBattle() && (workshop || forge || meadowDefense || bag.loadouts.battle.weapon) && e.code==='Digit1'){
       e.preventDefault();
       if(!e.repeat)battleStrike();
     }
@@ -630,13 +720,17 @@ addEventListener('keyup',e=>{
   if((!modalOpen()||panel.storageOpen())&&$('#welcome').classList.contains('hidden'))panel.input.up(e);
   else panel.input.clear();
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden)scanner?.cancel()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){scanner?.cancel();meadowDefense?.pause()}});
 addEventListener('blur',()=>{processorLab?.wall.cancel();scanner?.cancel();resetBackPress();dragging=false;panel.input.clear();Object.keys(keys).forEach(k=>keys[k]=false);jumpRequested=false});
 function act(button){
-  if(panel.isBattle() && (workshop || forge || bag.loadouts.battle.weapon) && button===0){battleStrike();return}
+  if(playerReturn.active)return;
+  if(panel.isBattle() && (workshop || forge || meadowDefense || bag.loadouts.battle.weapon) && button===0){battleStrike();return}
   if(panel.isBattle()){notify('Для строительства нажми L / Д или C + V.');return}
   if (button===0 && scanner?.interact('collect')) return;
   ray.setFromCamera(new THREE.Vector2(),camera);
+  if(button===0 && bag.loadouts.build.tool==='wand' && meadowDefense?.plastic.take(ray,solids,cameraObstacles)){
+    character.react();update();return;
+  }
   if(button===0 && bag.loadouts.build.tool==='wood-axe'){
     const hit=ray.intersectObjects(trunks,false)[0];
     if(hit && hit.point.distanceTo(player.position)<3.4){
@@ -682,7 +776,7 @@ function act(button){
   }
   if(button!==0 || workshop)return;
   const point=new THREE.Vector3();
-  if(!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),point)||point.distanceTo(player.position)>=6||Math.abs(point.x-stage.center)>=stage.walkHalfWidth||Math.abs(point.z)>=9)return;
+  if(!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),point)||point.distanceTo(player.position)>=6||Math.abs(point.x-stage.center)>=stage.walkHalfWidth||Math.abs(point.z)>=stage.walkHalfDepth)return;
   const x=Math.round(point.x),z=Math.round(point.z);
   if(stage.locationId==='island.three-arches'&&Math.abs(x-46)<2&&Math.abs(z-6)<2){notify('Оставь проход к порталу свободным.');return}
   if(stage.arches.some(a=>Math.abs(x-a.x)<=2&&Math.abs(z-a.z)<=1)){notify('Эта площадка оставлена для арки.');return}
@@ -697,6 +791,7 @@ function restartWarning(){
   if(processorLab)return `Код вернётся в исходное состояние, портал закроется. Награда за ремонт (импульсный посох и ${LAB_REWARD_COINS} золотых монет) сбросится. Её можно будет получить снова.`;
   if(workshop)return 'Черепаха снова попросит о помощи. Ремонт компьютера, подарок черепахи и деревянная арка будут сброшены.';
   if(signalStation && stage.sentWood)return 'Сигнал, постройки и собранные на острове материалы будут сброшены.';
+  if(stage.locationId==='island.meteor-meadow')return 'Вы вернётесь ко входу на поляну. Постройки, записи об осмотре и оборона метеорита начнутся заново.';
   if(stage.locationId==='island.discovery-garden')return 'Вы вернётесь к началу сада. Прогресс других островов сохранится.';
   if(stage.locationId==='island.data-forge'){
     if(forgeState.bugs.some(b=>b.hits) || forgeState.smithAnswers || forgeState.crafted || forgeState.bits || forgeState.slots.some(Boolean))
@@ -727,7 +822,7 @@ $('#restart-confirm').onclick=e=>{
   restartStage=null;
   restartDialog.close();
   if(target!==stage)return;
-  if(workshop || signalStation || processorLab){
+  if(workshop || signalStation || processorLab || meteorJournal){
     if(workshop && bag.loadouts.build.tool==='wood-axe')bag.equip('build','tool','wand');
     stages[stage.index]=createStage(stage.index);
     goToIsland(stage.index,'Текущий остров начат заново.');return;
@@ -743,8 +838,8 @@ $('#restart-confirm').onclick=e=>{
   stage.placed.length=0;
   stage.pickups.forEach(m=>island.remove(m));stage.pickups.length=0;stage.ghosts.forEach(m=>m.visible=true);
   stage.inventory.fill(0);stage.built.clear();stage.unlocked=false;stage.collected.clear();spawnPickups(stage);
-  positionPlayerAtArrival(stage.index===0?6:3);Object.assign(physics,createPhysicsState());jumpRequested=false;
-  pitch=.23;select(0);update();announceLocation('Текущий остров начат заново.');
+  pitch=.23;positionPlayerAtArrival(stage.index===0?6:3);Object.assign(physics,createPhysicsState());jumpRequested=false;
+  select(0);update();announceLocation('Текущий остров начат заново.');
 };
 enterIsland(stages[0]);
 refreshMission();
@@ -753,7 +848,9 @@ let followState = createFollowState();
 function frame(now){
 requestAnimationFrame(frame);
 const dt=Math.min((now-last)/1000,.04);last=now;
-const active=$('#welcome').classList.contains('hidden')&&!modalOpen();
+const ready=$('#welcome').classList.contains('hidden')&&!modalOpen(false);
+if(ready && !document.hidden)playerReturn.tick(dt,reducedHandMotion.matches);
+const active=ready && !playerReturn.active;
 const previousX=player.position.x,previousZ=player.position.z;
 if(active && !workshop?.presenting()){
   const forward=Number(!!keys.KeyW)-Number(!!keys.KeyS),right=Number(!!keys.KeyD)-Number(!!keys.KeyA);
@@ -762,28 +859,33 @@ if(active && !workshop?.presenting()){
   const length=Math.hypot(vx,vz);
   if(length){vx=vx/length*4;vz=vz/length*4}
   const shove=(workshop ?? forge)?.shoveVelocity(dt);
-  movePlayer(player.position,physics,{dt,vx:shove?.vx??vx,vz:shove?.vz??vz,jump:jumpRequested,limits:{x:[stage.center-stage.walkHalfWidth,stage.center+stage.walkHalfWidth],z:[-9,9]}},solids);
+  movePlayer(player.position,physics,{dt,vx:shove?.vx??vx,vz:shove?.vz??vz,jump:jumpRequested,limits:{x:[stage.center-stage.walkHalfWidth,stage.center+stage.walkHalfWidth],z:[-stage.walkHalfDepth,stage.walkHalfDepth]}},solids);
 }
 jumpRequested=false;
 player.rotation.y=yaw;
 character.animate(dt,{dx:player.position.x-previousX,dz:player.position.z-previousZ,yaw,grounded:physics.grounded,velocity:physics.velocity,time:now/1000});
 const eye = player.position.clone().add(new THREE.Vector3(0,1.5,0));
 const look = new THREE.Vector3(-Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch));
-player.visible = third && followCamera(camera, eye, look,
+const outsideView=third || playerReturn.active;
+player.visible = outsideView && followCamera(camera, eye, look,
   [...solids, ...cameraObstacles], followState, dt);
-if (!third) {
+if (!outsideView) {
   camera.position.copy(eye);
   camera.lookAt(eye.clone().add(look));
 }
-stage.pickups.forEach(m=>{const phase=m.userData.animationPhase;m.rotation.y=now*.0008+phase;m.position.y=.65+Math.sin(now*.002+phase)*.12});
+stage.pickups.forEach(m=>hoverPickup(m,now/1000,m.userData.animationPhase));
 const showingGift=workshop?.presenting() && !customizer.isOpen();
 workshop?.tick(dt,active,reducedHandMotion.matches);
 if(showingGift){workshop.frameGift();player.visible=false}
 signalStation?.tick(dt,active,reducedHandMotion.matches);
+meadowDefense?.tick(dt,active && !document.hidden,reducedHandMotion.matches);
+if(playerReturn.active)player.visible=false;
+meteorJournal?.tick(active && !document.hidden,dt,reducedHandMotion.matches,previousX!==player.position.x || previousZ!==player.position.z);
 processorLab?.tick(active,dt,reducedHandMotion.matches);
 scanner?.update(now,active && !document.hidden && !third && !panel.isBattle(),reducedHandMotion.matches);
 panel.updatePortal(nearbyRoute(),active&&!document.hidden,now);
 simpleArchEffect?.update(now, reducedHandMotion.matches);
+animateTerrain?.(now/1000,reducedHandMotion.matches);
 if (returnGlow) returnGlow.material.opacity=.4+Math.sin(now*.002)*.12;
 forge?.update(player.position,now/1000,active && !document.hidden,!panel.isBattle(),reducedHandMotion.matches,dt,keys.KeyF);
 panel.update(dt,now/1000,active);
@@ -796,9 +898,15 @@ if(processorLab){
   processorLab.wall.showSample(!!nearbyWall && (nearbyWall.holding || nearbyWall.facesBoard(wallCaster.ray)));
 }
 const heldTool=nearbyWall?'wand':panel.isBattle()?bag.loadouts.battle.weapon:bag.loadouts.build.tool;
-gathering.update(dt,now/1000,{active,third:player.visible,combatWand,visible:!showingGift&&!!heldTool,tool:heldTool,dx:player.position.x-previousX,dz:player.position.z-previousZ,yaw,pitch,grounded:physics.grounded,reducedMotion:reducedHandMotion.matches});
+gathering.update(dt,now/1000,{active,third:player.visible,combatWand,visible:!playerReturn.active&&!showingGift&&!!heldTool,tool:heldTool,dx:player.position.x-previousX,dz:player.position.z-previousZ,yaw,pitch,grounded:physics.grounded,reducedMotion:reducedHandMotion.matches});
 if(nearbyWall?.holding)nearbyWall.move(wallRay(),gathering.tipPosition());
-if(!customizer.isOpen()){renderer.render(scene,camera);gathering.render()}customizer.render(dt,now/1000)}requestAnimationFrame(frame);
+if(!customizer.isOpen()){
+  const inspection=meteorJournal?.inspectionView(camera.aspect);
+  if(inspection)player.visible=false;
+  renderer.render(scene,inspection ?? camera);
+  if(!inspection)gathering.render();
+}
+customizer.render(dt,now/1000)}requestAnimationFrame(frame);
 
 // Temporary cheats: remove this installation and its import to disable the menu.
 extraDialog = installCheatMenu({
@@ -811,6 +919,12 @@ extraDialog = installCheatMenu({
     dragging = jumpRequested = false;
   },
   travel: index => goToIsland(index, LOCATIONS[index].name),
+  weaponIds: [STAFF_ID, BLOCKER_ID],
+  grantWeapon(id) {
+    if (!bag.canStore(id)) return false;
+    testerWeapons.add(id);
+    return true;
+  },
   resetScanLimits: () => scanStore.change(resetDailyFindings),
   async reset() {
     await scanStore.change(save => {save.coins=0});

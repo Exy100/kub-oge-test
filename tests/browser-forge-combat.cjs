@@ -129,7 +129,7 @@ const { chromium } = require('playwright');
       assert.deepEqual(await page.evaluate(i=>combatTest.deliver(i),i),{count:i+1,open:i===3});
     }
     await page.evaluate(()=>combatTest.smith());await page.keyboard.press('KeyE');
-    assert.match(await dialog.innerText(),/Путь на Остров трёх арок открыт/);
+    assert.match(await dialog.innerText(),/Путь на Метеоритную поляну открыт/);
     assert.equal(await dialog.getByRole('button',{name:'Одно гнездо'}).count(),0);
     await dialog.getByText('Справочник устройства памяти',{exact:true}).click();
     assert.equal(await dialog.getByRole('table').count(),2);

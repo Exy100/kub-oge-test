@@ -2,7 +2,7 @@ import { openCounterBook } from './forge-counter-book.js';
 import { choicePanel } from './forge-choice-panel.js';
 import { powerPanel } from './forge-memory-panel.js';
 import { diagnostics } from './forge-tasks.js?v=3';
-import { answerBug, forgeBrief } from '../forge-state.js?v=9';
+import { answerBug, forgeBrief } from '../forge-state.js?v=10';
 
 export function openDiagnostic(dialog, state, index, pause, changed) {
   if(index===0)return openCounterBook(dialog,state,pause,changed);

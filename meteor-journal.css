@@ -1,0 +1,119 @@
+#meteor-journal {
+  width:min(950px,calc(100vw - 26px)); max-height:calc(100dvh - 26px);
+  padding:5px; color:#302d28; background:#494737; border:1px solid #a1977d;
+  border-radius:7px 15px 15px 7px; box-shadow:0 16px 64px #14251db0; overflow:auto;
+}
+#meteor-journal::backdrop { background:#19251c9c; backdrop-filter:blur(4px); }
+.mj-binding {
+  padding:clamp(14px,2.6vw,30px); border-radius:3px 9px 9px 3px;
+  background:linear-gradient(102deg,#e4d6b7,#f7efdb 6%,#f7eedb 69%,#eaddc2);
+}
+.mj-mast,.mj-nav { display:flex;align-items:center;justify-content:space-between;gap:12px; }
+.mj-mast { color:#605440; font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.12em; }
+#meteor-journal button { background:#e8dcc1;border:1px solid #a99b80;border-radius:5px;padding:8px 13px;font:600 14px Manrope,Arial,sans-serif;color:#373127; }
+#meteor-journal button:hover:enabled { background:#d8c8a8; }
+#meteor-journal button:focus-visible,#meteor-journal input:focus-visible { outline:3px solid #694583;outline-offset:2px; }
+#meteor-journal .mj-close { border:0;background:transparent;font-size:24px;line-height:1;padding:4px 8px; }
+#meteor-journal h2,#meteor-journal h3,.mj-entry blockquote {font-family:Georgia,'Times New Roman',serif;}
+#meteor-journal h2 { font-size:clamp(25px,3.2vw,42px);line-height:1.08;margin:7px 0 19px;font-weight:normal; }
+.mj-spread { display:grid;grid-template-columns:1.08fr 1fr;border-top:1px solid #bda983;border-bottom:1px solid #bda983;padding:17px 0;gap:clamp(16px,2.5vw,30px);align-items:start; }
+.mj-plate { position:relative;overflow:hidden;box-shadow:0 1px 4px #51452c4d;border:4px solid #f9f1dd;transform:rotate(-.55deg);background:#d6c6a3; }
+.mj-art { width:100%;height:auto;aspect-ratio:1.56;object-fit:cover;display:block; }
+#meteor-journal h3 {color:#4e3b53;font-size:clamp(23px,2.8vw,31px);line-height:1.15;margin:0 0 9px; }
+.mj-entry blockquote { font-size:clamp(16px,1.7vw,20px);line-height:1.43;margin:0 0 11px; }
+.mj-finding,.mj-experiment {font-size:14px;line-height:1.5;}
+#meteor-journal .mj-finding {margin:0;color:#514b40;}
+.mj-nav { margin-top:14px;font-size:12px;color:#6d5f47;font-variant-numeric:tabular-nums; }
+#meteor-journal .mj-next {background:#4c3c56;color:#fff8ef;border-color:#4c3c56;}
+#meteor-journal .mj-next:hover {background:#654d71;}
+#meteor-journal button:disabled {opacity:.43;cursor:default;}
+.mj-experiment:not(:empty){margin-top:13px;padding-top:12px;border-top:1px dashed #b6a27e;}
+.mj-experiment label {display:flex;justify-content:space-between;font-weight:bold;}
+.mj-experiment input {display:block;width:100%;margin:10px 0 15px;accent-color:#77548b;}
+.mj-lens {display:none;position:absolute;top:3%;right:4%;width:39%;aspect-ratio:1;border:4px solid #d0b570;border-radius:50%;overflow:hidden;background:#201a30;box-shadow:0 0 0 3px #3a3334,0 4px 9px #20172080;}
+[data-page="sample"] .mj-lens {display:block;}
+.mj-lens div {position:absolute;inset:-25%;transform:rotate(var(--sample-turn));transition:transform .45s;
+ background-image:radial-gradient(circle at center,#fcf0ff 0 1px,#c990ed 1px var(--atom-radius),transparent calc(var(--atom-radius) + 1px)),linear-gradient(90deg,transparent 48%,#a07bbe77 50%,transparent 52%),linear-gradient(transparent 48%,#a07bbe77 50%,transparent 52%);
+ background-size:var(--atom-step) var(--atom-step);}
+.mj-plates {display:flex;gap:13px;text-align:center;margin-bottom:10px;}
+.mj-plates div {flex:1;font-weight:700;font-size:12px;}
+.mj-plates i {display:block;position:relative;height:32px;width:100%;overflow:hidden;border-radius:4px;background:repeating-linear-gradient(90deg,#ffffff12 0 1px,transparent 1px 10px),#37313b;margin:0 0 4px;}
+.mj-plates i::after {content:"";display:block;position:absolute;inset:0;background:radial-gradient(ellipse closest-side,#fff5a2,#f5aa4c 42%,#df594ccc 69%,transparent);opacity:0;transform:scaleX(.09);}
+.mj-plates.heated i::after {animation:mj-heat 1.6s ease-out both;--spread:.43;--intensity:.98;}
+.mj-plates.heated div+div i::after {--spread:.96;--intensity:.7;}
+@keyframes mj-heat {0%{opacity:0;transform:scaleX(.09)}14%{opacity:1;transform:scaleX(.15)}100%{opacity:var(--intensity);transform:scaleX(var(--spread))}}
+.mj-experiment [role="status"] {margin:8px 0 0;font-size:13px;}
+.mj-order {border-left:3px solid #92703d;background:#e6d9b9;padding:7px 10px;}
+.mj-order small {font-weight:800;letter-spacing:.04em;color:#6b5536;}
+.mj-order p{font-family:Georgia,serif;margin:4px 0;}
+[data-page="fall"] .mj-plate::after {content:"";position:absolute;top:6%;left:28%;width:29%;height:2px;background:linear-gradient(90deg,transparent,#e3cdff,#fff5e0);transform:rotate(25deg);opacity:0;animation:mj-streak 1.8s ease-out both;}
+@keyframes mj-streak{0%,15%{opacity:0;transform:translate(-45%,-15px) rotate(25deg)}42%{opacity:1}74%,100%{opacity:0;transform:translate(65%,22px) rotate(25deg)}}
+@media(max-width:680px){.mj-spread{grid-template-columns:1fr;gap:15px}.mj-art{max-height:32dvh}.mj-binding{padding:14px}.mj-nav{position:sticky;bottom:-6px;background:#f3e8cd;padding:8px 0;margin:6px 0 0}.mj-mast{font-size:10px}}
+@media(prefers-reduced-motion:reduce){#meteor-journal *,#meteor-journal *::after{animation-duration:.001s!important;transition:none!important;}}
+
+/* Keep the speech tail on the engineer when the card approaches a screen edge. */
+.marya-call {
+  --width: min(244px, calc(100vw - 20px));
+  --left: clamp(10px, calc(var(--anchor-x) - var(--width) / 2), calc(100vw - var(--width) - 10px));
+  position: fixed;
+  left: var(--left);
+  width: var(--width);
+  transform: translateY(calc(-100% - 9px));
+  z-index: 3;
+  pointer-events: none;
+  padding: 10px 14px;
+  border: 1px solid #9cb9a2;
+  border-radius: 15px;
+  background: #faf6df;
+  color: #223f3b;
+  box-shadow: 0 3px 10px #173b3647;
+  font: 650 15px/1.35 Manrope, Arial, sans-serif;
+  text-align: center;
+}
+.marya-call::after {
+  content: '';
+  position: absolute;
+  left: clamp(5px, calc(var(--anchor-x) - var(--left) - 5px), calc(100% - 15px));
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  background: inherit;
+  border: solid #9cb9a2;
+  border-width: 0 1px 1px 0;
+}
+
+.marya-call.below { transform: translateY(9px); }
+.marya-call.below::after { top: -6px; bottom: auto; transform: rotate(225deg); }
+
+/* The cover and the brass instrument share the olive leather and parchment palette of the camp. */
+#meteor-journal[data-locked]{width:min(720px,calc(100vw - 20px));padding:4px;background:#46513c;border:1px solid #ab9561;border-radius:12px;}
+.jl-panel{position:relative;padding:clamp(16px,3vw,32px);overflow:hidden;background:linear-gradient(120deg,#f7eed9,#e7dbc0);border-radius:8px;}
+.jl-heading{position:relative;display:grid;grid-template-columns:minmax(95px,29%) 1fr;align-items:center;gap:clamp(12px,3vw,24px);padding-right:22px;margin-bottom:16px;}
+.jl-heading img{width:100%;aspect-ratio:1;object-fit:contain;mix-blend-mode:multiply;border-radius:14%;mask-image:radial-gradient(ellipse closest-side,#000 78%,transparent 117%);}
+#meteor-journal .jl-heading h2{margin:0 0 10px;color:#364937;font:600 clamp(25px,4vw,38px)/1.05 Georgia,serif;}
+.jl-heading p{margin:0;color:#3c392e;font:clamp(14px,2.2vw,18px)/1.45 Georgia,serif;}
+#meteor-journal .jl-close{position:absolute;right:-6px;top:-8px;border:0;background:none;color:#4c5346;font:28px/1 sans-serif;padding:5px 9px;}
+.jl-console{position:relative;padding:clamp(14px,3vw,26px);background:linear-gradient(145deg,#354b47,#263b3a 55%,#283934);border:2px solid #8e815d;border-radius:12px;box-shadow:inset 0 0 0 2px #4d6053,0 4px 9px #302d1b35;color:#fff5d8;}
+.jl-console::before,.jl-console::after{content:"";position:absolute;right:9px;width:5px;height:5px;border-radius:50%;background:linear-gradient(145deg,#ddc587 0 43%,#675937 46% 56%,#bdaa77 60%);box-shadow:0 1px 2px #151d1b;}
+.jl-console::before{top:9px}.jl-console::after{bottom:9px}
+.jl-readout{display:flex;align-items:center;gap:8px;min-height:1.7em;font:600 14px/1.25 system-ui,sans-serif;}
+.jl-lamp{width:9px;height:9px;border-radius:50%;flex:none;background:#e2bf74;box-shadow:0 0 8px #e2bf7466;}
+.jl-panel[data-result=error] .jl-lamp{background:#ffab8e;}
+.jl-panel[data-result=success] .jl-lamp{background:#9aeec1;box-shadow:0 0 12px #87f6bd;}
+.jl-row{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:clamp(3px,.7vw,7px);padding:10px 0 18px;}
+#meteor-journal .jl-row button{padding:0;aspect-ratio:.83;min-width:0;color:#738880;background:#1c2e2d;border:1px solid #596c60;box-shadow:inset 0 3px 5px #101d1c;border-radius:5px;font:600 clamp(19px,3.5vw,31px)/1 monospace;touch-action:none;user-select:none;}
+#meteor-journal .jl-row button[aria-pressed=true]{outline:2px solid #dfc484;outline-offset:1px;}
+#meteor-journal .jl-row button[data-filled=true],#meteor-journal .jl-palette button,.jl-ghost{color:#fff2cd;background:linear-gradient(145deg,#697a61,#4a6156);border:1px solid #adbb97;border-bottom:4px solid #344e46;box-shadow:inset 0 1px #ccd3a680,0 3px 4px #09151355;text-shadow:0 1px #28392c;cursor:grab;}
+#meteor-journal .jl-row .jl-over{outline:3px solid #a1edce;outline-offset:0;}
+.jl-controls{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #5b6d5c;padding-top:14px;gap:12px;}
+.jl-palette{display:flex;gap:10px;}
+#meteor-journal .jl-palette button,.jl-ghost{width:48px;height:48px;font:700 29px/1 monospace;border-radius:7px;text-align:center;user-select:none;touch-action:none;}
+.jl-ghost{position:fixed;display:grid;place-items:center;pointer-events:none;z-index:4;transform:translate(-50%,-60%) rotate(-7deg) scale(1.08);box-shadow:4px 9px 16px #1119;}
+#meteor-journal .jl-check{background:#ebd39d;color:#293c35;border-color:#eddda9;border-bottom:3px solid #a79366;padding:11px 16px;}
+#meteor-journal .jl-panel button:focus-visible{outline:3px solid #dec283;outline-offset:2px;}
+.jl-panel[data-result=success] .jl-row button{animation:jl-release .5s ease-out;}
+@keyframes jl-release{50%{filter:brightness(1.45);transform:translateY(-2px)}}
+.jl-help{font:13px/1.45 system-ui,sans-serif;color:#585743;margin:13px 2px 0;}
+@media(max-width:480px){.jl-heading{grid-template-columns:70px 1fr;gap:10px;padding-right:15px}.jl-row{gap:3px}.jl-console{padding:13px 9px}.jl-heading p{font-size:14px}.jl-row button{min-height:34px}.jl-controls{padding-inline:3px}}
+@media(prefers-reduced-motion:reduce){.jl-panel[data-result=success] .jl-row button{animation:none}.jl-ghost{transform:translate(-50%,-50%)}}

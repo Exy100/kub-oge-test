@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {BoxGeometry,Group,Vector3} from '../vendor/three.module.js';
 import {createPhysicsState,movePlayer,PLAYER_RADIUS} from '../physics.js';
 import {workshopModels} from '../world/repair-models.js';
-import {createBugEncounter} from '../world/bug-encounter.js';
+import {adjacentCells,createBugEncounter} from '../world/bug-encounter.js';
 import {createBugPatrol} from '../world/bug-patrol.js';
 
-test('orange braces on contact and on either hit, then resumes from the same spot',()=>{
+test('orange holds its ground through pauses between hits, then resumes patrol when the player leaves',()=>{
   const bug=workshopModels(new Group(),new BoxGeometry()).bug(0,0,0);
   const encounter=createBugEncounter(0,bug,0),g=bug.g;
   const visor=g.getObjectByName('bug-visor');
@@ -18,15 +18,19 @@ test('orange braces on contact and on either hit, then resumes from the same spo
   assert.ok(feet[2].position.x<normal[2].x && feet[5].position.x>normal[5].x);
   assert.deepEqual(g.position,start);
   encounter.update(.5,player,false);
-  assert.ok(g.position.distanceTo(start)>.1);
+  assert.deepEqual(g.position,start);
   for(let hit=0;hit<2;hit++){
     const here=g.position.clone();
     encounter.hit(player,hit+1);encounter.update(.12,player,false);
     assert.deepEqual(g.position,here);
     assert.ok(visor.rotation.x>.3);
     encounter.update(.45,player,false);
-    assert.equal(visor.rotation.x,0);
+    assert.deepEqual(g.position,here);
   }
+  player.x+=4;encounter.update(.5,player,false);
+  assert.deepEqual(g.position,start);
+  player.x+=2;encounter.update(.5,player,false);
+  assert.ok(g.position.distanceTo(start)>.1);
   bug.pose(1,0,true);assert.ok(visor.rotation.x>.3);
 });
 
@@ -75,7 +79,8 @@ test('orange pushes away on every third confirmed hit and chooses either whole d
     roll.mock.mockImplementation(()=>hit%2?0:.99);
     encounter.hit(player,hit);
     const moved=new Vector3();
-    for(let frame=0;frame<8;frame++){
+    for(let frame=0;frame<24;frame++){
+      encounter.update(.031,player,false);
       const v=encounter.shoveVelocity(.031);
       if(v){moved.x+=v.vx*.031;moved.z+=v.vz*.031}
     }
@@ -83,6 +88,27 @@ test('orange pushes away on every third confirmed hit and chooses either whole d
     assert.ok(moved.distanceTo(away.clone().multiplyScalar(cells))<1e-8);
   }
   assert.equal(roll.mock.callCount(),6);
+});
+
+test('orange waits facing backwards and aims the shove at a moving attacker',()=>{
+  for(const reduced of [true,false]){
+    const bug=workshopModels(new Group(),new BoxGeometry()).bug(0,0,0);
+    const encounter=createBugEncounter(0,bug,0),g=bug.g,origin=g.position.clone();
+    const player=origin.clone();player.z-=2;
+    g.rotation.y=0;encounter.hit(player,3);
+    assert.equal(encounter.shoveVelocity(.016),null);
+    encounter.update(.04,player,reduced);
+    assert.equal(encounter.shoveVelocity(.016),null);
+    player.x+=2;player.z+=2;
+    for(let frame=0;frame<30;frame++){
+      encounter.update(1/60,player,reduced);
+      const velocity=encounter.shoveVelocity(1/60);
+      if(Math.abs(g.rotation.y-Math.PI/2)>.00001)assert.equal(velocity,null);
+      else{assert.ok(velocity.vx>0 && Math.abs(velocity.vz)<1e-6);break}
+    }
+    assert.ok(Math.abs(g.rotation.y-Math.PI/2)<1e-5);
+    assert.deepEqual(g.position,origin);
+  }
 });
 
 test('green keeps the full distance along a clear diagonal or shortens a blocked leap',()=>{
@@ -110,10 +136,56 @@ test('an orange shove stops at a solid or at the island boundary',()=>{
     const player=new Vector3(0,0,0),state=createPhysicsState();
     bug.g.position.set(0,0,-1);
     encounter.hit(player,3);
-    for(let i=0;i<12;i++){
+    for(let i=0;i<32;i++){
+      encounter.update(1/50,player,false);
       const dt=1/50,velocity=encounter.shoveVelocity(dt);
       movePlayer(player,state,{dt,...velocity,limits:{x:[-10,10],z:[-9,1]}},solids);
     }
     assert.ok(Math.abs(player.z-(solids.length?1-PLAYER_RADIUS:1))<1e-7);
   }
+});
+
+test('all eight adjacent tiles and the occupied tile count, including across negative grid coordinates',()=>{
+  const bug=new Vector3(-2.49,0,2.49);
+  for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){
+    const player=new Vector3(-2+dx+.49,3,2+dz-.49);
+    assert.equal(adjacentCells(bug,player),Math.max(Math.abs(dx),Math.abs(dz))<=1);
+  }
+});
+
+test('both beetles turn from behind, track a moving player and keep their heading at coincidence',()=>{
+  for(const i of [0,1]){
+    const bug=workshopModels(new Group(),new BoxGeometry()).bug(i,0,0);
+    const encounter=createBugEncounter(i,bug,0),g=bug.g,start=g.rotation.y;
+    const player=g.position.clone().add(new Vector3(-.8*Math.sin(start),0,-.8*Math.cos(start)));
+    encounter.update(1/60,player,false);
+    assert.ok(Math.abs(g.rotation.y-start)>0 && Math.abs(g.rotation.y-start)<.3);
+    for(let n=0;n<20;n++)encounter.update(1/60,player,false);
+    assert.ok(Math.cos(g.rotation.y-start)<-.9999);
+    const held=g.rotation.y;
+    encounter.update(.01,g.position.clone(),false);
+    assert.equal(g.rotation.y,held);
+    for(let n=0;n<90;n++){
+      const yaw=start+Math.PI+.035*n;
+      player.copy(g.position).add(new Vector3(.8*Math.sin(yaw),0,.8*Math.cos(yaw)));
+      encounter.update(1/60,player,false);
+      const target=Math.atan2(player.x-g.position.x,player.z-g.position.z);
+      assert.ok(Math.cos(g.rotation.y-target)>.999);
+    }
+  }
+});
+
+test('alert is a single pulse, tolerates boundary jitter and quiets moving effects for reduced motion',()=>{
+  const bug=workshopModels(new Group(),new BoxGeometry()).bug(0,0,0);
+  const fx=bug.g.getObjectByName('bug-alert'),[floor,visor,sparks]=fx.children;
+  const tick=(near,seconds,reduced=false)=>bug.alert.update(near,seconds,reduced);
+  assert.equal(fx.visible,false);
+  tick(true,.1);assert.ok(fx.visible && floor.visible && visor.visible && sparks.visible);
+  tick(true,0);assert.equal(floor.material.uniforms.age.value,.1);
+  tick(true,.5);tick(false,.09);tick(true,.02);assert.equal(fx.visible,false);
+  tick(false,.4);tick(true,.06,true);
+  assert.ok(fx.visible && !floor.visible && visor.visible && !sparks.visible);
+  bug.alert.clear();assert.equal(fx.visible,false);
+  bug.g.position.y=.48;tick(true,.1);
+  assert.ok(floor.visible && Math.abs(floor.position.y+bug.g.position.y-.052)<1e-8);
 });

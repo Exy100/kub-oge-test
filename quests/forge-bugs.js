@@ -1,10 +1,10 @@
-import { workshopModels } from '../world/repair-models.js?v=8';
-import { createBugEncounter } from '../world/bug-encounter.js?v=3';
-import { inWandArc } from './workshop.js?v=21';
+import { workshopModels } from '../world/repair-models.js?v=9';
+import { createBugEncounter } from '../world/bug-encounter.js?v=5';
+import { inWandArc } from './workshop.js?v=24';
 import { orangeBug, UNARMED_DAMAGE } from '../catalog/bugs.js';
 import { STAFF_ATTACK } from '../catalog/pulse-staff.js';
 import { diagnostics } from './forge-tasks.js?v=3';
-import { openDiagnostic } from './forge-diagnostic.js?v=3';
+import { openDiagnostic } from './forge-diagnostic.js?v=4';
 
 // The two copper beetles patrol opposite sides, clear of the press and both arches.
 const trails = [
@@ -29,6 +29,7 @@ export function createForgeBugs({scene,geometry,player,camera,state,dialog,pause
       fill.scale.x = .93*bug.hp/orangeBug.maxHp;
       fill.position.x = (fill.scale.x-.93)/2;
       if(bug.stoppedAt) {
+        bugs[i].alert.clear();
         const {x,z,yaw} = bug.stoppedAt;
         g.position.set(x,0,z);g.rotation.y=yaw;pose(1,0,true);
       }
@@ -77,12 +78,13 @@ export function createForgeBugs({scene,geometry,player,camera,state,dialog,pause
       openDiagnostic(dialog,state,i,pause,()=>{sync();changed()});
       return true;
     },
-    attack(wand=false,damage=UNARMED_DAMAGE){
+    attack(wand=false,damage=UNARMED_DAMAGE,onContact){
       const i=nearBug(false,wand);
       if(i<0 || performance.now()-lastHit<250)return false;
       lastHit=performance.now();
       if(!wand)onHit();
       hit(i,damage);
+      onContact?.(bugs[i].body);
       return true;
     },
     pulseHit(caster,applyDamage){

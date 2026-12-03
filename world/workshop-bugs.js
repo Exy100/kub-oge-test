@@ -296,7 +296,7 @@ export function createBugBody(root,index,material){
     for(const leg of legs)leg.plant(leg.home,thorax.position);
     if(aerials)aerials.rotation.x=0;
   }
-  function walk(route,distance,yaw,reduced){
+  function walk(route,distance,yaw,reduced,travelYaw=yaw){
     clearReaction();
     if(reduced){rest();return}
     resting=false;
@@ -306,16 +306,19 @@ export function createBugBody(root,index,material){
     if(aerials)aerials.rotation.x=.095*Math.sin(beat-.4);
     route.sample(distance,0,0,center);
     const c=Math.cos(yaw),s=Math.sin(yaw);
+    // Rotate the foot offsets into the trail frame when strafing/backpedalling.
+    const rel=yaw-travelYaw,co=Math.cos(rel),si=Math.sin(rel);
     legs.forEach(({home,plant},i)=>{
       // Alternate tripods. In stance the footprint stays in island coordinates,
       // even while the body turns. Swing to the next footprint with eased lift.
       const cycle=phase+(i%2)*.5,step=cycle-Math.floor(cycle);
       const anchor=distance+(stance*.5-step)*stride;
-      route.sample(anchor,home.x,home.z,contact);
+      const side=home.x*co+home.z*si,forward=home.z*co-home.x*si;
+      route.sample(anchor,side,forward,contact);
       let lift=0;
       if(step>stance){
         const t=(step-stance)/(1-stance);
-        route.sample(anchor+stride,home.x,home.z,next);
+        route.sample(anchor+stride,side,forward,next);
         contact.lerp(next,t*t*(3-2*t));
         lift=(green?.19:.16)*Math.sin(Math.PI*t)**2;
       }

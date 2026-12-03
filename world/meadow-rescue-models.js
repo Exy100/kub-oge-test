@@ -1,0 +1,108 @@
+import { buildMemoryPulse, buildClampJaw, clawBindings } from './memory-pulse.js?v=3';
+import * as T from '../vendor/three.module.js';
+import {buildMaryaGlider} from './marya-glider.js?v=4';
+import {buildHorseshoe} from './horseshoe-carrier.js?v=2';
+import {buildGrabber} from './grabber.js';
+import {buildMarya} from './marya.js?v=4';
+import {makeSoftBox} from '../character-face.js?v=19';
+
+// Bake static pieces into one vertex-coloured surface per articulated part.
+// All five drones share the resulting buffers and the same brushed-metal finish.
+export function buildRescueModels(parent){
+  const box=makeSoftBox(), drum=new T.CylinderGeometry(.5,.5,1,8).toNonIndexed();
+  const metal=new T.MeshMatcapMaterial({vertexColors:true});
+  // UVs repeat a small deterministic scuff pattern on the armour, claws and fuselage.
+  const wear=document.createElement('canvas');wear.width=wear.height=128;
+  const paint=wear.getContext('2d');paint.fillStyle='#faf9f6';paint.fillRect(0,0,128,128);
+  for(let i=0;i<160;i++){
+    const x=(i*47)%128,y=(i*i*13+i*7)%128;
+    paint.strokeStyle=i%5?'#eeeae4':'#bdb4a2';paint.lineWidth=i%5?.6:1;
+    paint.beginPath();paint.moveTo(x,y);paint.lineTo(x+2+i%7,y-i%4);paint.stroke();
+  }
+  metal.map=new T.CanvasTexture(wear);metal.map.colorSpace=T.SRGBColorSpace;
+  metal.map.wrapS=metal.map.wrapT=T.RepeatWrapping;
+  // A prelit alloy swatch supplies a soft sky and two strip highlights in one lookup.
+  const swatch=document.createElement('canvas');swatch.width=swatch.height=96;
+  const ctxMetal=swatch.getContext('2d'),pixels=ctxMetal.createImageData(96,96);
+  for(let y=0;y<96;y++)for(let x=0;x<96;x++){
+    const nx=(x+.5)/48-1,ny=1-(y+.5)/48,nz=Math.sqrt(Math.max(0,1-nx*nx-ny*ny));
+    const light=Math.max(0,-.48*nx+.71*ny+.49*nz);
+    const strip=Math.exp(-32*((nx+.41)**2+(ny-.53)**2));
+    const rim=.15*(1-nz)**2, value=.50+.43*light+.27*strip+rim;
+    const i=(y*96+x)*4;
+    pixels.data.set([255*value,252*value,248*value+8*(1-light),255],i);
+  }
+  ctxMetal.putImageData(pixels,0,0);
+  metal.matcap=new T.CanvasTexture(swatch);metal.matcap.colorSpace=T.SRGBColorSpace;
+  const fabric=new T.MeshStandardMaterial({vertexColors:true,roughness:.92,flatShading:true});
+  const amber=new T.MeshBasicMaterial({color:0xffae29,transparent:true,opacity:.52,depthWrite:false});
+  function baked(describe,material=metal){
+    const pos=[],nor=[],uv=[],colors=[],pose=new T.Object3D();
+    function piece(x,y,z,w,h,d,color,rz=0,rx=0,shape=box){
+      pose.position.set(x,y,z);pose.scale.set(w,h,d);pose.rotation.set(rx,0,rz);pose.updateMatrix();
+      append(shape.clone().applyMatrix4(pose.matrix),color);
+    }
+    function append(geometry,color){
+      const tex=geometry.attributes.uv;
+      if(tex)uv.push(...tex.array);
+      else for(let i=0;i<geometry.attributes.position.count;i++)uv.push(0,0);
+      const tint=new T.Color(color);
+      pos.push(...geometry.attributes.position.array);nor.push(...geometry.attributes.normal.array);
+      const normals=geometry.attributes.normal;
+      for(let i=0;i<normals.count;i++){
+        const shade=.79+.15*normals.getY(i)+.06*normals.getZ(i);
+        const c=geometry.attributes.color;
+        colors.push(tint.r*shade*(c?c.getX(i):1),tint.g*shade*(c?c.getY(i):1),tint.b*shade*(c?c.getZ(i):1));
+      }
+      geometry.dispose();
+    }
+    // Cross sections in the front elevation define the actual cut of each armour plate.
+    function plate(points,back,front,color,bevel=.025,slope=0){
+      const outline=new T.Shape(points.map(([x,y])=>new T.Vector2(x,y)));
+      const g=new T.ExtrudeGeometry(outline,{depth:front-back,bevelEnabled:bevel>0,
+        bevelSize:bevel,bevelThickness:bevel,bevelSegments:1,steps:1});
+      const v=g.attributes.position;
+      for(let i=0;i<v.count;i++)v.setZ(i,v.getZ(i)+back+slope*v.getY(i));
+      g.computeVertexNormals();append(g,color);
+    }
+    describe(piece,plate,append);
+    const geometry=new T.BufferGeometry();
+    for(const [key,data] of [['position',pos],['normal',nor],['color',colors]])geometry.setAttribute(key,new T.Float32BufferAttribute(data,3));
+    geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    return new T.Mesh(geometry,material);
+  }
+  const {hull,claws,optic}=buildGrabber(baked);
+  // A radial contact shadow with transparent edges, shared by the entire squad.
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=32;
+  const ctx=canvas.getContext('2d'),gradient=ctx.createRadialGradient(16,16,0,16,16,16);
+  gradient.addColorStop(0,'rgba(27,32,26,.40)');gradient.addColorStop(.65,'rgba(27,32,26,.20)');gradient.addColorStop(1,'rgba(27,32,26,0)');
+  ctx.fillStyle=gradient;ctx.fillRect(0,0,32,32);
+  const shadow=new T.Mesh(new T.PlaneGeometry(1.95,1.45),new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,depthWrite:false}));
+  shadow.rotation.x=-Math.PI/2;
+  const beam=new T.Mesh(new T.CylinderGeometry(.022,.016,1,6),amber);
+  const clampJaw=buildClampJaw(baked);
+  beam.add(new T.Mesh(new T.CylinderGeometry(.009,.009,1,6),new T.MeshBasicMaterial({color:0xfff3bc})));
+  const contactGlow=new T.Mesh(new T.IcosahedronGeometry(.065,0),new T.MeshBasicMaterial({color:0xffec9f}));
+  const drones=Array.from({length:5},(_,i)=>{
+    const body=new T.Group();body.name='grabber-'+(i+1);
+    const hands=claws.map(m=>m.clone());
+    const hooks=hands.map(hand=>hand.getObjectByName('grabber-hook'));
+    const chassis=new T.Group();chassis.name='grabber-chassis';body.add(chassis);
+    chassis.add(...hands);
+    const eye=optic.clone(),bindings=clawBindings(hooks,clampJaw);
+    eye.name='grabber-lens';eye.material=optic.material.clone();chassis.add(hull.clone(),eye);
+    const impact=contactGlow.clone(),shade=shadow.clone(),laser=beam.clone();laser.name='shield-beam';impact.name='grabber-impact';parent.add(body,shade,laser,impact);
+    return {body,chassis,hands,hooks,eye,shade,laser,impact,bindings};
+  });
+
+  const {pilot,shieldMount,castHand,pose}=buildMarya(baked,fabric,drum);
+  parent.add(pilot);
+  const shield=new T.Mesh(new T.CylinderGeometry(.76,.76,.04,6),new T.MeshBasicMaterial({color:0x6ee9e2,transparent:true,opacity:.25,depthWrite:false}));
+  shield.rotation.x=Math.PI/2;shield.position.z=.09;shieldMount.add(shield);
+  const rim=new T.LineSegments(new T.EdgesGeometry(shield.geometry),new T.LineBasicMaterial({color:0xb2fff4}));
+  shield.add(rim);
+  const glider=buildMaryaGlider(baked);parent.add(glider.plane);
+  const dropship=buildHorseshoe(baked);parent.add(dropship.carrier);
+  const pulse=buildMemoryPulse(parent);box.dispose();drum.dispose();
+  return {pilot,glider,dropship,shield,pulse,drones,castHand,pose};
+}

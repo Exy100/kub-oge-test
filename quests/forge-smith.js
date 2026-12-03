@@ -1,7 +1,7 @@
 import { memoryReference } from './memory-reference.js';
 import { diagnostics } from './forge-tasks.js?v=3';
 import { FORGE_GOLD } from '../catalog/blocker.js';
-import { forgeBrief } from '../forge-state.js?v=9';
+import { forgeBrief } from '../forge-state.js?v=10';
 import { renderWorkOrder } from './work-order.js?v=2';
 
 const questions=[
@@ -25,7 +25,7 @@ export function talkToRobokuznets(dialog,state,pause,changed){
     const question=lessonReady ? questions[step] : null;
     const fixed=state.bugs.flatMap((bug,i)=>bug.solved===diagnostics[i].tasks.length?[diagnostics[i].name]:[]);
     const letter=[];
-    if(state.unlocked)letter.push('Спасибо, мастер! Счётчик проверил объём команды, Архивариус сохранил прошивку. Путь на Остров трёх арок открыт.');
+    if(state.unlocked)letter.push('Спасибо, мастер! Счётчик проверил объём команды, Архивариус сохранил прошивку. Путь на Метеоритную поляну открыт.');
     else if(finished)letter.push('Все четыре байта на месте. Блокиратор твой! Открой снаряжение и выбери «Бой» → «Оружие». '+forgeBrief(state));
     else {
       letter.push('Врата потеряли четыре байта команды открытия. Счётчик проверяет её объём, Архивариус хранит прошивку. Сбойных жуков можно остановить и открыть сервисную панель клавишей E.');

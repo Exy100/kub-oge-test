@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {moscowDay, resetDailyFindings, scanCell, prepareFindingPreview, claimFinding} from '../skills/explorer-scan.js';
+import {moscowDay, resetDailyFindings, scanCell, prepareFindingPreview, claimFinding, claimTreeCache} from '../skills/explorer-scan.js';
 
 const location = 'island.dreamers', day = 12;
 const cells = new Set(Array.from({length:40},(_,i)=>i+',0'));
@@ -113,4 +113,17 @@ test('manual reset preserves the wallet and rejects outstanding actions from the
   assert.equal(scanCell(save,current,()=>0),'coin');
   assert.equal(claimFinding(save,ref,'coin'),0);
   assert.equal(claimFinding(save,current,'coin'),1);
+});
+
+test('a guaranteed tree cache credits the wallet only in its active scan cycle',()=>{
+  const save=fresh(),ref={location:'island.meteor-meadow/trees',day,key:'tree:226,-10'};
+  assert.equal(claimTreeCache(save,{...ref,day:day-1},15),0);
+  assert.equal(claimTreeCache(save,ref,15),15);
+  const restored=JSON.parse(JSON.stringify(save));
+  assert.equal(claimTreeCache(restored,ref,15),0);
+  assert.equal(restored.coins,15);
+  resetDailyFindings(restored);
+  assert.equal(claimTreeCache(restored,ref,15),0);
+  assert.equal(claimTreeCache(restored,{...ref,revision:1},15),15);
+  assert.equal(restored.coins,30);
 });

@@ -23,7 +23,7 @@ export function answerBug(state, index, step, choice) {
   return true;
 }
 export function forgeBrief(state) {
-  if (state.unlocked) return 'Пройди через открытый портал на Остров трёх арок.';
+  if (state.unlocked) return 'Пройди через открытый портал на Метеоритную поляну.';
   if (state.cells.every(Boolean)) {
     const pending=diagnostics.filter((bank,i)=>state.bugs[i].solved<bank.tasks.length);
     return 'Верни в строй контроллеры: '+pending.map(bank=>bank.name).join(' и ')+'.';

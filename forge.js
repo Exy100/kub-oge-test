@@ -1,21 +1,20 @@
-import { createForgeBugs } from './quests/forge-bugs.js?v=4';
+import { buildRiftGate } from './world/rift-gate.js';
+import { createForgeBugs } from './quests/forge-bugs.js?v=8';
 import * as THREE from './vendor/three.module.js';
-import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue, forgeBrief } from './forge-state.js?v=9';
+import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue, forgeBrief } from './forge-state.js?v=10';
 import { createRobokuznets } from './world/robokuznets.js?v=4';
-import { talkToRobokuznets } from './quests/forge-smith.js?v=5';
+import { talkToRobokuznets } from './quests/forge-smith.js?v=6';
 import { FORGE_GOLD } from './catalog/blocker.js';
 import { createByteFactory } from './byte-model.js?v=7';
 
 import { buildForgeWorkFloor } from './world/forge-floor.js?v=2';
+import { fitRiftHardware } from './world/rift-hardware.js?v=2';
 import { socketFace } from './world/forge-finishes.js?v=2';
-import { buildInductionForge } from './world/induction-forge.js?v=4';
+import { buildInductionForge } from './world/induction-forge.js?v=5';
 
 const forgeMetal = {
   graphite: 0x303e48,
-  gunmetal: 0x435969,
   blueSteel: 0x58758a,
-  petrol: 0x2b666d,
-  patina: 0x71b4b6,
 };
 
 export function createForge({ scene, box, solids, player, camera, unitGeometry, onHit, dialog, pause, state=createForgeState(), remainingBits, onChange, notify, canStore=()=>true, onCollect=()=>{}, onPlace=()=>{} }) {
@@ -35,7 +34,7 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
   }
   const digits=[textureMaterial('0'),textureMaterial('1')],bytes=createByteFactory();
   const emptyMaterial=new THREE.MeshStandardMaterial({map:socketFace(),roughness:.82});
-  const padMaterial=new THREE.MeshStandardMaterial({color:forgeMetal.blueSteel,emissive:0x247d80,emissiveIntensity:.15,roughness:.65});
+  const padMaterial=new THREE.MeshStandardMaterial({color:0x352e38,emissive:0x53394b,emissiveIntensity:.15,roughness:.65});
   // The forge stays a workshop; the destination is now a separate ceremonial arch.
   box(76,2,-3,.6,4,6.5,0x819092,true);box(84,2,-3,.6,4,6.5,0x819092,true);
   box(80,2,-6,8.6,4,.6,0x819092,true);
@@ -50,28 +49,16 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
   const setFloorIndicators=buildForgeWorkFloor(scene);
   const machine=buildInductionForge(scene,box,emptyMaterial,bytes);
   box(82.5,.45,-2,1.25,.9,1.6,forgeMetal.graphite,true);box(82.5,.96,-2,1.35,.12,1.7,forgeMetal.blueSteel,true);
-  // Faceted pillars, patinated inlays, a crown crystal and a translucent locked gate.
-  for(const side of [-1,1]){
-    const x=86+side*1.3;
-    box(x,.16,-4,.9,.32,1,forgeMetal.graphite,true);
-    for(let level=0;level<5;level++)box(x,.58+level*.46,-4,.61,.45,.67,level%2?forgeMetal.blueSteel:forgeMetal.gunmetal,true);
-    box(x,2.87,-4,.85,.3,.86,forgeMetal.petrol,true);
-    for(let i=0;i<4;i++)box(x, .8+i*.48,-3.65,.13,.13,.025,forgeMetal.patina);
-  }
-  box(86,3.12,-4,3.35,.4,.75,forgeMetal.graphite,true);
-  box(86,3.35,-4,2.5,.13,.55,forgeMetal.petrol);
-  const crown=new THREE.Mesh(new THREE.OctahedronGeometry(.25),new THREE.MeshStandardMaterial({color:0x77c9d5,emissive:0x298791,emissiveIntensity:.3,metalness:.25,roughness:.3}));crown.position.set(86,3.75,-4);scene.add(crown);
-  const door=box(86,1.5,-4,1.95,2.9,.13,new THREE.MeshStandardMaterial({color:0x334f64,transparent:true,opacity:.46,roughness:.5}),true);
-  const gateway=new THREE.Mesh(new THREE.PlaneGeometry(1.95,2.9),new THREE.MeshBasicMaterial({color:0x6fdce0,side:THREE.DoubleSide,transparent:true,opacity:.4,depthWrite:false}));gateway.position.set(86,1.5,-4);gateway.visible=false;scene.add(gateway);
+  const rift=buildRiftGate(scene,box,solids);
   // Raised 2x2 offering platform beside the arch, with four individually targetable sockets.
-  box(88,.12,-1.5,2.05,.24,2.05,forgeMetal.graphite,true);
-  box(88,.3,-1.5,1.9,.14,1.9,forgeMetal.petrol,true);
+  const tray={x:89,z:-2.45};
+  box(tray.x,.12,tray.z,2.05,.24,2.05,0x60545a,true);
+  box(tray.x,.27,tray.z,1.9,.14,1.9,0x836b64,true);
+  fitRiftHardware(scene,rift.position,tray,machine.reflection);
   for(let i=0;i<4;i++){
-    const x=88+(i%2? .43:-.43),z=-1.5+(i<2?-.43:.43);
-    const pad=box(x,.42,z,.74,.12,.74,padMaterial);pad.userData.cell=i;cells.push(pad);
-    const rim=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(.76,.13,.76)),new THREE.LineBasicMaterial({color:forgeMetal.patina}));rim.position.copy(pad.position);scene.add(rim);
+    const x=tray.x+(i%2? .43:-.43),z=tray.z+(i<2?-.43:.43);
+    const pad=box(x,.35,z,.74,.045,.74,padMaterial);pad.userData.cell=i;cells.push(pad);
   }
-  const archLights=Array.from({length:4},(_,i)=>box(85.25+i*.5,3.12,-3.60,.32,.12,.06,forgeMetal.gunmetal));
   const bitPositions = [[76,2],[78,2],[80,2],[82,2],[84,2],[76,4],[80,4],[84,4]];
   function spawnBits(seeds = state.crafted < 4 ? bitPositions.keys() : []) {
     for (const i of seeds) {
@@ -92,11 +79,9 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
       m.material=state.slots[i]?digits[state.slotDigits[i]]:emptyMaterial;
       m.scale.y=state.slots[i] ? .26 : .13;
     });
-    archLights.forEach((lamp,i)=>{lamp.material.color.setHex(state.cells[i]?0x8cefd6:forgeMetal.gunmetal)});
+    rift.sync(state);
     setFloorIndicators(state.slots);
     machine.setReady(state.slots.every(Boolean) && !machine.busy());
-    door.visible=!state.unlocked;gateway.visible=state.unlocked;
-    const index=solids.indexOf(door);if(state.unlocked&&index>=0)solids.splice(index,1);if(!state.unlocked&&index<0)solids.push(door);
     padMaterial.emissiveIntensity=state.bytes>0?.42:.12;onChange();
   }
   const near=position=>Math.hypot(position.x-80,position.z+3.2)<3.6 && position.y<2;
@@ -130,7 +115,7 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
   for (let i = 0; i < state.pendingBytes; i++) spawnByte();
   state.cells.forEach((filled,i) => { if (filled) showDeposit(i); });
   refresh();
-  return {attack:enemies.attack,pulseHit:enemies.pulseHit,shoveVelocity:enemies.shoveVelocity,state,pickups,bytePickups,cells,deposited,cameraObstacles:[gateway],
+  return {attack:enemies.attack,pulseHit:enemies.pulseHit,shoveVelocity:enemies.shoveVelocity,state,pickups,bytePickups,cells,deposited,exit:rift.position,
     interact(position,aim){
       if(aim && near(position) && !machine.busy()){
         const slot=aim.intersectObjects(machine.slots,false)[0];
@@ -217,7 +202,7 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
       pickups.forEach(m=>{const phase=m.userData.seed;m.rotation.y=time*.35+phase;m.position.y=.7+Math.sin(time*2+phase)*.08});
       for(const model of bytePickups)bytes.animate(model,time,reduced);
       for(const model of deposited)bytes.animate(model,time,reduced);
-      crown.rotation.y=time*.45;gateway.material.opacity=.38+Math.sin(time*2)*.1;
+      rift.tick(dt,reduced);
     },
     dispose(resources) {
       // Some pickups may already have flown out of the scene.
