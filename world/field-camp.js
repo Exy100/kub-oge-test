@@ -1,5 +1,25 @@
 import * as T from '../vendor/three.module.js';
 
+import {createQuestMark} from './quest-mark.js';
+
+function sunGlint(){
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=96;
+  const ctx=canvas.getContext('2d');
+  const halo=ctx.createRadialGradient(48,48,0,48,48,46);
+  halo.addColorStop(0,'rgba(255,255,230,1)');
+  halo.addColorStop(.24,'rgba(255,232,158,.65)');
+  halo.addColorStop(1,'rgba(255,208,114,0)');
+  ctx.fillStyle=halo;ctx.fillRect(0,0,96,96);
+  ctx.fillStyle='#fff9df';ctx.beginPath();
+  ctx.moveTo(48,4);ctx.quadraticCurveTo(50,44,86,48);
+  ctx.quadraticCurveTo(51,51,48,92);ctx.quadraticCurveTo(45,52,10,48);
+  ctx.quadraticCurveTo(45,44,48,4);ctx.fill();
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+  return new T.Sprite(new T.SpriteMaterial({map,depthWrite:false,rotation:.24,
+    blending:T.AdditiveBlending}));
+}
+
 // Local +Z faces the path from the gate. The eastern awning shelters the sample crate.
 export function buildFieldCamp({island,box,obstacles,x,z}){
   const root=new T.Group();
@@ -147,5 +167,24 @@ export function buildFieldCamp({island,box,obstacles,x,z}){
   }
   root.updateMatrixWorld(true);
   journal.geometry.computeBoundingSphere();
-  return journal.localToWorld(journal.geometry.boundingSphere.center.clone());
+  const position=journal.localToWorld(journal.geometry.boundingSphere.center.clone());
+  const mark=createQuestMark(),glint=sunGlint();
+  mark.name='journal-quest-mark';mark.position.set(bx,1.38,bz);mark.scale.setScalar(.59);
+  glint.name='journal-sun-glint';
+  mark.visible=glint.visible=false;
+  root.add(mark,glint);
+  let elapsed=0;
+  return {position,updateCue(visible,dt,reduced){
+    mark.visible=visible;
+    glint.visible=false;
+    if(!visible || reduced)return;
+    elapsed=(elapsed+dt)%4.8;
+    const progress=(elapsed-.7)/.9;
+    if(progress<=0 || progress>=1)return;
+    const light=Math.sin(Math.PI*progress)**2;
+    glint.visible=true;
+    glint.position.set(bx-.17+.31*progress,.956,bz+.02+.13*progress);
+    glint.scale.setScalar(.07+.20*light);
+    glint.material.opacity=.90*light;
+  }};
 }
