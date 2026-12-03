@@ -1,3 +1,4 @@
+import { TK501_NAME } from '../catalog/tk-501.js';
 import * as T from '../vendor/three.module.js';
 import {createMeadowPlastic} from './meadow-plastic.js?v=2';
 import {createMeadowSight} from './meadow-sight.js';
@@ -289,7 +290,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     if(state.phase==='quiet'){
       if(!stage.meteorJournal?.finishedReading && !stage.meteorJournal?.read)return;
       state.phase='arrival';lookAtArrival(x+8.65,hoverY-2.2,z-2.85);changed();
-      notify('Марья спускается на платформе у метеорита. «Подкова» высаживает пятерых «Захватов»!',4200);
+      notify(`Марья спускается на платформе у метеорита. «Подкова» высаживает пять роботов ${TK501_NAME}!`,4200);
     }
     models??=buildRescueModels(group);
     sight??=createMeadowSight(obstacles,solids,models,player);
@@ -333,7 +334,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     if(defeated()===5){
       state.phase='won';call.stop();
       notify('Марья: «Чисто. Кристалл цел! Ты вовремя сбил последнего. Я останусь на поляне охранять пробу».',8500);
-    }else notify(robot.hp?'Захват · '+robot.hp+' / '+greenBug.maxHp:'Захват отключён · '+defeated()+' / 5',1600);
+    }else notify(robot.hp?`${TK501_NAME} · ${robot.hp} / ${greenBug.maxHp}`:`${TK501_NAME} отключён · ${defeated()} / 5`,1600);
     display(reduceMotion);changed();
   }
   function attack(withTool=false,amount=UNARMED_DAMAGE,contact){

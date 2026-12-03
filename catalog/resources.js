@@ -1,3 +1,4 @@
+import { TK501_NAME } from './tk-501.js';
 // Keep these IDs and material slots stable: inventory and construction use them.
 export const resources = [
   { id: 'material-0', name: 'Песчаник', description: 'Золотистый строительный куб для арок и других построек.', materialSlot: 0, color: 0xd8bb7b },
@@ -10,7 +11,7 @@ export const resources = [
 
 resources.push(
   { id: 'plastic', type: 'resource', kind: 'resource', name: 'Пластик', category: 'Материал', glyph: '⊔',
-    description: 'Светлый литой блок из корпуса «Захвата». Два ребра жёсткости образуют глубокую продольную выемку.' },
+    description: `Светлый литой блок из корпуса ${TK501_NAME}. Два ребра жёсткости образуют глубокую продольную выемку.` },
   { id: 'bit', type: 'resource', kind: 'resource', name: 'Бит', category: 'Ресурс', glyph: '01',
     description: 'Хранит одно двоичное значение: 0 или 1. Восемь битов составляют один байт.' },
   { id: 'byte', type: 'resource', kind: 'resource', name: 'Байт', category: 'Ресурс', glyph: '▣',
