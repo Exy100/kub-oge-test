@@ -185,7 +185,7 @@ const {chromium} = require('playwright');
     const action = page.locator('#quest-action');
     async function plate(name) {
       await page.waitForFunction(id=>{
-        const dialog=document.querySelector('#meteor-journal'), image=dialog.querySelector('img');
+        const dialog=document.querySelector('#meteor-journal'), image=dialog.querySelector('.mj-art');
         return dialog.open && dialog.dataset.page===id && image.complete && image.naturalWidth>0;
       },name,{polling:50});
     }
@@ -241,6 +241,39 @@ const {chromium} = require('playwright');
     await walk('KeyA',64);
     assert.match(await prompt.innerText(),/Прочитать дневник/);
     await page.keyboard.press('KeyE');
+    const lock=dialog.locator('.jl-panel'),sockets=lock.locator('[data-slot]');
+    const check=lock.getByRole('button',{name:'Проверить код'});
+    const status=lock.getByRole('status');
+    assert.ok(await lock.isVisible());
+    assert.equal(await page.evaluate(()=>journalState().opened),undefined);
+    await check.click();
+    assert.match(await status.innerText(),/Заполни все/);
+    async function dragBit(from,to){
+      const start=await from.boundingBox(),end=await to.boundingBox();
+      await page.mouse.move(start.x+start.width/2,start.y+start.height/2);
+      await page.mouse.down();await page.mouse.move(end.x+end.width/2,end.y+end.height/2,{steps:8});
+      assert.equal(await lock.locator('.jl-ghost').count(),1);
+      await page.mouse.up();
+    }
+    await dragBit(lock.locator('[data-bit="1"]'),sockets.nth(1));
+    assert.equal(await sockets.nth(1).innerText(),'1');
+    await lock.locator('.jl-close').click();await page.evaluate(()=>advance(1));
+    await prompt.click();
+    assert.equal(await sockets.nth(1).innerText(),'1','partial combination survives closing');
+    await sockets.first().click();await page.keyboard.press('0');
+    for(let i=2;i<10;i++)await lock.locator('[data-bit="0"]').click();
+    for(let attempt=0;attempt<3;attempt++){
+      await check.click();
+      assert.match(await status.innerText(),/Получилось 256/);
+      assert.equal(await page.evaluate(()=>battle().phase),'quiet');
+    }
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+    await dragBit(sockets.nth(1),sockets.first());
+    assert.equal(await sockets.nth(1).innerText(),'0');
+    assert.equal(await sockets.first().innerText(),'1');
+    await page.setViewportSize({width:1100,height:720});
+    await check.click();
     await plate('fall');
     await page.evaluate(()=>advance(1,false));
     assert.equal(await page.evaluate(()=>journalCue().mark),false);
@@ -257,7 +290,7 @@ const {chromium} = require('playwright');
     await dialog.locator('.mj-next').click();
     await plate('substrate');
     await dialog.getByText('Подать тепло',{exact:true}).click();
-    assert.match(await dialog.locator('[role=status]').innerText(),/большей площади/);
+    assert.match(await dialog.getByRole('status').innerText(),/большей площади/);
     await dialog.getByText('Повторить опыт',{exact:true}).click();
     await dialog.locator('.mj-next').click();
     await plate('case');
@@ -572,6 +605,9 @@ const {chromium} = require('playwright');
     await walk('KeyW',64);
     await walk('KeyA',53);
     await prompt.click();
+    assert.ok(await lock.isVisible(),'restart relocks the diary');
+    if(process.env.LOCK_SCREENSHOT)await dialog.screenshot({path:process.env.LOCK_SCREENSHOT});
+    await sockets.first().focus();await page.keyboard.type('1000000000');await check.click();
     await plate('fall');
     assert.equal((await page.evaluate(()=>journalState())).inspected,false);
     assert.match(await dialog.locator('.mj-finding').innerText(),/трижды ударила зубилом/);
