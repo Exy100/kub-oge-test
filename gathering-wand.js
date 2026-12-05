@@ -2,6 +2,8 @@ import * as THREE from './vendor/three.module.js';
 
 import {createBlocker} from './world/blocker.js?v=8';
 import {createBlockerImpact} from './world/blocker-impact.js?v=5';
+import {scriptGrip} from './world/player-script.js';
+import {isScript,RESONANT} from './catalog/script-weapon.js?v=2';
 import {BLOCKER_ID} from './catalog/blocker.js';
 import {createWoodcuttingAxe} from './world/woodcutting-axe.js';
 
@@ -121,7 +123,7 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     }else staff.tip.getWorldPosition(muzzle);
     return muzzle;
   }
-  let axe,viewAxe,blocker,impact;
+  let axe,viewAxe,blocker,impact,script,viewScript;
   function equipAxe(){
     axe=createWoodcuttingAxe();axe.position.copy(wand.root.position);axe.rotation.copy(wand.root.rotation);elbow.add(axe);
     viewAxe=axe.clone();viewAxe.position.set(0,0,0);viewAxe.rotation.set(0,Math.PI,0);viewRig.add(viewAxe);
@@ -273,10 +275,24 @@ export function equipGatheringWand({character,camera,scene,renderer}){
       strikeTime=0;contact=onContact;strikeTool=weapon;confirmed=false;
       return true;
     },
+    scriptOrigin(){
+      const point=new THREE.Vector3();
+      if(firstPerson && viewScript){viewScript.getWorldPosition(point);return camera.localToWorld(point)}
+      return (script??elbow).getWorldPosition(point);
+    },
     chop(){elapsed=0},
     collect(mesh){elapsed=0;const start=mesh.position.clone(),scale=mesh.scale.clone();scene.add(mesh);flights.push({mesh,start,scale,age:0});if(flights.length>24)scene.remove(flights.shift().mesh)},
     update(dt,time,{active,third,visible=true,combatWand=false,tool='wand',dx=0,dz=0,yaw=0,pitch=0,grounded=true,reducedMotion=false}){
       firstPerson=!third;enabled=visible;
+      const scripting=visible && isScript(tool);
+      if(scripting && !script){
+        script=scriptGrip();script.position.copy(wand.root.position);elbow.add(script);
+        viewScript=script.clone();viewScript.scale.setScalar(1.4);viewRig.add(viewScript);
+      }
+      if(script){
+        script.visible=viewScript.visible=scripting;
+        if(scripting)script.children[0].material.color.setHex(tool===RESONANT?0x9676da:0x326551);
+      }
       const chopping=visible && tool==='wood-axe';
       const blocking=visible && tool===BLOCKER_ID;
       if(blocking && !blocker)blocker=equipBlocker();
@@ -293,7 +309,7 @@ export function equipGatheringWand({character,camera,scene,renderer}){
       cast.extend=amplitude*(smooth(t,release*.54,release+.025)-smooth(t,hit+.04,hit+.56));
       cast.recoil=amplitude*(smooth(t,release+.015,release+.09)-smooth(t,release+.09,hit));
       if(chopping && !axe)equipAxe();
-      wand.root.visible=viewWand.root.visible=visible && !chopping && !ranged && !blocking;
+      wand.root.visible=viewWand.root.visible=visible && !chopping && !ranged && !blocking && !scripting;
       if(axe)axe.visible=viewAxe.visible=chopping;
       if(active)elapsed=Math.min(1,elapsed+Math.max(0,dt));const power=combatWand || ranged?0:Math.sin(Math.PI*elapsed);
       if(!combatWand || !visible || strikeTool!==tool){strikeTime=strikeDuration;contact=null}
@@ -355,7 +371,13 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     },
     render(){if(!firstPerson||!enabled)return;viewCamera.aspect=camera.aspect;viewCamera.updateProjectionMatrix();const auto=renderer.autoClear;renderer.autoClear=false;renderer.clearDepth();renderer.render(viewScene,viewCamera);renderer.autoClear=auto},
     clear,
-    dispose(){clear();impact?.dispose();blocker?.dispose();if(staff){
+    dispose(){clear();impact?.dispose();blocker?.dispose();
+      if(script){
+        const resources=new Set();
+        script.traverse(m=>{if(m.geometry){resources.add(m.geometry);resources.add(m.material)}});
+        resources.forEach(r=>r.dispose());script.removeFromParent();viewScript.removeFromParent();
+      }
+      if(staff){
       staffGrip.removeFromParent();viewStaff.removeFromParent();staff.dispose();
       bolt.dispose();
     }if(axe){axe.removeFromParent();viewAxe.removeFromParent();axe.geometry.dispose();axe.material.dispose()}elbow.remove(wand.root);wand.dispose();viewWand.dispose();handGeometry.dispose();armGeometry.dispose();skin.dispose();cuffMaterial.dispose();glove.dispose();jacket.dispose()},

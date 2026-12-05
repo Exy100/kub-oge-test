@@ -1,5 +1,5 @@
 import { buildRiftGate } from './world/rift-gate.js';
-import { createForgeBugs } from './quests/forge-bugs.js?v=8';
+import { createForgeBugs } from './quests/forge-bugs.js?v=9';
 import * as THREE from './vendor/three.module.js';
 import { createForgeState, toggleBit, craftByte, collectByte, insertByte, bitValue, forgeBrief } from './forge-state.js?v=10';
 import { createRobokuznets } from './world/robokuznets.js?v=4';
@@ -115,7 +115,7 @@ export function createForge({ scene, box, solids, player, camera, unitGeometry, 
   for (let i = 0; i < state.pendingBytes; i++) spawnByte();
   state.cells.forEach((filled,i) => { if (filled) showDeposit(i); });
   refresh();
-  return {attack:enemies.attack,pulseHit:enemies.pulseHit,shoveVelocity:enemies.shoveVelocity,state,pickups,bytePickups,cells,deposited,exit:rift.position,
+  return {attack:enemies.attack,scriptHit:enemies.scriptHit,pulseHit:enemies.pulseHit,shoveVelocity:enemies.shoveVelocity,state,pickups,bytePickups,cells,deposited,exit:rift.position,
     interact(position,aim){
       if(aim && near(position) && !machine.busy()){
         const slot=aim.intersectObjects(machine.slots,false)[0];

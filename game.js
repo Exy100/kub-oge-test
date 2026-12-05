@@ -1,14 +1,18 @@
+import {createMasterStation,createScriptCommissionUI} from './quests/master-x.js';
+import {commissionItems} from './quests/script-commission.js';
+import {isScript} from './catalog/script-weapon.js?v=2';
+import {createPlayerScript} from './world/player-script.js';
 import { TK501_NAME } from './catalog/tk-501.js';
 import { createPlayerReturn } from './world/player-return.js';
 import { hoverPickup } from './world/pickup-hover.js';
-import { createMeadowDefense } from './quests/meadow-defense.js?v=19';
-import { createMeteorJournal } from './quests/meteor-journal.js?v=17';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=20';
+import { createMeteorJournal } from './quests/meteor-journal.js?v=18';
 import {buildMeteorFracture} from './world/meteor-fracture.js?v=2';
 import { buildFieldCamp } from './world/field-camp.js?v=3';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
 import { timberMaterial } from './world/timber.js';
-import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/workshop.js?v=25';
+import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/workshop.js?v=26';
 import { createProcessorLab, LAB_REWARD_COINS } from './quests/processor-lab.js?v=13';
 import { createSignalStation } from './quests/signal.js?v=2';
 import { pcParts } from './catalog/pc-parts.js';
@@ -16,22 +20,22 @@ import { createScanStore, resetDailyFindings } from './skills/explorer-scan.js?v
 import { createScanInteraction } from './skills/scan-interaction.js?v=3';
 import { installCheatMenu } from './dev/cheat-menu.js?v=2';
 import { BUILD_MATERIALS } from './catalog/index.js';
-import { LOCATIONS } from './locations/index.js?v=13';
+import { LOCATIONS } from './locations/index.js?v=14';
 import { createSimpleArchEffect } from './world/simple-arch.js';
 import { buildIslandTerrain } from './world/island-terrain.js?v=13';
 import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=10';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
-import { createPlayerInventory } from './player-inventory.js?v=9';
-import { equipGatheringWand } from './gathering-wand.js?v=34';
-import { createPlayerPanel } from './player-panel.js?v=47';
+import { createPlayerInventory } from './player-inventory.js?v=10';
+import { equipGatheringWand } from './gathering-wand.js?v=35';
+import { createPlayerPanel } from './player-panel.js?v=48';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=5';
-import { createForge } from './forge.js?v=42';
+import { createForge } from './forge.js?v=43';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
 import { createFollowState, followCamera } from './follow-camera.js?v=2';
-import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=15';
+import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=16';
 const $=s=>document.querySelector(s), scene=new THREE.Scene();scene.background=new THREE.Color('#c9dfda');scene.fog=new THREE.Fog('#c9dfda',35,85);
 const renderer=new THREE.WebGLRenderer({canvas:$('#world'),antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,140);scene.add(new THREE.HemisphereLight(0xf6ffe6,0x788974,2.5));const sun=new THREE.DirectionalLight(0xffeed0,3);sun.position.set(-10,25,10);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22});sun.shadow.normalBias=.03;scene.add(sun);
@@ -172,8 +176,12 @@ skillList.addEventListener('keydown',e=>{
     }
   }
 });
+let order={},masterStation,playerScript,playerScriptSound;
+const masterIndex=LOCATIONS.findIndex(l=>l.id==='island.master-x');
+const meadowIndex=LOCATIONS.findIndex(l=>l.id==='island.meteor-meadow');
 const testerWeapons=new Set();
 const bag=createPlayerInventory(()=>[
+  ...commissionItems(order),
   {id:BLOCKER_ID,quantity:(forgeState.rewardEarned || testerWeapons.has(BLOCKER_ID))?1:0},
   {id:STAFF_ID,quantity:(labRewardEarned() || testerWeapons.has(STAFF_ID))?1:0},
   {id:'wood-axe',quantity:stages.some(s=>s.repair?.axe)?1:0},
@@ -285,6 +293,7 @@ function spawnPickups(state){
   });
 }
 function unloadIsland() {
+  masterStation?.dispose();masterStation=null;playerScript=null;
   meteorJournal?.dispose();meteorJournal=null;meadowDefense?.dispose();meadowDefense=null;
   runeSealVoice?.pause();
   workshop?.dispose(); signalStation?.dispose(); processorLab?.dispose(); workshop=signalStation=processorLab=null;
@@ -369,13 +378,19 @@ function enterIsland(next) {
   simpleArchEffect = exitGlow = returnGlow = null;
   const lab = stage.locationId === 'island.processor-lab';
   const site=LOCATIONS[stage.index].meteor;
+  let commission;
+  if(site || stage.index===masterIndex){
+    commission=createScriptCommissionUI({order,bag,dialog:fieldDialog,pause:pauseForScanMenu,changed:()=>{refreshStrike();update()},notify,
+      depart:()=>goToIsland(masterIndex,'Мастер Икс ждёт у стенда с шестью световыми ячейками.')});
+    if(stage.index===masterIndex)masterStation=createMasterStation({island,box,stage,order,player,open:commission.bench});
+  }
   if(site){
     runeSealVoice??=loadSound('marya-rune-seal.wav');
     const camp=LOCATIONS[stage.index].camp;
     const journal=buildFieldCamp({island,box,obstacles:cameraObstacles,x:stage.center+camp.x,z:camp.z});
     const fracture=buildMeteorFracture(island,stage.center+site.x,site.z);
     cameraObstacles.push(fracture.face);
-    meteorJournal=createMeteorJournal({stage,fracture,journal,player,
+    meteorJournal=createMeteorJournal({stage,fracture,journal,player,order,pilot:()=>meadowDefense?.pilotPosition(),talk:commission.marya,
       pause:pauseForScanMenu,changed:update,notify,narrate:panel.narrate});
     meadowDefense=createMeadowDefense({stage,site,island,player,camera,flightClip:loadMeadowTrack('horseshoe-flight.mp3'),
       gliderClip:loadMeadowTrack('marya-gravity-pulse.mp3'),callClip:loadMeadowTrack('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,hasRoom:hasBagRoom,onPickup:onCollect,solids,obstacles:[...cameraObstacles],
@@ -447,6 +462,14 @@ function battleStrike(){
       return hit;
     },bag.loadouts.battle.weapon);
     if(blocker && started)playBlockerSwing();
+  }else if(isScript(bag.loadouts.battle.weapon)){
+    ray.setFromCamera(centerAim,camera);
+    playerScript??=createPlayerScript(island);
+    if(playerScript.cast(bag.loadouts.battle.weapon,ray,player,stage,gathering.scriptOrigin(),
+      (contains,hold)=>(workshop ?? forge ?? meadowDefense ?? masterStation)?.scriptHit(contains,hold))){
+      character.react();gathering.chop();
+      playerScriptSound??=buildSound('marya-rune-seal.wav');playerScriptSound();
+    }else notify('Скрипт восстанавливается · '+playerScript.recovery+' с',900);
   }else if(bag.loadouts.battle.weapon===STAFF_ID){
     gathering.fire(releaseStaffPulse);
   }else (workshop ?? forge ?? meadowDefense)?.attack();
@@ -472,6 +495,11 @@ function releaseStaffPulse(){
   }};
 }
 function currentQuestBrief() {
+  if(masterStation){
+    if(order.finished)return 'Скрипт «Резонанс» собран. Испытай его в режиме боя.';
+    if(!order.received)return 'Марья ждёт на Метеоритной поляне. Вернись к ней за образцами.';
+    return order.mounted?'Настрой область записи на стенде Мастера Икс.':'Поговори с Мастером Икс и установи осколок.';
+  }
   if(meteorJournal)return meteorJournal.brief();
   const complete = stage.locationId === 'island.data-forge' ? forgeState.unlocked : stage.unlocked;
   if (complete) return 'Пройди через открытый портал на следующий остров.';
@@ -514,7 +542,7 @@ function refreshMission(){
   controlStrip.querySelector('.forge-hint').hidden=stage.locationId!=='island.data-forge';
   const interact=controlStrip.querySelector('.interact-hint');
   interact.hidden=stage.arches.length>0 && !workshop;
-  interact.lastElementChild.textContent=meteorJournal?'Дневник / скол / портал':workshop?'Черепаха / детали / портал':processorLab?'Ремонтик / портал':stage.locationId==='island.data-forge'?'Робокузнец / диагностика / портал':'Вернуться через портал';
+  interact.lastElementChild.textContent=masterStation?'Мастер Икс / портал':meteorJournal?'Дневник / скол / портал':workshop?'Черепаха / детали / портал':processorLab?'Ремонтик / портал':stage.locationId==='island.data-forge'?'Робокузнец / диагностика / портал':'Вернуться через портал';
   select(selected);update();
 }
 function update(){
@@ -539,14 +567,19 @@ function update(){
   else $('#count').textContent=`${n} / ${total}`;
   const meadow=stage.locationId==='island.meteor-meadow';
   const diagram=$('#quest-diagram');
-  diagram.style.display=meadow?'none':'';
+  diagram.style.display=meadow || masterStation?'none':'';
+  if(masterStation){
+    $('#quest-action').textContent=currentQuestBrief();
+    $('#count').textContent=order.finished?'Готово':order.mounted?'1 / 2':'0 / 2';
+    $('.progress-label > span').textContent='Сборка резонатора';
+  }
   if(meadow){
     $('#count').textContent=['fight','won'].includes(stage.defense.phase)?meadowDefense.defeated()+' / 5':'';
     $('#quest-action').textContent=currentQuestBrief();
     $('.progress-label > span').textContent=stage.defense.phase==='won'?'Поляна защищена':stage.defense.phase==='fight'?`Отключено ${TK501_NAME}`:stage.meteorJournal.read?'Высадка инженера':'Записи экспедиции';
     $('.tip').textContent=meteorJournal.tip();
   }
-  else drawQuestDiagram(diagram,stage,forgeState.cells);
+  else if(!masterStation)drawQuestDiagram(diagram,stage,forgeState.cells);
   document.querySelectorAll('.slot b').forEach((el,i)=>el.textContent=isLimited(stage,i)?stage.inventory[i]:'∞');
   if (exitGlow) exitGlow.visible = stage.unlocked || meadow;
   $('#arch-status').textContent=stage.locationId==='island.data-forge'?`Биты: ${forgeState.bits} · Байты: ${forgeState.bytes} · Создано: ${forgeState.crafted}/4`:stage.locationId==='island.three-arches'?stage.arches.map((arch,i)=>`${MATERIAL_NAMES[arch.material]}: ${Array.from(stage.built).filter(t=>Math.floor(t/7)===i).length}/7`).join(' · '):stage.index===0&&stage.unlocked?'Портал открыт · подойди к арке и нажми E':stage.locationId==='island.discovery-garden' && stages[stage.index-1].unlocked?'Путь в сад открыт · три арки собраны':'';
@@ -561,7 +594,8 @@ function select(i){
 function nearbyRoute(){
   if(player.position.y>=1)return null;
   const routes=[];
-  if(returnGlow)routes.push({x:returnGlow.position.x,z:returnGlow.position.z,to:stage.index-1,ready:true,label:'Вернуться в локацию «'+LOCATIONS[stage.index-1].name+'»'});
+  const back=masterStation?meadowIndex:stage.index-1;
+  if(returnGlow)routes.push({x:returnGlow.position.x,z:returnGlow.position.z,to:back,ready:true,label:'Вернуться в локацию «'+LOCATIONS[back].name+'»'});
   if(stage.locationId==='island.meteor-meadow')routes.push({x:exitGlow.position.x,z:exitGlow.position.z,to:stage.index+1,ready:true,label:'Перейти на Остров трёх арок'});
   if(stage.index===0)routes.push({x:0,z:-1,to:stage.index+1,ready:stage.unlocked,label:'Перейти в мастерскую черепахи',locked:'Дострой арку, чтобы открыть проход.'});
   if(processorLab)routes.push({...processorLab.exitArch,to:stage.index+1,ready:stage.unlocked,label:'Перейти в Кузницу байтов',locked:currentQuestBrief()});
@@ -699,7 +733,7 @@ addEventListener('keydown',e=>{
       e.preventDefault();return;
     }
     if(forge && !panel.isBattle())ray.setFromCamera(centerAim,camera);
-    if (meteorJournal?.interact() || forge?.interact(player.position,panel.isBattle()?null:ray) || workshop?.interact() || signalStation?.interact() || processorLab?.interact()){e.preventDefault();return}
+    if (masterStation?.interact() || meteorJournal?.interact() || forge?.interact(player.position,panel.isBattle()?null:ray) || workshop?.interact() || signalStation?.interact() || processorLab?.interact()){e.preventDefault();return}
     if (!panel.isBattle() && scanner?.interact('open')) return;
     travel();
     return;
@@ -881,6 +915,8 @@ if(showingGift){workshop.frameGift();player.visible=false}
 signalStation?.tick(dt,active,reducedHandMotion.matches);
 meadowDefense?.tick(dt,active && !document.hidden,reducedHandMotion.matches);
 if(playerReturn.active)player.visible=false;
+masterStation?.tick(active,dt);
+if(active)playerScript?.tick(dt,reducedHandMotion.matches);
 meteorJournal?.tick(active && !document.hidden,dt,reducedHandMotion.matches,previousX!==player.position.x || previousZ!==player.position.z);
 processorLab?.tick(active,dt,reducedHandMotion.matches);
 scanner?.update(now,active && !document.hidden && !third && !panel.isBattle(),reducedHandMotion.matches);
@@ -930,6 +966,7 @@ extraDialog = installCheatMenu({
   async reset() {
     await scanStore.change(save => {save.coins=0});
     if(bag.loadouts.build.tool==='wood-axe')bag.equip('build','tool','wand');
+    order={};
     stages = LOCATIONS.map((_, index) => createStage(index));
     Object.assign(forgeState, createForgeState());
     playerAccount.coins = 0;

@@ -263,6 +263,10 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
     onContact?.(bugs[i].body);
     return true;
   }
+  const held=bugs.map(()=>0);
+  function scriptHit(contains,hold){
+    bugs.forEach(({g},i)=>{if(state.bugs[i].phase==='running' && contains(g.position)){damageBug(i,2,false);held[i]=hold}});
+  }
   function pulseHit(caster,applyDamage){
     let nearest=caster.far, target=-1;
     bugs.forEach(({body},i)=>{
@@ -274,12 +278,12 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
     if(applyDamage && target>=0)damageBug(target,STAFF_ATTACK.damage);
     return nearest;
   }
-  function damageBug(i,damage){
+  function damageBug(i,damage,contact=true){
     const b=state.bugs[i], g=bugs[i].g;
     const hits=(b.hits??(puzzles[i].enemy.maxHp-b.hp)/UNARMED_DAMAGE)+1;
     b.hits=hits;
     b.hp=Math.max(0,b.hp-damage);
-    const landing=encounters[i].hit(player.position,hits);
+    const landing=contact?encounters[i].hit(player.position,hits):null;
     if(!b.hp){
       const end=landing??g.position;
       b.phase='stopped';b.x=end.x;b.z=end.z;b.yaw=g.rotation.y;
@@ -317,7 +321,8 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
     state.bugs.forEach((b,i)=>{
       const {g,hp,pose}=bugs[i];
       if(b.phase==='running'){
-        encounters[i].update(dt,player.position,reduced);
+        held[i]=Math.max(0,held[i]-dt);
+        if(!held[i])encounters[i].update(dt,player.position,reduced);
         hp.quaternion.copy(g.quaternion).invert().multiply(camera.quaternion);
       }else if(settling[i]>0){
         encounters[i].advanceHop(dt,reduced);
@@ -352,7 +357,7 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
   }
   prompt.onclick=interact;
   sync();
-  return {tick,attack,pulseHit,interact,shoveVelocity:encounters[0].shoveVelocity,
+  return {tick,attack,scriptHit,pulseHit,interact,shoveVelocity:encounters[0].shoveVelocity,
     presenting:()=>giftTime!==null,
     frameGift(){
       camera.position.copy(giftCamera);camera.lookAt(giftFocus);

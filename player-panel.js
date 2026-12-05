@@ -1,3 +1,4 @@
+import {isScript,RESONANT} from './catalog/script-weapon.js?v=2';
 import { BLOCKER_ID } from './catalog/blocker.js';
 import { STAFF_ID } from './catalog/pulse-staff.js';
 import { createInventoryWindows } from './inventory-window.js?v=9';
@@ -255,9 +256,9 @@ export function createPlayerPanel({ onOpen, mission, notify, camera, blocked, ba
       const blocker=weapon===BLOCKER_ID;
       const wand=weapon==='wand', staff=weapon===STAFF_ID;
       strike.onclick=action || lockedStrike;
-      strike.querySelector('svg path').setAttribute('d',staff?paths.pulseStaff:blocker?paths.sword:wand?paths.wandStrike:action?paths.fist:paths.sword);
-      strike.querySelector('span').textContent=staff?'Посох':blocker?'Блокиратор':wand?'Жезл':action?'Кулак':'Удар';
-      strike.title=staff?'Выстрел посохом · 1 или ЛКМ':blocker?'Удар Блокиратором · 1 или ЛКМ':wand?'Удар жезлом сбора · 1 или ЛКМ':action?'Удар кулаком по ближайшему багу · 1 или ЛКМ':lockedTitle;
+      strike.querySelector('svg path').setAttribute('d',isScript(weapon)?'M12 2 21 7v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10':staff?paths.pulseStaff:blocker?paths.sword:wand?paths.wandStrike:action?paths.fist:paths.sword);
+      strike.querySelector('span').textContent=isScript(weapon)?(weapon===RESONANT?'Резонанс':'Скрипт'):staff?'Посох':blocker?'Блокиратор':wand?'Жезл':action?'Кулак':'Удар';
+      strike.title=isScript(weapon)?'Бросить Скрипт · 1 или ЛКМ':staff?'Выстрел посохом · 1 или ЛКМ':blocker?'Удар Блокиратором · 1 или ЛКМ':wand?'Удар жезлом сбора · 1 или ЛКМ':action?'Удар кулаком по ближайшему багу · 1 или ЛКМ':lockedTitle;
       strike.setAttribute('aria-disabled',String(!action));
       strike.setAttribute('aria-label',action?strike.title:lockedLabel);
       strike.querySelector('small').hidden=!!action;

@@ -16,7 +16,7 @@ const pages=[
     finding:'Теперь понятно, зачем им кристалл. На такой подложке в чипе хватит места для скрытой схемы. Устройство будет работать как обычно, а тот, кто спрятал схему, сможет тайно отдавать ему команды издалека. Деталь для одной станции ещё можно отозвать. Если чипы разойдутся по магазинам и мастерским, как мы потом найдём всех покупателей? — Марья'},
 ];
 
-export function createMeteorJournal({stage,fracture,journal,player,pause,changed,notify,narrate}){
+export function createMeteorJournal({stage,fracture,journal,player,pause,changed,notify,narrate,order,pilot,talk}){
   const state=stage.meteorJournal??={page:0,inspected:false,read:false,zoom:2,turned:false};
   const dialog=document.querySelector('#meteor-journal');
   const prompt=document.querySelector('#field-action');
@@ -40,7 +40,7 @@ export function createMeteorJournal({stage,fracture,journal,player,pause,changed
     clip.play().catch(()=>{});
   }
   function brief(){
-    if(stage.defense?.phase==='won')return 'Метеорит под защитой. Марья остаётся на поляне.';
+    if(stage.defense?.phase==='won')return order.finished?'Метеорит под защитой. Марья остаётся на поляне.':order.received?'Марья открыла канал к Мастеру Икс. Поговори с ней, чтобы отправиться.':'Поговори с Марьей у метеорита и забери образцы.';
     if(stage.defense?.phase==='fight')return `Помоги Марье отключить пять роботов ${TK501_NAME}.`;
     if(stage.defense?.phase==='arrival')return 'Прикрой высадку инженера у метеорита.';
     if(state.read)return 'Закрой дневник и вернись на поляну.';
@@ -52,6 +52,7 @@ export function createMeteorJournal({stage,fracture,journal,player,pause,changed
     return player.position.y<2.5 && Math.hypot(player.position.x-point.x,player.position.z-point.z)<radius;
   }
   function target(){
+    if(stage.defense?.phase==='won' && pilot() && near(pilot(),2.6))return 'marya';
     if(near(fracture.position,2.5))return 'chip';
     if(near(journal.position,1.65))return 'journal';
     return null;
@@ -117,6 +118,7 @@ export function createMeteorJournal({stage,fracture,journal,player,pause,changed
   function interact(){
     if(dialog.open)return false;
     const which=target();if(!which)return false;
+    if(which==='marya'){talk();return true}
     if(which==='chip'){
       if(!state.inspected){state.inspected=true;changed()}
       const knowsMarya=state.opened || state.page>0 || state.read || state.finishedReading;
@@ -145,7 +147,7 @@ export function createMeteorJournal({stage,fracture,journal,player,pause,changed
   prompt.onclick=interact;
   return {brief,interact,tip(){
     if(stage.defense?.plasticDrops?.some(drop=>!drop.collected))return 'Чтобы собрать пластик, экипируй жезл сбора в режиме сборки, наведи прицел на блок и нажми ЛКМ.';
-    if(stage.defense?.phase==='won')return 'За метеоритом слева — проход на Остров трёх арок.';
+    if(stage.defense?.phase==='won')return order.finished?'За метеоритом слева — проход на Остров трёх арок.':'Подойди к Марье и нажми E. Из мастерской можно вернуться за пластиком.';
     if(state.read){
       const {weaponType,name,description,hold}=MEMORY_PULSE;
       return `Тип оружия Марьи — ${weaponType.name}. ${weaponType.description} Эффект «${name}». ${description} ${TK501_NAME} скованы ${hold} секунд. L — бой, ЛКМ или 1 — удар.`;
@@ -158,7 +160,7 @@ export function createMeteorJournal({stage,fracture,journal,player,pause,changed
     const which=active && !fracture.inspecting && target();
     prompt.hidden=!which;
     if(which){
-      const label=which==='chip'?'E · Осмотреть скол':'E · Прочитать дневник';
+      const label=which==='marya'?'E · Поговорить с Марьей':which==='chip'?'E · Осмотреть скол':'E · Прочитать дневник';
       if(prompt.textContent!==label)prompt.textContent=label;
     }
   },dispose(){

@@ -20,6 +20,7 @@ export function createForgeBugs({scene,geometry,player,camera,state,dialog,pause
     model.encounter = createBugEncounter(0,model,80,undefined,trails[i]);
     return model;
   });
+  const held=[0,0];
   let lastHit = -Infinity;
   function sync() {
     bugs.forEach(({g,hp,fill,pose},i)=>{
@@ -47,10 +48,11 @@ export function createForgeBugs({scene,geometry,player,camera,state,dialog,pause
     });
     return best;
   }
-  function hit(i,damage) {
+  function hit(i,damage,contact=true) {
     const bug=state.bugs[i],{g,encounter}=bugs[i];
     bug.hp=Math.max(0,bug.hp-damage);
-    encounter.hit(player.position,++bug.hits);
+    bug.hits++;
+    if(contact)encounter.hit(player.position,bug.hits);
     if(!bug.hp){
       bug.stoppedAt={x:g.position.x,z:g.position.z,yaw:g.rotation.y};
       notify(diagnostics[i].name+' остановлен. Подойди и нажми E для диагностики.');
@@ -62,7 +64,8 @@ export function createForgeBugs({scene,geometry,player,camera,state,dialog,pause
     update(dt,reduced) {
       bugs.forEach(({g,hp,encounter},i)=>{
         if(state.bugs[i].hp>0){
-          encounter.update(dt,player.position,reduced);
+          held[i]=Math.max(0,held[i]-dt);
+          if(!held[i])encounter.update(dt,player.position,reduced);
           hp.quaternion.copy(g.quaternion).invert().multiply(camera.quaternion);
         }
       });
@@ -87,6 +90,9 @@ export function createForgeBugs({scene,geometry,player,camera,state,dialog,pause
       onContact?.(bugs[i].body);
       return true;
     },
+    scriptHit(contains,hold){
+      bugs.forEach(({g},i)=>{if(state.bugs[i].hp && contains(g.position)){hit(i,2,false);held[i]=hold}});
+    },
     pulseHit(caster,applyDamage){
       let nearest=caster.far, index=-1;
       bugs.forEach(({body},i)=>{
@@ -103,6 +109,7 @@ export function createForgeBugs({scene,geometry,player,camera,state,dialog,pause
       return null;
     },
     reset(){
+      held.fill(0);
       bugs.forEach((model,i)=>{model.encounter=createBugEncounter(0,model,80,undefined,trails[i]);model.rest()});
       lastHit=-Infinity;
       sync();
