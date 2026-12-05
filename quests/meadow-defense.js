@@ -1,3 +1,4 @@
+import {createQuestMark} from '../world/quest-mark.js';
 import { TK501_NAME } from '../catalog/tk-501.js';
 import * as T from '../vendor/three.module.js';
 import {createMeadowPlastic} from './meadow-plastic.js?v=3';
@@ -62,7 +63,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
   const target=new T.Vector3(),emitter=new T.Vector3(),up=new T.Vector3(0,1,0);
   const aimPoint=new T.Vector3(), candidate=new T.Vector3(),station=new T.Vector3(),probe=new T.Vector3();
   const corridor=new T.Box3(),obstacleBox=new T.Box3();
-  let sight;
+  let sight,rewardMark;
   function sectorPosition(i,out){
     const [dx,dz]=sectors[i],scatter=state.robots[i].scatter;
     return out.set(x+dx+scatter*.32,1.24,z+dz+scatter*.42);
@@ -162,7 +163,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     pulse.landed=true;
     models.drones.forEach(({body},i)=>{
       if(state.robots[i].hp && insideMemoryField(pulse,body.position))
-        state.robots[i].until=pulse.time+program.flight+program.hold;
+        state.robots[i].until=Math.max(state.robots[i].until,pulse.time+program.flight+program.hold);
     });
   }
   function display(reduced){
@@ -172,7 +173,11 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     const landing=glider.update(age,x,z,reduced,pilot);
     pilot.rotation.y=state.pulse?.yaw??landing.heading;
     const victory=state.phase==='won';
-    if(victory)face(pilot,player.position.x,player.position.z);
+    if(victory){
+      face(pilot,player.position.x,player.position.z);
+      if(!rewardMark){rewardMark=createQuestMark();rewardMark.scale.setScalar(.48);group.add(rewardMark)}
+      rewardMark.position.copy(pilot.position);rewardMark.position.y+=2.35;
+    }
     const since=state.pulse?age-state.pulse.time:Infinity;
     const beforeCast=age-state.nextPulse;
     models.pose(age,victory,beforeCast>=-.30 && beforeCast<0?beforeCast:since,reduced,landing.stride);
@@ -340,7 +345,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     robot.alert=!!robot.hp;lastTarget=i;flashUntil=state.time+.22;
     if(defeated()===5){
       state.phase='won';call.stop();
-      notify('Марья: «Чисто. Кристалл цел! Ты вовремя сбил последнего. Я останусь на поляне охранять пробу».',8500);
+      notify('Марья: «Чисто. Кристалл цел! Ты вовремя сбил последнего. Подойди ко мне за образцом».',8500);
     }else notify(robot.hp?`${TK501_NAME} · ${robot.hp} / ${greenBug.maxHp}`:`${TK501_NAME} отключён · ${defeated()} / 5`,1600);
     display(reduceMotion);changed();
   }
@@ -371,5 +376,12 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     if(applyDamage && index>=0)damage(index,STAFF_ATTACK.damage);
     return distance;
   }
-  return {plastic,tick,attack,pulseHit,defeated,pause,dispose(){pause();call.stop()}};
+  function scriptHit(contains,hold){
+    if(state.phase!=='fight' || !models)return;
+    models.drones.forEach(({body},i)=>{
+      const robot=state.robots[i];
+      if(robot.hp && contains(body.position)){robot.until=Math.max(robot.until,state.time+hold);damage(i,2)}
+    });
+  }
+  return {pilotPosition:()=>models?.pilot.position,scriptHit,plastic,tick,attack,pulseHit,defeated,pause,dispose(){pause();call.stop()}};
 }

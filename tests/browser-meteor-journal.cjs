@@ -25,12 +25,29 @@ const {chromium} = require('playwright');
         if(this.dataset.track==='marya-gravity-pulse.mp3')gliderClips.push(this);
         if(this.dataset.track==='horseshoe-flight.mp3')flightClips.push(this);
         if(this.dataset.track==='marya-crystal-call.mp3')maryaCalls.push({clip:this,age:battle().time,offset:this.currentTime});
-        if(this.src.endsWith('/marya-rune-seal.wav'))runeCasts.push({clip:this,age:battle().time});
+        if(this.src.endsWith('/marya-rune-seal.wav'))runeCasts.push({clip:this,age:battle()?.time});
         return play.call(this);
       };
     });
     await page.route('**/game.js*', route => route.fulfill({contentType:'text/javascript',
       body:readFileSync(path.join(root,'game.js'),'utf8')+`
+        window.aimAtPads=()=>{
+          player.position.set(stage.center-4,0,5.5);third=false;yaw=0;pitch=Math.atan2(1.5,4);advance(1);
+        };
+        window.litPads=()=>island.getObjectsByProperty('name','script-test-pad').filter(p=>p.material.color.getHex()===0xa9e7cd).length;
+        window.approachContact=name=>{
+          const p=island.getObjectByName(name).position;
+          player.position.set(p.x,0,p.z+1.4);advance(1);
+        };
+        window.commissionBag=()=>bag.items().filter(i=>['weapon.marya-script','meteor-shard','weapon.resonant-script'].includes(i.id)).map(i=>i.id);
+        window.equipSample=()=>{if(!bag.equip('battle','weapon','weapon.marya-script'))throw Error('missing sample');refreshStrike()};
+        window.aimScriptAtRobot=()=>{
+          freshFight();
+          if(!panel.isBattle())panel.toggleMode();
+          const p=islandForTest().getObjectByName('grabber-1').position;
+          player.position.set(p.x,0,p.z+3);third=false;yaw=0;pitch=Math.atan2(1.5,3);advance(1);
+        };
+        window.returnFromMaster=()=>{player.position.set(returnGlow.position.x,0,returnGlow.position.z+.5)};
         window.forgeGate=()=>{
           goToIsland(stages.find(s=>s.locationId==='island.data-forge').index);
           forgeState.unlocked=true;
@@ -577,6 +594,46 @@ const {chromium} = require('playwright');
     assert.equal(await page.evaluate(()=>dropSounds.length),2,'returning and collecting do not replay the drop');
     assert.ok(await plasticCell.locator('img').evaluate(async img=>{await img.decode();return img.naturalWidth>0}));
     await page.keyboard.press('Escape');
+    assert.match(await action.innerText(),/Поговори с Марьей/);
+    await page.evaluate(()=>approachContact('engineer'));
+    await page.keyboard.press('KeyE');
+    const work=page.locator('#workshop-dialog');
+    await work.getByRole('button',{name:'Принять оба предмета'}).click();
+    assert.deepEqual(await page.evaluate(()=>commissionBag()),['weapon.marya-script','meteor-shard']);
+    await work.getByRole('button',{name:'Остаться на поляне'}).click();
+    await page.evaluate(()=>equipSample());
+    await page.keyboard.press('KeyE');
+    await work.getByRole('button',{name:'Отправиться в мастерскую'}).click();
+    assert.equal(await page.evaluate(()=>observation().stage),'island.master-x');
+    async function practice(hold){
+      await page.keyboard.press('KeyL');
+      await page.evaluate(()=>aimAtPads());
+      await page.keyboard.press('Digit1');
+      await page.evaluate(()=>advance(12,false));
+      assert.equal(await page.evaluate(()=>litPads()),0,'the throw is still airborne');
+      await page.evaluate(()=>advance(8,false));
+      assert.equal(await page.evaluate(()=>litPads()),6,'all six targets respond on landing');
+      await page.evaluate(n=>advance(n,false),(hold-1)*25);
+      assert.equal(await page.evaluate(()=>litPads()),6);
+      await page.evaluate(()=>advance(28,false));
+      assert.equal(await page.evaluate(()=>litPads()),0);
+      await page.keyboard.press('KeyL');
+    }
+    await practice(5);
+    await page.evaluate(()=>approachContact('master-x'));
+    await page.keyboard.press('KeyE');
+    await work.getByRole('button',{name:'Установить осколок в Скрипт'}).click();
+    const assemble=work.getByRole('button',{name:'Проверить и собрать'});
+    await assemble.click();
+    assert.match(await work.getByRole('status').innerText(),/Проверка остановлена/);
+    for(const address of ['01','02','03','05','06','07'])await work.getByRole('button',{name:'Адрес '+address}).click();
+    await assemble.click();
+    assert.deepEqual(await page.evaluate(()=>commissionBag()),['weapon.resonant-script']);
+    await work.getByRole('button',{name:'Завершить сборку'}).click();
+    await page.evaluate(()=>advance(125,false));
+    await practice(7);
+    await page.evaluate(()=>returnFromMaster());await page.keyboard.press('KeyE');
+    assert.equal(await page.evaluate(()=>observation().stage),'island.meteor-meadow');
     assert.match(await action.innerText(),/Марья остаётся на поляне/);
     if(process.env.DEFENSE_SHOT)writeFileSync(process.env.DEFENSE_SHOT+'-engineer.jpg',Buffer.from(await page.evaluate(()=>photo('engineer')),'base64'));
     await enterMeadow();
@@ -730,6 +787,11 @@ const {chromium} = require('playwright');
       assert.equal(result.shots[4].alive,1);
       assert.ok(result.won,'victory stops further throws');
     }
+    await page.evaluate(()=>aimScriptAtRobot());
+    await page.keyboard.press('Digit1');
+    const hit=await page.evaluate(()=>{advance(20,false);return {hp:battle().robots[0].hp,hold:battle().robots[0].until-battle().time}});
+    assert.equal(hit.hp,8,'the crafted script damages a live target once on impact');
+    assert.ok(hit.hold>6.8 && hit.hold<=7,'resonance binds a live robot for seven seconds');
     assert.deepEqual(errors,[]);
     console.log('PASS forge portal, walking to the chip, all journal pages, lens, thermal experiment, airborne arrival, tank pulse, player combat, re-entry, narrow viewports and island restart.');
   } finally { await browser?.close();server.kill(); }
