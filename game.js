@@ -12,8 +12,8 @@ import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/wo
 import { createProcessorLab, LAB_REWARD_COINS } from './quests/processor-lab.js?v=13';
 import { createSignalStation } from './quests/signal.js?v=2';
 import { pcParts } from './catalog/pc-parts.js';
-import { createScanStore, resetDailyFindings } from './skills/explorer-scan.js?v=2';
-import { createScanInteraction } from './skills/scan-interaction.js?v=2';
+import { createScanStore, resetDailyFindings } from './skills/explorer-scan.js?v=3';
+import { createScanInteraction } from './skills/scan-interaction.js?v=3';
 import { installCheatMenu } from './dev/cheat-menu.js?v=2';
 import { BUILD_MATERIALS } from './catalog/index.js';
 import { LOCATIONS } from './locations/index.js?v=13';
@@ -424,6 +424,7 @@ function enterIsland(next) {
     scanner = createScanInteraction({
       location:LOCATIONS[stage.index], island, solids, obstacles:cameraObstacles, stage, camera, player,
       store:scanStore, dialog:scanDialog, progress:$('#scan-progress'), say:panel.scanResult, notify,
+      onPouch(mesh,amount){onCollect(mesh);character.react();notify('Золото +'+amount)},
       pause:pauseForScanMenu, onCoin(){playPickup();character.react();notify('Золото +1')},
     });
   }
@@ -726,7 +727,7 @@ function act(button){
   if(playerReturn.active)return;
   if(panel.isBattle() && (workshop || forge || meadowDefense || bag.loadouts.battle.weapon) && button===0){battleStrike();return}
   if(panel.isBattle()){notify('Для строительства нажми L / Д или C + V.');return}
-  if (button===0 && scanner?.interact('collect')) return;
+  if (button===0 && scanner?.interact('collect',bag.loadouts.build.tool)) return;
   ray.setFromCamera(new THREE.Vector2(),camera);
   if(button===0 && bag.loadouts.build.tool==='wand' && meadowDefense?.plastic.take(ray,solids,cameraObstacles)){
     character.react();update();return;

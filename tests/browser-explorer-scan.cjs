@@ -53,6 +53,7 @@ const {chromium} = require('playwright');
         aimTree(x,z){
           player.position.set(x,0,z+2);yaw=pitch=0;this.step();
         },
+        equipTool:id=>bag.equip('build','tool',id),
         marker(key){
           let result;
           island.traverse(m=>{if(m.userData.scanKey===key)result=m.position.toArray()});
@@ -353,13 +354,27 @@ const {chromium} = require('playwright');
     await press('Digit0');await tick(1500);await press('KeyV');await tick(16);
     assert.equal(await balance(),beforeOak,'a cancelled echo awards nothing');
     await press('KeyV');await aimTree(226,-10);await press('Digit0');await tick(3001);
-    await page.waitForFunction(n=>scanTest.saved().coins===n,beforeOak+15,{polling:50});
-    assert.match(await page.locator('#navigator-greeting').innerText(),/Золото \+15/);
+    await page.waitForFunction(()=>scanTest.marker('tree:226,-10'),null,{polling:50});
+    assert.match(await page.locator('#navigator-greeting').innerText(),/мешочек/);
     assert.equal(await page.evaluate(()=>goldDrops.length),goldSounds+1);
+    assert.equal(await balance(),beforeOak);
     await page.reload();await click('#play');await press('KeyV');
     await page.evaluate(()=>scanTest.travel('island.meteor-meadow'));
     await aimTree(226,-10);await press('Digit0');await tick(3001);
     assert.match(await page.locator('#navigator-greeting').innerText(),/уже просканировано/);
+    assert.ok(await page.evaluate(()=>scanTest.marker('tree:226,-10')));
+    await press('KeyE');
+    await page.evaluate(()=>scanTest.equipTool(null));
+    if (!await page.evaluate(()=>!!document.pointerLockElement)) await page.mouse.click(600,350);
+    await page.waitForFunction(()=>document.pointerLockElement?.id==='world',null,{polling:50});
+    await page.mouse.click(600,350);
+    assert.match(await page.locator('#message').textContent(),/жезл сбора/);
+    assert.equal(await balance(),beforeOak);
+    await page.evaluate(()=>scanTest.equipTool('wand'));
+    await page.mouse.click(600,350);
+    await page.waitForFunction(n=>scanTest.saved().coins===n,beforeOak+15,{polling:50});
+    assert.equal(await page.evaluate(()=>scanTest.marker('tree:226,-10')),undefined);
+    await page.mouse.click(600,350);await press('Digit0');await tick(3001);
     assert.equal(await balance(),beforeOak+15);
     await press('KeyB');
     assert.equal(await page.locator('.balance-amount').innerText(),String(beforeOak+15));
