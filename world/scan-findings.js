@@ -1,5 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 
+import {createAcornPouch} from './acorn-pouch.js';
+
 function createFloorGrid(cells) {
   const points = [];
   const edge = (x1,z1,x2,z2) => points.push(x1,.024,z1,x2,.024,z2);
@@ -23,6 +25,7 @@ function createFloorGrid(cells) {
 export function createScanFindings(parent, trunks, boardCells) {
   const root = new THREE.Group();
   parent.add(root);
+  let pouch;
   const markers = new Map();
   const coin = new THREE.CylinderGeometry(.23,.23,.09,12);
   const tablet = new THREE.BoxGeometry(.65,.58,.18);
@@ -74,12 +77,14 @@ export function createScanFindings(parent, trunks, boardCells) {
       if (entry.kind === 'empty' || entry.claimed || markers.has(key)) continue;
       const trunk = trunks.get(key);
       const isCoin = entry.kind === 'coin';
-      const mesh = new THREE.Mesh(isCoin ? coin : tablet, isCoin ? gold : stone);
+      const isPouch = entry.kind === 'pouch';
+      const mesh = isPouch ? (pouch ??= createAcornPouch()).clone() :
+        new THREE.Mesh(isCoin ? coin : tablet, isCoin ? gold : stone);
       if (trunk) {
         const yaw = (entry.face ?? 0) * Math.PI / 2;
         mesh.rotation.order = 'YXZ';
         mesh.rotation.y = yaw;
-        const gap = trunk.scale.x / 2 + .12;
+        const gap = trunk.scale.x / 2 + (isPouch ? .29 : .12);
         mesh.position.set(trunk.position.x + Math.sin(yaw)*gap, 1.5, trunk.position.z + Math.cos(yaw)*gap);
       } else {
         const [x,z] = key.split(',').map(Number);
@@ -90,7 +95,7 @@ export function createScanFindings(parent, trunks, boardCells) {
         const stamp = new THREE.Mesh(detail,relief);
         stamp.scale.set(.07,.11,.24);
         mesh.add(stamp);
-      } else {
+      } else if (!isPouch) {
         mesh.rotation.x = trunk ? 0 : -.18;
         for (const y of [.12,0,-.12]) addMark(mesh,.42,.025,0,y,.096,engraving);
         for (const x of [-.07,.09]) addMark(mesh,.025,.25,x,0,.096,engraving);
@@ -121,6 +126,12 @@ export function createScanFindings(parent, trunks, boardCells) {
     stop(){ring.visible = treeRings.visible = false;if (grid) grid.visible=false},
     dispose(){
       parent.remove(root);
+      if (pouch) {
+        const resources = new Set();
+        pouch.traverse(m=>{resources.add(m.geometry);resources.add(m.material)});
+        pouch.material.map.dispose();
+        for(const resource of resources)resource.dispose();
+      }
       if (grid) {grid.geometry.dispose();grid.material.dispose()}
       for (const resource of [coin,tablet,detail,gold,relief,stone,engraving,ringGeometry,light,treeRings,bandMaterial]) resource.dispose();
     },

@@ -47,15 +47,16 @@ export function prepareFindingPreview(save, {location, day, revision = 0, cells,
   island.hiddenPrizes = prizes;
 }
 
-// A guaranteed tree cache shares the daily reset and wallet transaction with ordinary scans.
-export function claimTreeCache(save,{location,key,day,revision=0},amount){
-  if(!currentCycle(save,day,revision) || !Number.isSafeInteger(amount) || amount<=0)return 0;
+// Previous versions marked a cache as claimed and paid its gold during the scan.
+export function revealTreeCache(save,{location,key,day,revision=0,face},amount){
+  if(!currentCycle(save,day,revision) || !Number.isSafeInteger(amount) || amount<=0)return null;
   const island=dailyFindings(save,location,Math.random,'tree');
-  const caches=island.cacheClaims??={};
-  if(caches[key])return 0;
-  caches[key]=true;
-  save.coins+=amount;
-  return amount;
+  const entry=island.cells[key];
+  if(island.cacheClaims?.[key] || entry?.kind==='pouch')return 'repeat';
+  if(entry && !entry.claimed && entry.kind!=='empty')return 'occupied';
+  island.cells[key]={kind:'pouch',amount,face};
+  (island.cacheClaims??={})[key]=true;
+  return 'pouch';
 }
 
 export function scanCell(save, {location, cells, key, day, revision = 0, skill = 'grass', face}, random = Math.random) {
@@ -88,6 +89,9 @@ export function claimFinding(save, {day, revision = 0, location, key}, kind, cor
     if (correct !== true) return 0;
     reward = EXCEL_REWARDS[entry.level ?? 'basic'];
     if (!Number.isInteger(reward)) return 0;
+  } else if (kind === 'pouch') {
+    reward = entry.amount;
+    if (!Number.isSafeInteger(reward) || reward<=0) return 0;
   } else if (kind !== 'coin') return 0;
   entry.claimed = true;
   save.coins += reward;

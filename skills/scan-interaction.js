@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
-import {scanCell, prepareFindingPreview, claimFinding, claimTreeCache, moscowDay} from './explorer-scan.js?v=2';
+import {scanCell, prepareFindingPreview, claimFinding, revealTreeCache, moscowDay} from './explorer-scan.js?v=3';
 import {playRewardDrop} from '../audio/reward-drop.js';
-import {createScanFindings} from '../world/scan-findings.js';
+import {createScanFindings} from '../world/scan-findings.js?v=2';
 
 const messages = {
   repeat:'Эта клетка уже просканирована.',
@@ -11,7 +11,7 @@ const messages = {
 };
 
 export function createScanInteraction({location, island, solids, obstacles, stage, camera, player, store,
-  dialog, progress, say, notify, pause, onCoin}) {
+  dialog, progress, say, notify, pause, onCoin, onPouch}) {
   const cells = new Set(), trunks = new Map();
   const treeLocation = location.id + '/trees';
   // Player-built blocks obstruct the ray but do not change the permanent prize pool.
@@ -60,7 +60,7 @@ export function createScanInteraction({location, island, solids, obstacles, stag
       const old=trees?.cells[key];
       if(old && old.kind!=='empty' && !old.claimed)continue;
       if(cacheClaims(save)[key])delete entries[key];
-      else entries[key]={kind:'coin'};
+      else entries[key]={kind:'pouch'};
     }
     view.sync(entries);
     if (opened && (opened.day !== day || opened.revision !== revision || !view.markers.has(opened.key))) dialog.close();
@@ -69,9 +69,11 @@ export function createScanInteraction({location, island, solids, obstacles, stag
     camera.updateMatrixWorld();
     ray.setFromCamera(center,camera);
     const obstruction = ray.intersectObjects([...solids,...obstacles.filter(m=>m.visible),...stage.pickups,...stage.ghosts.filter(m=>m.visible)],false)[0];
-    const marker = ray.intersectObjects([...view.markers.values()], false)[0];
+    const marker = ray.intersectObjects([...view.markers.values()], true)[0];
     if (marker && marker.distance < (obstruction?.distance ?? Infinity) && marker.point.distanceTo(player.position)<6) {
-      return marker.object.userData.scanKey;
+      let mesh=marker.object;
+      while (!mesh.userData.scanKey) mesh=mesh.parent;
+      return mesh.userData.scanKey;
     }
     if (allowTreeHit && obstruction?.object.userData.treeKey && obstruction.point.distanceTo(player.position)<6)
       return obstruction.object.userData.treeKey;
@@ -115,10 +117,12 @@ export function createScanInteraction({location, island, solids, obstacles, stag
     const scan = pending;
     cancel();
     if(scan.skill==='tree' && treeCaches.has(scan.key)){
-      store.change(save=>claimTreeCache(save,scan,treeCaches.get(scan.key))).then(amount=>{
-        if(!amount || disposed || scan.day!==moscowDay() || scan.revision!==revision)return;
+      store.change(save=>revealTreeCache(save,scan,treeCaches.get(scan.key))).then(result=>{
+        if(!result || disposed || scan.day!==moscowDay() || scan.revision!==revision)return;
+        if(result==='repeat'){say('Это дерево уже просканировано.');return}
+        if(result==='occupied'){say('Сначала забери прежнюю находку.');return}
         playRewardDrop('coin');
-        say('В дереве найден тайник. Золото +'+amount+'.');
+        say('В тайнике мешочек с золотом! Подбери его жезлом сбора.');
       });
       return;
     }
@@ -130,7 +134,7 @@ export function createScanInteraction({location, island, solids, obstacles, stag
       else say(messages[result]);
     });
   }
-  function interact(action) {
+  function interact(action, tool) {
     const key = target(), marker = view.markers.get(key);
     if (!marker) return false;
     const finding = ref(key);
@@ -140,7 +144,12 @@ export function createScanInteraction({location, island, solids, obstacles, stag
       notify(trunks.has(key) ? 'Сначала просканируй дерево с призом.' : 'Сначала просканируй клетку с призом.');
       return true;
     }
-    if (marker.userData.kind === 'coin' && action === 'collect') {
+    if (marker.userData.kind === 'pouch') {
+      if(action!=='collect' || tool!=='wand')notify('Возьми жезл сбора и нажми ЛКМ на мешочек.',2200);
+      else store.change(save=>claimFinding(save,finding,'pouch')).then(amount=>{
+        if(amount && !disposed)onPouch(marker,amount);
+      });
+    } else if (marker.userData.kind === 'coin' && action === 'collect') {
       store.change(save => claimFinding(save,finding,'coin')).then(reward => {
         if (reward) onCoin();
       });

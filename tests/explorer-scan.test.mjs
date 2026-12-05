@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {moscowDay, resetDailyFindings, scanCell, prepareFindingPreview, claimFinding, claimTreeCache} from '../skills/explorer-scan.js';
+import {moscowDay, resetDailyFindings, scanCell, prepareFindingPreview, claimFinding, revealTreeCache} from '../skills/explorer-scan.js';
 
 const location = 'island.dreamers', day = 12;
 const cells = new Set(Array.from({length:40},(_,i)=>i+',0'));
@@ -115,15 +115,35 @@ test('manual reset preserves the wallet and rejects outstanding actions from the
   assert.equal(claimFinding(save,current,'coin'),1);
 });
 
-test('a guaranteed tree cache credits the wallet only in its active scan cycle',()=>{
-  const save=fresh(),ref={location:'island.meteor-meadow/trees',day,key:'tree:226,-10'};
-  assert.equal(claimTreeCache(save,{...ref,day:day-1},15),0);
-  assert.equal(claimTreeCache(save,ref,15),15);
+test('oak pouch survives reload and pays once, only when collected in its own cycle',()=>{
+  const save=fresh(),ref={location:'island.meteor-meadow/trees',day,key:'tree:226,-10',face:2};
+  assert.equal(revealTreeCache(save,{...ref,day:day-1},15),null);
+  assert.equal(claimFinding(save,ref,'pouch'),0);
+  assert.equal(revealTreeCache(save,ref,15),'pouch');
+  assert.equal(revealTreeCache(save,ref,15),'repeat');
+  assert.equal(save.coins,0);
   const restored=JSON.parse(JSON.stringify(save));
-  assert.equal(claimTreeCache(restored,ref,15),0);
-  assert.equal(restored.coins,15);
+  assert.equal(restored.locations[ref.location].cells[ref.key].face,2);
+  assert.equal(claimFinding(restored,ref,'coin'),0);
+  assert.equal(claimFinding(restored,ref,'pouch'),15);
+  assert.equal(claimFinding(restored,ref,'pouch'),0);
   resetDailyFindings(restored);
-  assert.equal(claimTreeCache(restored,ref,15),0);
-  assert.equal(claimTreeCache(restored,{...ref,revision:1},15),15);
+  const next={...ref,revision:1};
+  assert.equal(revealTreeCache(restored,next,15),'pouch');
+  assert.equal(claimFinding(restored,ref,'pouch'),0);
+  assert.equal(claimFinding(restored,next,'pouch'),15);
   assert.equal(restored.coins,30);
+});
+
+test('old paid caches stay paid and an older ordinary prize can still be collected',()=>{
+  const save=fresh(),ref={location:'meadow/trees',day,key:'oak'};
+  save.locations[ref.location]={cells:{},cacheClaims:{oak:true}};
+  assert.equal(revealTreeCache(save,ref,15),'repeat');
+  assert.equal(claimFinding(save,ref,'pouch'),0);
+  delete save.locations[ref.location].cacheClaims;
+  save.locations[ref.location].cells.oak={kind:'coin'};
+  assert.equal(revealTreeCache(save,ref,15),'occupied');
+  assert.equal(claimFinding(save,ref,'coin'),1);
+  assert.equal(revealTreeCache(save,ref,15),'pouch');
+  assert.equal(save.coins,1);
 });
