@@ -1,5 +1,12 @@
 import { equipmentSlots, fitsEquipment } from './player-inventory.js?v=7';
 
+const bagIcons = {
+  wand: './assets/inventory-wand.webp',
+  'wood-axe': './assets/inventory-axe.webp',
+  plastic: './assets/inventory-plastic.webp',
+  'meteor-shard': './assets/inventory-meteor-shard.webp',
+};
+
 function element(tag, className, value) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -59,10 +66,10 @@ export function createInventoryWindows({ bag, playerAccount, open, mode, setMode
         cell.dataset.item = entry.id;
         cell.classList.add('occupied');
         cell.setAttribute('aria-pressed', String(entry.id === selected));
-        if (entry.id === 'wand' || entry.id === 'wood-axe' || entry.id === 'plastic') {
+        const asset = bagIcons[entry.id];
+        if (asset) {
           const icon = element('img', 'wand-icon');
-          const asset = entry.id === 'wood-axe' ? 'axe' : entry.id;
-          icon.src = './assets/inventory-' + asset + '.webp';
+          icon.src = asset;
           icon.alt = '';
           icon.draggable = false;
           cell.append(icon);
@@ -80,6 +87,12 @@ export function createInventoryWindows({ bag, playerAccount, open, mode, setMode
     details.replaceChildren();
     details.hidden = !item;
     if (!item) return;
+    if (item.id === 'meteor-shard') {
+      const preview = element('img', 'bag-shard-preview');
+      preview.src = bagIcons[item.id];
+      preview.alt = '';
+      details.append(preview);
+    }
     details.append(element('strong', '', item.name), element('p', '', item.description || item.category));
     const actions = element('div', 'bag-actions');
     if (item.kind === 'tool' && !choosingCell) {
