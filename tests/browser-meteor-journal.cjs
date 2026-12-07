@@ -14,6 +14,9 @@ const {chromium} = require('playwright');
     const page = await browser.newPage({viewport:{width:1100,height:720}});
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    page.on('console',message=>{
+      if(message.type()==='error' && message.text().includes('THREE.WebGLProgram'))errors.push(message.text());
+    });
     page.on('response', res => { if(res.status() >= 400 && res.url().includes('/meteor/')) errors.push(res.url()) });
     await page.addInitScript(() => {
       requestAnimationFrame=()=>0; localStorage.setItem('kub.navigator.v1','27');
@@ -36,6 +39,11 @@ const {chromium} = require('playwright');
             player.position.set(stage.center+6,0,2);third=false;yaw=Math.PI/2;pitch=0;advance(1);return;
           }
           player.position.set(stage.center-4,0,5.5);third=false;yaw=0;pitch=Math.atan2(1.5,4);advance(1);
+        };
+        window.fogState=()=>{
+          const field=island.getObjectByName('player-script-field');
+          const fog=field?.getObjectByName('resonance-boiling-fog');
+          return {visible:!!fog?.visible && field.visible,texture:fog?.material.uniforms.billows.value.image?.width??0};
         };
         window.litPads=()=>island.getObjectsByProperty('name','script-test-pad').filter(p=>p.material.color.getHex()===0xa9e7cd).length;
         window.approachContact=name=>{
@@ -616,6 +624,9 @@ const {chromium} = require('playwright');
       assert.equal(await page.evaluate(()=>litPads()),0,'the throw is still airborne');
       await page.evaluate(()=>advance(8,false));
       assert.equal(await page.evaluate(()=>litPads()),cells,'every target in the field responds on landing');
+      await page.evaluate(()=>advance(1));
+      assert.equal(await page.evaluate(()=>fogState().visible),cells===9);
+      if(cells===9)await page.waitForFunction(()=>fogState().texture>0,null,{polling:50});
       await page.evaluate(n=>advance(n,false),(hold-1)*25);
       assert.equal(await page.evaluate(()=>litPads()),cells);
       await page.evaluate(()=>advance(28,false));

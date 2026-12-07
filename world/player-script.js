@@ -1,7 +1,9 @@
 import * as T from '../vendor/three.module.js';
 import {MEMORY_PULSE,insideMemoryField} from '../catalog/memory-pulse.js?v=3';
-import {buildMemoryPulse} from './memory-pulse.js?v=5';
+import {buildMemoryPulse} from './memory-pulse.js?v=6';
 import {RESONANT,RESONANCE,scriptStats} from '../catalog/script-weapon.js?v=3';
+
+import {buildResonanceFog} from './resonance-fog.js';
 
 export function scriptGrip(){
   const grip=new T.Group();
@@ -18,7 +20,7 @@ export function createPlayerScript(island){
   const field=visual.field;field.name='player-script-field';field.visible=false;
   const start=new T.Vector3(),point=new T.Vector3();
   const ground=new T.Plane(new T.Vector3(0,1,0),0);
-  let shot,elapsed=0,cooldown=0;
+  let fog,shot,elapsed=0,cooldown=0;
   return {
     get recovery(){return Math.ceil(Math.max(0,cooldown-1e-6))},
     cast(id,ray,player,stage,origin,impact){
@@ -47,7 +49,9 @@ export function createPlayerScript(island){
       field.position.set(point.x-dx*stats.rows/2,0,point.z-dz*stats.rows/2);field.rotation.y=yaw+Math.PI;
       field.worldToLocal(start.copy(origin));
       const area={x:field.position.x,z:field.position.z,yaw:field.rotation.y};
-      shot={...stats,impact:()=>impact(p=>insideMemoryField(area,p,stats.rows),stats.hold,stats.damage)};
+      if(id===RESONANT)fog??=buildResonanceFog(field,stats.rows);
+      if(fog)fog.mist.visible=false;
+      shot={resonant:id===RESONANT,...stats,impact:()=>impact(p=>insideMemoryField(area,p,stats.rows),stats.hold,stats.damage)};
       field.getObjectByName('memory-core').material.color.setHex(id===RESONANT?0x9676da:0x204a43);
       cooldown=MEMORY_PULSE.interval;elapsed=0;field.visible=true;visual.update(0,start,true,shot.hold,shot.rows);return true;
     },
@@ -56,8 +60,10 @@ export function createPlayerScript(island){
       if(!shot)return;
       const before=elapsed;elapsed+=dt;
       if(before<MEMORY_PULSE.flight && elapsed>=MEMORY_PULSE.flight)shot.impact();
+      const age=elapsed-MEMORY_PULSE.flight;
+      if(shot.resonant)fog.update(age,shot.hold,reduced);
       if(elapsed>=MEMORY_PULSE.flight+shot.hold){shot=null;field.visible=false;return}
-      visual.update(elapsed,start,reduced,shot.hold,shot.rows);
+      visual.update(elapsed,start,reduced,shot.hold,shot.rows,shot.resonant && age>=0);
     }
   };
 }
