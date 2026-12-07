@@ -1,4 +1,4 @@
-import {createWorldAtlas} from './world-atlas.js';
+import {createWorldAtlas} from './world-atlas.js?v=2';
 import {createMaryaDialogue} from './audio/marya-dialogue.js';
 import {createMasterStation,createScriptCommissionUI} from './quests/master-x.js?v=4';
 import {commissionItems} from './quests/script-commission.js?v=2';

@@ -18,7 +18,7 @@
 .atlas-sheet,.atlas-markers,.atlas-geography{position:absolute}
 .atlas-markers,.atlas-geography{inset:0;width:100%;height:100%}
 .atlas-markers{pointer-events:none}
-.atlas-frontier{filter:drop-shadow(0 0 3px #4ea3ca)}
+.atlas-islands image{filter:drop-shadow(0 2px 2px #092b40)}
 .atlas-routes{filter:drop-shadow(0 1px 2px #171e20)}
 #world-atlas .atlas-pin{pointer-events:auto;position:absolute;transform:translate(-50%,-50%);width:38px;height:38px;padding:7px;border-radius:50%;border:1.5px solid #e6d6a5;color:#fff0bf;background:#172e32;box-shadow:0 0 0 3px #0c242c99,0 4px 9px #07121e8c}
 .atlas-pin svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}

@@ -1,13 +1,13 @@
 // Coordinates on the illustrated 1200 × 675 world sheet, independent of island scene coordinates.
 const places = {
-  'island.dreamers': {x:100,y:562,icon:'M5 21V10l7-6 7 6v11h-4V11l-3-3-3 3v10z'},
-  'island.turtle': {x:225,y:461,icon:'M3 15c0-5 3-8 8-8s8 4 8 8zm3 0-2 4m10-4 2 4m3-7 2-2 2 1-1 3-3 1M7 12l3-3 4 1 2 3'},
-  'island.processor-lab': {x:374,y:578,icon:'M6 6h12v12H6z M9 9h6v6H9z M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3'},
-  'island.data-forge': {x:546,y:525,icon:'M2 9h20l-4 5h-5v3l4 3H7l3-3v-3H7z M12 6l2-3'},
-  'island.meteor-meadow': {x:769,y:451,icon:'M4 18l4-9 2 5 8-12-2 14 5-4-3 7-9 2z M10 17l5-8'},
-  'island.three-arches': {x:934,y:525,icon:'M2 20v-9q3-6 6 0v9-11q4-9 8 0v11-9q3-6 6 0v9'},
-  'island.discovery-garden': {x:1097,y:418,icon:'M12 21V9m0 7Q3 17 3 9q7 0 9 7zm0-3q0-8 9-9 0 8-9 9z'},
-  'island.master-x': {x:650,y:387,icon:'M4 4l16 16m-2-17-4 4 3 3 4-4q1 8-6 7L6 22l-3-3 9-9q-2-6 6-7z'},
+  'island.dreamers': {x:95,y:578,width:153,height:116,icon:'M5 21V10l7-6 7 6v11h-4V11l-3-3-3 3v10z'},
+  'island.turtle': {x:219,y:444,width:151,height:119,icon:'M3 15c0-5 3-8 8-8s8 4 8 8zm3 0-2 4m10-4 2 4m3-7 2-2 2 1-1 3-3 1M7 12l3-3 4 1 2 3'},
+  'island.processor-lab': {x:366,y:584,width:158,height:112,icon:'M6 6h12v12H6z M9 9h6v6H9z M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3'},
+  'island.data-forge': {x:548,y:505,width:163,height:124,icon:'M2 9h20l-4 5h-5v3l4 3H7l3-3v-3H7z M12 6l2-3'},
+  'island.meteor-meadow': {x:783,y:457,width:168,height:134,icon:'M4 18l4-9 2 5 8-12-2 14 5-4-3 7-9 2z M10 17l5-8'},
+  'island.three-arches': {x:948,y:566,width:144,height:102,icon:'M2 20v-9q3-6 6 0v9-11q4-9 8 0v11-9q3-6 6 0v9'},
+  'island.discovery-garden': {x:1102,y:421,width:150,height:126,icon:'M12 21V9m0 7Q3 17 3 9q7 0 9 7zm0-3q0-8 9-9 0 8-9 9z'},
+  'island.master-x': {x:624,y:343,width:129,height:94,icon:'M4 4l16 16m-2-17-4 4 3 3 4-4q1 8-6 7L6 22l-3-3 9-9q-2-6 6-7z'},
 };
 const routes = [
   ['island.dreamers','island.turtle'], ['island.turtle','island.processor-lab'],
@@ -22,30 +22,6 @@ const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
 function readVisits() {
   try {return Object.keys(places).filter(id=>localStorage.getItem(storageKey+'.'+id)==='1')}
   catch {return []}
-}
-
-// Trace one stepped perimeter around the union of the visited regions.
-function exploredRegion(visited) {
-  const step=10, columns=width/step, rows=Math.ceil(height/step);
-  const tiles=new Uint8Array(columns*rows);
-  const revealed=[...visited].map(id=>places[id]);
-  let fill='',edge='';
-  for(let row=0;row<rows;row++)for(let col=0;col<columns;col++){
-    const x=col*step,y=row*step;
-    const margin=1+.075*Math.sin(x*.041+y*.017)+.09*Math.cos(y*.052-x*.011);
-    if(revealed.some(p=>((x+5-p.x)/142)**2+((y+5-p.y)/93)**2<margin)){
-      tiles[row*columns+col]=1;
-      fill+='M'+x+' '+y+'h10v10h-10z';
-    }
-  }
-  for(let i=0;i<tiles.length;i++)if(tiles[i]){
-    const col=i%columns,x=col*step,y=Math.floor(i/columns)*step;
-    if(!tiles[i-columns])edge+='M'+x+' '+y+'h10';
-    if(!tiles[i+columns])edge+='M'+x+' '+(y+step)+'h10';
-    if(col===0 || !tiles[i-1])edge+='M'+x+' '+y+'v10';
-    if(col===columns-1 || !tiles[i+1])edge+='M'+(x+step)+' '+y+'v10';
-  }
-  return {fill,edge};
 }
 
 export function createWorldAtlas(dialog,locations){
@@ -93,9 +69,8 @@ export function createWorldAtlas(dialog,locations){
     for(const button of markers.children)button.setAttribute('aria-pressed',String(button.dataset.place===id));
   }
   function render(){
-    const region=exploredRegion(visited);
-    find('#atlas-reveal').setAttribute('d',region.fill);
-    find('.atlas-frontier').setAttribute('d',region.edge);
+    const islands=find('.atlas-islands');
+    islands.replaceChildren();
     let links='';
     for(const [a,b] of routes){
       if(!visited.has(a) || !visited.has(b))continue;
@@ -106,10 +81,19 @@ export function createWorldAtlas(dialog,locations){
     markers.replaceChildren();
     for(const [id,p] of Object.entries(places)){
       if(!visited.has(id))continue;
+      const island=document.createElementNS('http://www.w3.org/2000/svg','image');
+      island.dataset.island=id;
+      island.setAttribute('href','assets/atlas/'+id.slice('island.'.length)+'.webp');
+      island.setAttribute('x',p.x-p.width/2);
+      island.setAttribute('y',p.y-p.height/2);
+      island.setAttribute('width',p.width);
+      island.setAttribute('height',p.height);
+      island.setAttribute('preserveAspectRatio','none');
+      islands.append(island);
       const button=document.createElement('button');
       button.type='button';button.dataset.place=id;button.className='atlas-pin';
       if(fresh.has(id))button.classList.add('atlas-new');
-      button.style.left=(p.x/width*100)+'%';button.style.top=(p.y/height*100)+'%';
+      button.style.left=(p.x/width*100)+'%';button.style.top=((p.y+p.height*.24)/height*100)+'%';
       button.setAttribute('aria-label',names.get(id)+(id===current?' · Вы здесь':''));
       if(id===current)button.setAttribute('aria-current','location');
       button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+p.icon+'"/></svg><span></span>';
@@ -149,7 +133,6 @@ export function createWorldAtlas(dialog,locations){
     visit,
     open(){
       for(const id of readVisits())visited.add(id);
-      find('#atlas-terrain').setAttribute('href','assets/atlas/terrain.webp');
       zoom=1;panX=panY=0;dialog.showModal();layout();render();
       find('.atlas-close').focus({preventScroll:true});
     },
