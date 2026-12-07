@@ -1,3 +1,4 @@
+import {createWorldAtlas} from './world-atlas.js';
 import {createMaryaDialogue} from './audio/marya-dialogue.js';
 import {createMasterStation,createScriptCommissionUI} from './quests/master-x.js?v=3';
 import {commissionItems} from './quests/script-commission.js?v=2';
@@ -90,6 +91,22 @@ function pauseForScanMenu(){
   panel.input.clear();
   dragging = jumpRequested = false;
 }
+const atlasDialog=$('#world-atlas');
+const atlas=createWorldAtlas(atlasDialog,LOCATIONS);
+let atlasPointer=false;
+function openAtlas(){
+  if(modalOpen() || !$('#welcome').classList.contains('hidden'))return;
+  atlasPointer=document.pointerLockElement===renderer.domElement;
+  scanner?.cancel();processorLab?.wall.cancel();pauseForScanMenu();atlas.open();
+}
+function closeAtlas(){
+  atlasDialog.close();
+  if(atlasPointer)renderer.domElement.requestPointerLock?.()?.catch(()=>{});
+  atlasPointer=false;
+}
+$('#atlas-open').onclick=openAtlas;
+atlasDialog.querySelector('.atlas-close').onclick=closeAtlas;
+atlasDialog.addEventListener('cancel',e=>{e.preventDefault();closeAtlas()});
 const skillList = $('#skill-list');
 const skillChoices = [...skillList.querySelectorAll('[data-skill]')];
 const skillStorageKey = 'kub.special-skill.v1.' + character.profile.id;
@@ -271,7 +288,7 @@ const maryaDialogue=createMaryaDialogue(fieldDialog);
 fieldDialog.querySelector('.paths-heading button').onclick=()=>fieldDialog.close();
 const restartDialog=$('#restart-dialog');
 let restartStage=null, extraDialog=null;
-function modalOpen(includeReturn=true){return (includeReturn && playerReturn?.active)||journalDialog.open||fieldDialog.open||skillList.open||scanDialog.open||extraDialog?.open||restartDialog.open||customizer.isOpen()||panel.isOpen()}
+function modalOpen(includeReturn=true){return (includeReturn && playerReturn?.active)||atlasDialog.open||journalDialog.open||fieldDialog.open||skillList.open||scanDialog.open||extraDialog?.open||restartDialog.open||customizer.isOpen()||panel.isOpen()}
 
 const messageBox=$('#message');
 let messageTimer;
@@ -355,6 +372,7 @@ function enterIsland(next) {
   if (stage === next) return;
   if (stage) unloadIsland();
   stage = next;
+  atlas.visit(stage.locationId);
   island.name = stage.locationId;
   animateTerrain=buildIslandTerrain(LOCATIONS[stage.index], stage.index, island, geo, box, solids, cameraObstacles);
   trunks=solids.filter(mesh=>mesh.name==='island-tree-trunk' || mesh.name==='tree-trunk');
@@ -634,7 +652,7 @@ function goToIsland(index, message){
 }
 $('#portal-go').onclick=()=>{if(!modalOpen())travel()};
 document.querySelectorAll('.slot').forEach((s,i)=>{s.setAttribute('role','button');s.tabIndex=0;s.setAttribute('aria-label',MATERIAL_NAMES[i]);s.title=MATERIAL_NAMES[i]+' · '+BUILD_MATERIALS[i].description;s.onclick=()=>select(i);s.onkeydown=e=>{if(e.code==='Enter'||e.code==='Space'){e.preventDefault();e.stopPropagation();select(i)}}});function toggle(){third=!third;followState=createFollowState()}
-$('#play').onclick=()=>{ $('#welcome').classList.add('hidden');panel.start();announceLocation('Маленький остров. Безграничные возможности.');renderer.domElement.requestPointerLock?.()};renderer.domElement.onclick=()=>{if(skipWallClick){skipWallClick=false;return}if(!modalOpen()&&!document.pointerLockElement&&$('#welcome').classList.contains('hidden'))renderer.domElement.requestPointerLock?.()};document.addEventListener('pointerlockerror',()=>notify('Захват мыши недоступен: удерживай мышь для обзора.'));
+$('#play').onclick=()=>{ $('#welcome').classList.add('hidden');$('#atlas-open').hidden=false;panel.start();announceLocation('Маленький остров. Безграничные возможности.');renderer.domElement.requestPointerLock?.()};renderer.domElement.onclick=()=>{if(skipWallClick){skipWallClick=false;return}if(!modalOpen()&&!document.pointerLockElement&&$('#welcome').classList.contains('hidden'))renderer.domElement.requestPointerLock?.()};document.addEventListener('pointerlockerror',()=>notify('Захват мыши недоступен: удерживай мышь для обзора.'));
 
 let dragging=false, skipWallClick=false;
 const centerAim=new THREE.Vector2(), wallPointer=new THREE.Vector2(), wallCaster=new THREE.Raycaster();
@@ -704,6 +722,12 @@ document.addEventListener('mouseup',e=>{
 renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('mousemove',e=>{if(processorLab?.wall.holding && !document.pointerLockElement)wallRay(e);if(mouseControlsCamera()){yaw-=e.movementX*.003;pitch=THREE.MathUtils.clamp(pitch+e.movementY*.003,-.7,1.1)}});
 addEventListener('keydown',e=>{
   if(playerReturn.active || !$('#welcome').classList.contains('hidden'))return;
+  if(e.code==='KeyM'){
+    if(e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.target?.closest?.('input,textarea,select,[contenteditable]'))return;
+    if(atlasDialog.open){e.preventDefault();closeAtlas()}
+    else if(!modalOpen()){e.preventDefault();openAtlas()}
+    return;
+  }
   if(e.code==='KeyP'){
     if(e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.isComposing||e.target?.closest?.('input,textarea,select,[contenteditable]'))return;
     if(customizer.isOpen()){e.preventDefault();customizer.close()}
@@ -974,6 +998,7 @@ extraDialog = installCheatMenu({
   async reset() {
     await scanStore.change(save => {save.coins=0});
     if(bag.loadouts.build.tool==='wood-axe')bag.equip('build','tool','wand');
+    atlas.reset();
     order={};
     stages = LOCATIONS.map((_, index) => createStage(index));
     Object.assign(forgeState, createForgeState());
