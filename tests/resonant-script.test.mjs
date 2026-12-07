@@ -44,3 +44,27 @@ test('aim, landing, visible tiles and damage agree across the full Resonance ran
   const center=island.getObjectByName('player-script-field').localToWorld(new T.Vector3(0,0,1.5));
   assert.ok(center.length()<1e-8,'aiming between the follow camera and the player casts at their feet');
 });
+
+test('only Resonance blooms on impact, slows for reduced motion and clears before a sample cast',t=>{
+  t.mock.method(T.TextureLoader.prototype,'load',()=>new T.Texture());
+  const island=new T.Group(),weapon=createPlayerScript(island),player=new T.Object3D();
+  const stage={center:0,walkHalfWidth:12,walkHalfDepth:12};
+  const hand=new T.Vector3(0,1.3,0);
+  const ray=new T.Raycaster(hand,new T.Vector3(0,-1,-3).normalize());
+  const cast=id=>weapon.cast(id,ray,player,stage,hand,()=>{});
+  cast(RESONANT);
+  const fog=island.getObjectByName('resonance-boiling-fog'),u=fog.material.uniforms;
+  weapon.tick(.71,false);assert.equal(fog.visible,false);
+  weapon.tick(.04,false);assert.equal(fog.visible,true);
+  const early=u.spread.value;
+  weapon.tick(.8,false);assert.ok(u.spread.value>early && u.drift.value>0);
+  assert.equal(island.getObjectByName('contact-plates').visible,false);
+  weapon.tick(2,true);assert.equal(u.drift.value,0);
+  weapon.tick(3.9,false);assert.ok(u.fade.value>0 && u.fade.value<1);
+  weapon.tick(3,false);assert.equal(fog.visible,false);
+  assert.ok(cast(SCRIPT));weapon.tick(1,false);
+  assert.equal(fog.visible,false);
+  assert.equal(island.getObjectByName('contact-plates').visible,true);
+  weapon.tick(10,false);assert.ok(cast(RESONANT));
+  assert.deepEqual(island.getObjectsByProperty('name',fog.name),[fog]);
+});

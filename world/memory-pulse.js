@@ -35,7 +35,7 @@ export function buildMemoryPulse(parent,maxRows=pulse.rows){
   const trail=new T.InstancedMesh(new T.OctahedronGeometry(.058),mint,6);
   trail.frustumCulled=false;field.add(trail);
   const pose=new T.Object3D();
-  function update(since,start,reduced,hold=pulse.hold,rows=pulse.rows){
+  function update(since,start,reduced,hold=pulse.hold,rows=pulse.rows,mistGround=false){
     const u=since/pulse.flight,after=since-pulse.flight;
     orb.visible=u<1;trail.visible=orb.visible && !reduced;
     if(orb.visible){
@@ -49,6 +49,8 @@ export function buildMemoryPulse(parent,maxRows=pulse.rows){
       }
       if(trail.visible)trail.instanceMatrix.needsUpdate=true;
     }
+    lamps.visible=!mistGround;
+    if(mistGround){plates.visible=rims.visible=false;return}
     const remaining=hold-after;
     rims.visible=plates.visible=after>=0;
     const closing=reduced?1:ease(after/.22)*ease(remaining/.28);

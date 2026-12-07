@@ -1,7 +1,7 @@
 import {createMasterStation,createScriptCommissionUI} from './quests/master-x.js?v=2';
 import {commissionItems} from './quests/script-commission.js?v=2';
 import {isScript} from './catalog/script-weapon.js?v=2';
-import {createPlayerScript} from './world/player-script.js?v=2';
+import {createPlayerScript} from './world/player-script.js?v=3';
 import { TK501_NAME } from './catalog/tk-501.js';
 import { createPlayerReturn } from './world/player-return.js';
 import { hoverPickup } from './world/pickup-hover.js';
@@ -26,7 +26,7 @@ import { buildIslandTerrain } from './world/island-terrain.js?v=13';
 import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=10';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=11';
-import { equipGatheringWand } from './gathering-wand.js?v=36';
+import { equipGatheringWand } from './gathering-wand.js?v=37';
 import { createPlayerPanel } from './player-panel.js?v=48';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
