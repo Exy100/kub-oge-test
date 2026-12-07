@@ -1,6 +1,8 @@
+import {buildFabricator} from './master-fabricator.js';
 import * as T from '../vendor/three.module.js';
 import {createCharacter} from '../character.js?v=20';
 import {DEFAULT_APPEARANCE} from '../appearance.js?v=12';
+import {buildMasterHouse,DECK_HEIGHT} from './master-house.js';
 import {createQuestMark} from './quest-mark.js';
 
 function fitGlasses(head,brass){
@@ -36,54 +38,92 @@ function fitGlasses(head,brass){
     [inner*.55,.028,depth-.003],[inner,.020,depth]]);
 }
 
+function dressMaster(body){
+  const fleece=new T.MeshStandardMaterial({color:0x222426,roughness:1});
+  const rib=new T.MeshStandardMaterial({color:0x303235,roughness:.96});
+  for(const name of ['backpack','pack-strap','scarf','shirt','zipper','pocket','pocket-flap','pocket-button','belt','buckle']){
+    for(const part of body.getObjectsByProperty('name',name))part.removeFromParent();
+  }
+  // Give the neck room above the folded fabric, including when the master looks down.
+  body.getObjectByName('head').position.y+=.12;
+  const neck=body.getObjectByName('neck');
+  neck.position.y+=.043;neck.scale.y+=.095;
+  const torso=body.getObjectByName('jacket');
+  torso.material=fleece;
+  torso.scale.set(.54,.50,.35);
+  const hem=body.getObjectByName('jacket-hem');
+  hem.material=rib;
+  hem.scale.set(.51,.065,.34);
+  for(const shoulder of body.getObjectsByProperty('name','shoulder')){
+    const sleeve=shoulder.getObjectByName('sleeve');
+    sleeve.material=fleece;sleeve.scale.set(.22,.27,.265);
+    shoulder.getObjectByName('sleeve-seam').visible=false;
+    const lower=shoulder.getObjectByName('forearm');
+    lower.material=fleece;lower.scale.set(.19,.21,.22);
+    const cuff=shoulder.getObjectByName('cuff');
+    cuff.material=rib;cuff.position.y=-.185;
+  }
+  // The folded rim stands away from the nape; the lower fabric settles broadly across the shoulders.
+  const rings=[
+    [.110,.130,.028,1.318,.060], [.173,.190,.040,1.349,.025],
+    [.210,.204,.051,1.331,.032], [.222,.204,.050,1.302,.046],
+    [.216,.168,.091,1.279,.067], [.190,.122,.107,1.240,.084],
+    [.143,.080,.131,1.192,.064], [.090,.045,.141,1.162,.027],
+    [.065,.027,.143,1.158,.012],
+  ];
+  const vertices=[],indices=[],sides=20;
+  for(const [rx,rz,z,y,drop] of rings){
+    for(let i=0;i<sides;i++){
+      const angle=i*2*Math.PI/sides,back=Math.cos(angle);
+      vertices.push(rx*Math.sin(angle),y-drop*(back+1)/2,z+rz*back);
+    }
+  }
+  for(let row=0;row<rings.length-1;row++)for(let i=0;i<sides;i++){
+    const a=row*sides+i,b=row*sides+(i+1)%sides;
+    indices.push(a,a+sides,b,b,a+sides,b+sides);
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  geometry.setIndex(indices);geometry.computeVertexNormals();
+  const fold=new T.MeshStandardMaterial({color:0x3d4143,roughness:1});
+  const ringIndices=sides*6;
+  geometry.addGroup(0,ringIndices*2,0);
+  geometry.addGroup(ringIndices*2,indices.length-ringIndices*2,1);
+  const hood=new T.Mesh(geometry,[fold,rib]);
+  hood.position.set(0,-.052,.012);
+  hood.name='hood';hood.castShadow=hood.receiveShadow=true;body.add(hood);
+  for(const side of [-1,1]){
+    const cord=new T.Mesh(torso.geometry,rib);
+    cord.scale.set(.014,.095,.016);cord.position.set(side*.060,1.213,-.180);
+    cord.rotation.z=-side*.10;body.add(cord);
+  }
+}
+
 export function buildMasterBench(island,box,center){
   const master=createCharacter({...DEFAULT_APPEARANCE,hair:2,palette:2,eyes:3});
   const npc=master.root;
-  npc.name='master-x';npc.position.set(center-1.15,0,-1.8);npc.rotation.y=Math.PI-.22;
+  npc.name='master-x';npc.position.set(center-.95,DECK_HEIGHT,-4.16);npc.rotation.y=Math.PI+.54;
   island.add(npc);
-  const coat=new T.MeshStandardMaterial({color:0x304957,roughness:.87});
-  for(const node of npc.getObjectsByProperty('name','jacket'))node.material=coat;
   const head=npc.getObjectByName('head'),body=npc.getObjectByName('body');
+  dressMaster(body);
   const brass=new T.MeshStandardMaterial({color:0xcda36b,metalness:.5,roughness:.35});
   fitGlasses(head,brass);
   for(const side of [-1,1]){
     const badge=new T.Mesh(new T.BoxGeometry(.025,.115,.015),brass);
-    badge.position.set(-.154,1.15,-.227);badge.rotation.z=side*.65;body.add(badge);
+    badge.position.set(-.154,1.15,-.181);badge.rotation.z=side*.65;body.add(badge);
   }
   const mark=createQuestMark();mark.position.y=2.25;mark.scale.setScalar(.48);npc.add(mark);
   const metal=0x334a51, trim=0xbfa377, light=0x83dac6;
   const part=(x,y,z,w,h,d,c,solid=false)=>box(center+x,y,z,w,h,d,c,solid);
-  part(.4,.05,-2.3,5.9,.1,3.8,metal);
-  part(1,.88,-2.1,2.65,.16,1.15,metal,true);
-  for(const x of [-.1,2.1])part(x,.43,-2.1,.19,.86,.9,trim,true);
-  part(1,1.42,-2.58,2.6,.91,.14,metal,true);
-  for(let row=0;row<3;row++)for(let col=0;col<3;col++)
-    part(.55+col*.45,1.16+row*.25,-2.49,.38,.20,.04,light);
-  for(const x of [-3.9,4.4]){
-    part(x,1.55,-3.6,.36,3.1,.46,metal,true);part(x,2.58,-3.34,.20,.8,.04,light);
-  }
-  part(.25,3.23,-3.6,8.7,.26,.7,metal);
-  part(.25,3.08,-3.32,8,.05,.08,trim);
-  // A tiled instrument wall frames the bench and keeps the test area open on the left.
-  for(let i=0;i<3;i++)part(-2.4+i*2.65,1.6,-3.72,2.58,2.85,.12,0x4d6866,true);
-  for(const z of [-3.78,-3.38])part(.25,3.32,z,8.75,.16,.16,trim);
-  for(const tilt of [-.70,.70]){
-    const slash=part(-2.7,2.12,-3.62,.10,1.15,.05,light);slash.rotation.z=tilt;
-  }
-  // A shielded equipment rack and its three removable modules.
-  part(3.15,.79,-2.34,.95,1.55,.86,metal,true);
-  for(let i=0;i<3;i++){
-    const y=.34+i*.46;
-    part(3.15,y,-1.89,.83,.36,.06,0x718986);
-    part(2.89,y,-1.84,.11,.07,.03,light);
-    part(3.31,y,-1.84,.23,.05,.03,trim);
-  }
-  part(1.7,1.01,-1.85,.56,.08,.4,0x77664f);
-  const sample=new T.Mesh(new T.OctahedronGeometry(.16),new T.MeshStandardMaterial({
-    color:0xa590d7,metalness:.28,roughness:.3,emissive:0x3a2553}));
-  sample.position.set(center+1.7,1.18,-1.85);sample.rotation.z=.17;island.add(sample);
-  for(let i=0;i<3;i++)part(.05+i*.17,1.0,-1.8,.11,.045,.20,i===1?trim:light);
-  for(let i=0;i<4;i++)part(0,.023,3.4-i*.85,1.4,.046,.55,0x778a81);
+  const house=buildMasterHouse(island,box,center);
+  const bench=(x,y,z,w,h,d,c,solid=false)=>part(x,DECK_HEIGHT+y,z,w,h,d,c,solid);
+  bench(.48,.89,-5.38,2.85,.16,1.05,house.worktop,true);
+  for(const x of [-.80,1.76])bench(x,.41,-5.38,.18,.82,.91,metal,true);
+  bench(.40,1.30,-5.65,1.15,.64,.12,metal);
+  const screen=bench(.40,1.32,-5.57,.92,.45,.045,light);
+  for(const [x,width] of [[.13,.23],[.44,.29],[.72,.13]])
+    bench(x,1.34,-5.544,width,.035,.022,trim);
+  const machine=buildFabricator(island,bench,center,DECK_HEIGHT,npc,screen);
   // A separate practice surface leaves both the bench and the portal approaches clear.
   const pads=[];
   for(let row=0;row<3;row++)for(let col=0;col<3;col++){
@@ -93,7 +133,7 @@ export function buildMasterBench(island,box,center){
   }
   pads.forEach(pad=>{pad.name='script-test-pad'});
   let remaining=0;
-  return {position:npc.position,mark,
+  return {position:npc.position,floor:house.floor,mark,cube:machine.cube,aimedAtCube:machine.aimedAtCube,
     hit(contains,hold){
       let hits=0;
       for(const pad of pads){
@@ -103,7 +143,9 @@ export function buildMasterBench(island,box,center){
       }
       remaining=hold;return hits;
     },
-    tick(dt){
+    tick(dt,player,order){
+      machine.update(order);
+      house.track(player,dt);
       if(remaining<=0)return;
       remaining-=dt;
       if(remaining<=0)for(const pad of pads)pad.material.color.setHex(0x518180);

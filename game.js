@@ -1,9 +1,9 @@
 import {createWorldAtlas} from './world-atlas.js?v=2';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=2';
-import {createMasterStation,createScriptCommissionUI} from './quests/master-x.js?v=5';
-import {commissionItems} from './quests/script-commission.js?v=2';
+import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=7';
+import {commissionItems} from './quests/script-commission.js?v=3';
 import {isScript,RESONANT} from './catalog/script-weapon.js?v=3';
-import {createPlayerScript} from './world/player-script.js?v=3';
+import {createPlayerScript} from './world/player-script.js?v=5';
 import { TK501_NAME } from './catalog/tk-501.js';
 import { createPlayerReturn } from './world/player-return.js';
 import { hoverPickup } from './world/pickup-hover.js';
@@ -28,11 +28,11 @@ import { buildIslandTerrain } from './world/island-terrain.js?v=13';
 import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=10';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=12';
-import { equipGatheringWand } from './gathering-wand.js?v=37';
-import { createPlayerPanel } from './player-panel.js?v=49';
+import { equipGatheringWand } from './gathering-wand.js?v=38';
+import { createPlayerPanel } from './player-panel.js?v=50';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
-import { createPhysicsState, movePlayer } from './physics.js?v=5';
+import { createPhysicsState, movePlayer } from './physics.js?v=6';
 import { createForge } from './forge.js?v=45';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
@@ -337,6 +337,7 @@ function unloadIsland() {
       if(material===timber)continue;
       if (!mats.includes(material)) resources.add(material);
       if (material.map) resources.add(material.map);
+      if (material.emissiveMap) resources.add(material.emissiveMap);
       if (material.bumpMap) resources.add(material.bumpMap);
       if (material.matcap) resources.add(material.matcap);
     }
@@ -403,7 +404,7 @@ function enterIsland(next) {
   if(site || stage.index===masterIndex){
     commission=createScriptCommissionUI({order,bag,dialog:fieldDialog,playLine:(name,cue)=>maryaDialogue.play(name,true,cue),pause:pauseForScanMenu,changed:()=>{refreshStrike();update()},notify,
       depart:()=>goToIsland(masterIndex,'Мастер Икс ждёт у испытательного стенда.')});
-    if(stage.index===masterIndex)masterStation=createMasterStation({island,box,stage,order,player,open:commission.bench});
+    if(stage.index===masterIndex)masterStation=createMasterStation({island,box,stage,order,player,open:commission.bench,onHouseVisit:panel.houseRemark,bag,onCollect,changed:()=>{refreshStrike();update()},notify});
   }
   if(site){
     runeSealVoice??=loadSound('marya-rune-seal.wav');
@@ -522,6 +523,8 @@ function releaseStaffPulse(){
 function currentQuestBrief() {
   if(masterStation){
     if(order.finished)return 'Скрипт «Резонанс» собран. Испытай его в режиме боя.';
+    if(order.work==='machining')return 'Мастер настраивает станок. Подожди у стола.';
+    if(order.work==='ready')return 'Наведи жезл сбора на куб на столе и нажми ЛКМ.';
     if(!order.received)return 'Марья ждёт на Метеоритной поляне. Вернись к ней за образцами.';
     return 'Передай Мастеру Икс Скрипт и осколок для сборки.';
   }
@@ -595,7 +598,7 @@ function update(){
   diagram.style.display=meadow || masterStation?'none':'';
   if(masterStation){
     $('#quest-action').textContent=currentQuestBrief();
-    $('#count').textContent=order.finished?'Готово':'Ожидает образцы';
+    $('#count').textContent=order.finished?'Готово':order.work==='ready'?'Куб на столе':order.work?'Настройка':'Ожидает образцы';
     $('.progress-label > span').textContent='Сборка резонатора';
   }
   if(meadow){
@@ -794,6 +797,7 @@ function act(button){
   if(panel.isBattle()){notify('Для строительства нажми L / Д или C + V.');return}
   if (button===0 && scanner?.interact('collect',bag.loadouts.build.tool)) return;
   ray.setFromCamera(new THREE.Vector2(),camera);
+  if(button===0 && masterStation?.collect(ray,bag.loadouts.build.tool,solids))return;
   if(button===0 && bag.loadouts.build.tool==='wand' && meadowDefense?.plastic.take(ray,solids,cameraObstacles)){
     character.react();update();return;
   }
@@ -947,7 +951,7 @@ if(showingGift){workshop.frameGift();player.visible=false}
 signalStation?.tick(dt,active,reducedHandMotion.matches);
 meadowDefense?.tick(dt,active && !document.hidden,reducedHandMotion.matches);
 if(playerReturn.active)player.visible=false;
-masterStation?.tick(active,dt);
+masterStation?.tick(active && !document.hidden,dt);
 if(active)playerScript?.tick(dt,reducedHandMotion.matches);
 meteorJournal?.tick(active && !document.hidden,dt,reducedHandMotion.matches,previousX!==player.position.x || previousZ!==player.position.z);
 processorLab?.tick(active,dt,reducedHandMotion.matches);
@@ -999,6 +1003,7 @@ extraDialog = installCheatMenu({
     await scanStore.change(save => {save.coins=0});
     if(bag.loadouts.build.tool==='wood-axe')bag.equip('build','tool','wand');
     atlas.reset();
+    resetHouseVisit();
     order={};
     stages = LOCATIONS.map((_, index) => createStage(index));
     Object.assign(forgeState, createForgeState());

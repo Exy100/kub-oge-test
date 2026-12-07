@@ -25,12 +25,13 @@ export function buildMemoryPulse(parent,maxRows=pulse.rows){
   plates.receiveShadow=true;
   const lamps=array('contact-indicators',new T.PlaneGeometry(.35,.065).rotateX(-Math.PI/2),
     new T.MeshBasicMaterial({color:0x9fffd5}));
-  const orb=new T.Mesh(new T.IcosahedronGeometry(.22,1),new T.MeshStandardMaterial({
+  const orb=new T.Group();
+  const shell=new T.Mesh(new T.IcosahedronGeometry(.22,1),new T.MeshStandardMaterial({
     color:0x204a43,metalness:.35,roughness:.34,flatShading:true}));
-  orb.name='memory-core';field.add(orb);
+  orb.name='memory-core';orb.add(shell);field.add(orb);
   const band=new T.TorusGeometry(.245,.023,5,32), mint=new T.MeshBasicMaterial({color:0x9effbf});
   for(const angle of [-.76,.76]){
-    const hoop=new T.Mesh(band,mint);hoop.rotation.set(angle,.35,angle*.3);orb.add(hoop);
+    const hoop=new T.Mesh(band,mint);hoop.rotation.set(angle,.35,angle*.3);shell.add(hoop);
   }
   const trail=new T.InstancedMesh(new T.OctahedronGeometry(.058),mint,6);
   trail.frustumCulled=false;field.add(trail);
@@ -72,7 +73,7 @@ export function buildMemoryPulse(parent,maxRows=pulse.rows){
     }
     for(const mesh of [rims,plates,lamps])mesh.instanceMatrix.needsUpdate=true;
   }
-  return {field,update};
+  return {field,update,projectile:orb,shell};
 }
 
 // One bevelled brass jaw and inset status lens, shared across all ten wrists.

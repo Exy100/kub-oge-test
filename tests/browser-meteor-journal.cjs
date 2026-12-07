@@ -61,9 +61,16 @@ const {chromium} = require('playwright');
         window.litPads=()=>island.getObjectsByProperty('name','script-test-pad').filter(p=>p.material.color.getHex()===0xa9e7cd).length;
         window.approachContact=name=>{
           const p=island.getObjectByName(name).position;
-          player.position.set(p.x,0,p.z+1.4);advance(1);
+          player.position.set(p.x,p.y,p.z+1.4);advance(1);
         };
         window.commissionBag=()=>bag.items().filter(i=>['weapon.marya-script','meteor-shard','weapon.resonant-script'].includes(i.id)).map(i=>i.id);
+        window.aimAtReward=()=>{
+          const cube=island.getObjectByName('resonance-pickup');
+          const point=cube.position;
+          player.position.set(point.x,2.4,point.z+1.35);
+          third=false;yaw=0;pitch=Math.atan2(player.position.y+1.5-point.y,1.35);
+          advance(1);return cube.visible;
+        };
         window.equipSample=()=>{if(!bag.equip('battle','weapon','weapon.marya-script'))throw Error('missing sample');refreshStrike()};
         window.aimScriptAtRobot=()=>{
           freshFight();
@@ -685,10 +692,12 @@ const {chromium} = require('playwright');
     await page.evaluate(()=>approachContact('master-x'));
     await page.keyboard.press('KeyE');
     await work.getByRole('button',{name:'Передать образцы мастеру'}).click();
+    assert.ok(!await work.isVisible());
+    assert.deepEqual(await page.evaluate(()=>commissionBag()),[]);
+    await page.evaluate(()=>advance(105,false));
+    assert.ok(await page.evaluate(()=>aimAtReward()));
+    await page.evaluate(()=>tryPickup());
     assert.deepEqual(await page.evaluate(()=>commissionBag()),['weapon.resonant-script']);
-    assert.match(await work.locator('h2').innerText(),/добавлен в рюкзак/);
-    await work.getByRole('button',{name:'Завершить разговор'}).click();
-    await page.evaluate(()=>advance(125,false));
     await practice(7,9);
     assert.equal(await page.evaluate(()=>mistLandings.length),1,'one cue throughout the seven-second field');
     await page.evaluate(()=>advance(260,false));

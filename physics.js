@@ -41,6 +41,26 @@ function sweep(position, axis, delta, solids, limits) {
   return Math.abs(end - (start + delta)) > EPSILON;
 }
 
+// Only the shallow, explicitly marked stair treads allow walking up a riser.
+function walkAxis(position,state,axis,delta,solids,limits){
+  const target=position[axis]+delta;
+  if(!sweep(position,axis,delta,solids,limits) || !state.grounded)return;
+  const next={x:position.x,y:position.y,z:position.z,[axis]:target};
+  for(const tread of solids){
+    if(!tread.userData?.stair || !overlaps(next,tread,'x') || !overlaps(next,tread,'z'))continue;
+    const top=bounds(tread,'y')[1],rise=top-position.y;
+    if(rise<=EPSILON || rise>.22)continue;
+    next.y=top;
+    const blocked=solids.some(box=>overlaps(next,box,'x') && overlaps(next,box,'y') && overlaps(next,box,'z'));
+    if(!blocked){
+      position.y=top;
+      sweep(position,axis,target-position[axis],solids,limits);
+      return;
+    }
+    next.y=position.y;
+  }
+}
+
 export function createPhysicsState() {
   return { velocity: 0, grounded: true };
 }
@@ -58,8 +78,8 @@ export function movePlayer(position, state, { dt, vx = 0, vz = 0, jump = false, 
   const steps = Math.ceil(duration / (1 / 120));
   const step = duration / steps;
   for (let i = 0; i < steps; i++) {
-    sweep(position, 'x', vx * step, solids, limits);
-    sweep(position, 'z', vz * step, solids, limits);
+    walkAxis(position, state, 'x', vx * step, solids, limits);
+    walkAxis(position, state, 'z', vz * step, solids, limits);
     state.velocity -= 16 * step;
     if (sweep(position, 'y', state.velocity * step, solids, limits)) state.velocity = 0;
     state.grounded = state.velocity <= 0 && supported(position, solids);

@@ -2,7 +2,7 @@ import {SCRIPT,RESONANT,SHARD} from '../catalog/script-weapon.js?v=2';
 
 export function commissionItems(order){
   if(order.finished)return [{id:RESONANT,quantity:1}];
-  return order.received?[{id:SCRIPT,quantity:1},{id:SHARD,quantity:1}]:[];
+  return order.received && !order.work?[{id:SCRIPT,quantity:1},{id:SHARD,quantity:1}]:[];
 }
 
 export function acceptSamples(order,bag){
@@ -14,10 +14,21 @@ export function acceptSamples(order,bag){
   return true;
 }
 
-export function assembleResonance(order,bag){
-  if(!order.received || order.finished)return false;
-  const equipped=bag.loadouts.battle.weapon===SCRIPT;
+export function beginAssembly(order,bag){
+  if(!order.received || order.work || order.finished)return false;
+  order.restoreWeapon=bag.loadouts.battle.weapon===SCRIPT;
+  if(order.restoreWeapon)bag.equip('battle','weapon',null);
+  order.work='machining';
+  order.workTime=0;
+  return true;
+}
+
+export function takeResonance(order,bag){
+  if(order.work!=='ready' || order.finished || !bag.canStore(RESONANT))return false;
   order.finished=true;
-  if(equipped)bag.equip('battle','weapon',RESONANT);
+  delete order.work;
+  delete order.workTime;
+  if(order.restoreWeapon && !bag.loadouts.battle.weapon)bag.equip('battle','weapon',RESONANT);
+  delete order.restoreWeapon;
   return true;
 }
