@@ -603,11 +603,18 @@ body:has(#wall-sample:not([hidden])) .bottom > :not(#wall-sample):not(#message) 
 
 .commission-action{border-radius:8px;background:#dce9df;color:#234e45;padding:.65em .95em;margin:.24em;font-weight:650}
 .commission-action:first-of-type{background:#245c50;color:#fff}
-.commission-samples{padding:1em;border:1px solid #9cbcae;border-radius:10px;color:#406851}
-
-.commission-samples{display:flex;flex-wrap:wrap;gap:.9em}
-.commission-shard{color:#634591}
-@media(prefers-reduced-motion:no-preference){
-  .commission-shard{animation:crystal-response 1.3s ease-out 1}
-  @keyframes crystal-response{35%{color:#8457ca;text-shadow:0 0 8px #b691f0}}
+.bag-details .bag-shard-preview { float: right; width: 54px; height: 58px; object-fit: contain; margin: 0 0 5px 10px; }
+.commission-samples { overflow: hidden; max-width: 400px; margin: .7em auto; border: 1px solid #9cbcae; border-radius: 10px; background: #e4e9db; }
+.commission-handoff { display: block; width: 100%; height: auto; aspect-ratio: 370 / 142; background: radial-gradient(ellipse at 62% 47%, #f4efdc, #cfdccf); }
+.commission-captions { display: grid; grid-template-columns: 57% 43%; text-align: center; padding: .4em; color: #294b43; font-size: .88em; }
+.commission-vein { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .commission-hand { animation: present-meteor-shard .8s cubic-bezier(.2,.7,.2,1) both; }
+  .commission-vein { stroke-dasharray: .25 1.3; animation: meteor-shard-response .8s .63s ease-out both; }
+  @keyframes present-meteor-shard { from { transform: translate(-40px, 12px); } to { transform: translate(0); } }
+  @keyframes meteor-shard-response {
+    0% { stroke-dashoffset: .25; opacity: 0; }
+    18%, 70% { opacity: 1; }
+    100% { stroke-dashoffset: -1; opacity: 0; }
+  }
 }

@@ -17,8 +17,20 @@ export function createScriptCommissionUI({order,bag,dialog,playLine,pause,change
       page('Марья · образец с поляны','«Ты прикрыл меня, теперь держи мой запасной Скрипт. Видишь, как осколок светится рядом с ядром? Мастер Икс разбирается в боевых программах и их защите. Покажи ему оба».');
       playLine('marya-samples');
       const samples=document.createElement('div');samples.className='commission-samples';
-      samples.innerHTML='<span>⬡ Скрипт Марьи</span><span class="commission-shard">◈ Осколок метеорита</span>';body.append(samples);
-      button('Принять оба предмета',()=>{
+      samples.innerHTML=`<svg class="commission-handoff" viewBox="0 0 370 142" role="img"
+        aria-label="Марья подносит осколок к ядру Скрипта. По жилке пробегает сиреневый свет.">
+        <ellipse cx="264" cy="101" rx="40" ry="4" fill="#39463f" opacity=".12"/>
+        <image href="./assets/meteor/script-sample-core.webp" x="226" y="12" width="76" height="76"/>
+        <g class="commission-hand">
+          <svg x="-23" y="19" width="246" height="123" viewBox="0 0 1774 887">
+            <image href="./assets/meteor/marya-sample-hand.webp" width="1774" height="887"/>
+            <path class="commission-vein" d="M1384 480 L1428 449 L1457 381 L1515 339 L1598 216 L1662 126 L1717 43"
+              pathLength="1" fill="none" stroke="#fff0ff" stroke-width="11" stroke-linecap="round"/>
+          </svg>
+        </g>
+      </svg><div class="commission-captions"><span>Осколок метеорита</span><span>Скрипт Марьи</span></div>`;
+      body.append(samples);
+      button('Принять Скрипт и осколок',()=>{
         if(!acceptSamples(order,bag)){
           let message=body.querySelector('[role=status]');
           if(!message){message=document.createElement('p');message.setAttribute('role','status');body.append(message)}
