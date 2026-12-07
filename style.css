@@ -609,8 +609,9 @@ body:has(#wall-sample:not([hidden])) .bottom > :not(#wall-sample):not(#message) 
 .commission-captions { display: grid; grid-template-columns: 57% 43%; text-align: center; padding: .4em; color: #294b43; font-size: .88em; }
 .commission-vein { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .commission-hand { animation: present-meteor-shard .8s cubic-bezier(.2,.7,.2,1) both; }
-  .commission-vein { stroke-dasharray: .25 1.3; animation: meteor-shard-response .8s .63s ease-out both; }
+  .commission-hand { transform: translate(-40px, 12px); }
+  .art-ready.sample-cue .commission-hand { animation: present-meteor-shard .8s cubic-bezier(.2,.7,.2,1) both; }
+  .art-ready.sample-cue .commission-vein { stroke-dasharray: .25 1.3; animation: meteor-shard-response .8s .63s ease-out both; }
   @keyframes present-meteor-shard { from { transform: translate(-40px, 12px); } to { transform: translate(0); } }
   @keyframes meteor-shard-response {
     0% { stroke-dashoffset: .25; opacity: 0; }
