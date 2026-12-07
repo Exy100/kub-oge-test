@@ -822,6 +822,15 @@ const {chromium} = require('playwright');
     assert.equal(await page.evaluate(()=>mistLandings.length),3,'a live robot receives one landing cue');
     assert.equal(hit.hp,9,'the crafted script damages a live target once on impact');
     assert.ok(hit.hold>6.8 && hit.hold<=7,'resonance binds a live robot for seven seconds');
+    const lockState=()=>page.evaluate(()=>{
+      const body=islandForTest().getObjectByName('grabber-1');
+      const mark=body.getObjectByName('resonance-cross-lock');
+      return {lock:mark?.visible,cuffs:body.getObjectsByProperty('name','magnetic-clamp').filter(c=>c.visible).length};
+    });
+    await page.evaluate(()=>advance(6));
+    assert.deepEqual(await lockState(),{lock:true,cuffs:0});
+    await page.evaluate(()=>{battle().nextPulse=battle().time+30;advance(185)});
+    assert.deepEqual(await lockState(),{lock:false,cuffs:0});
     assert.deepEqual(errors,[]);
     console.log('PASS forge portal, walking to the chip, all journal pages, lens, thermal experiment, airborne arrival, tank pulse, player combat, re-entry, narrow viewports and island restart.');
   } finally { await browser?.close();server.kill(); }

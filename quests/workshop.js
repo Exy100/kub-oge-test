@@ -8,7 +8,7 @@ import {createTurtleMechanic} from '../world/turtle-mechanic.js?v=4';
 import {pcParts} from '../catalog/pc-parts.js';
 import {workshopModels} from '../world/repair-models.js?v=9';
 
-import {adjacentCells,createBugEncounter} from '../world/bug-encounter.js?v=5';
+import {adjacentCells,createBugEncounter} from '../world/bug-encounter.js?v=6';
 
 const puzzles = [
   {enemy:orangeBug, color:'оранжевого', parts:[0,1], lines:[
@@ -263,9 +263,8 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
     onContact?.(bugs[i].body);
     return true;
   }
-  const held=bugs.map(()=>0);
-  function scriptHit(contains,hold,damage){
-    bugs.forEach(({g},i)=>{if(state.bugs[i].phase==='running' && contains(g.position)){damageBug(i,damage,false);held[i]=hold}});
+  function scriptHit(contains,hold,damage,resonant){
+    bugs.forEach(({g},i)=>{if(state.bugs[i].phase==='running' && contains(g.position)){damageBug(i,damage,false);encounters[i].bind(hold,resonant)}});
   }
   function pulseHit(caster,applyDamage){
     let nearest=caster.far, target=-1;
@@ -321,8 +320,7 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
     state.bugs.forEach((b,i)=>{
       const {g,hp,pose}=bugs[i];
       if(b.phase==='running'){
-        held[i]=Math.max(0,held[i]-dt);
-        if(!held[i])encounters[i].update(dt,player.position,reduced);
+        encounters[i].update(dt,player.position,reduced);
         hp.quaternion.copy(g.quaternion).invert().multiply(camera.quaternion);
       }else if(settling[i]>0){
         encounters[i].advanceHop(dt,reduced);

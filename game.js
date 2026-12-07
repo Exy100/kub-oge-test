@@ -5,14 +5,14 @@ import {createPlayerScript} from './world/player-script.js?v=3';
 import { TK501_NAME } from './catalog/tk-501.js';
 import { createPlayerReturn } from './world/player-return.js';
 import { hoverPickup } from './world/pickup-hover.js';
-import { createMeadowDefense } from './quests/meadow-defense.js?v=21';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=22';
 import { createMeteorJournal } from './quests/meteor-journal.js?v=18';
 import {buildMeteorFracture} from './world/meteor-fracture.js?v=2';
 import { buildFieldCamp } from './world/field-camp.js?v=3';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
 import { timberMaterial } from './world/timber.js';
-import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/workshop.js?v=27';
+import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/workshop.js?v=28';
 import { createProcessorLab, LAB_REWARD_COINS } from './quests/processor-lab.js?v=13';
 import { createSignalStation } from './quests/signal.js?v=2';
 import { pcParts } from './catalog/pc-parts.js';
@@ -31,7 +31,7 @@ import { createPlayerPanel } from './player-panel.js?v=48';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=5';
-import { createForge } from './forge.js?v=44';
+import { createForge } from './forge.js?v=45';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
 import { createFollowState, followCamera } from './follow-camera.js?v=2';
@@ -469,7 +469,7 @@ function battleStrike(){
     if(weapon===RESONANT)playResonanceLanding??=buildSound('resonance-three-waves.wav');
     if(playerScript.cast(weapon,ray,player,stage,gathering.scriptOrigin(),(contains,hold,damage)=>{
       if(weapon===RESONANT)playResonanceLanding();
-      (workshop ?? forge ?? meadowDefense ?? masterStation)?.scriptHit(contains,hold,damage);
+      (workshop ?? forge ?? meadowDefense ?? masterStation)?.scriptHit(contains,hold,damage,weapon===RESONANT);
     })){
       character.react();gathering.chop();
       playerScriptSound??=buildSound('marya-rune-seal.wav');playerScriptSound();
