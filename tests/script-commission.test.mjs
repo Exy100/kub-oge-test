@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {commissionItems,acceptSamples,tuneScript,testAddresses} from '../quests/script-commission.js';
+import {commissionItems,acceptSamples,assembleResonance} from '../quests/script-commission.js';
 import {SCRIPT,SHARD,RESONANT} from '../catalog/script-weapon.js';
 import {createPlayerInventory} from '../player-inventory.js';
 
@@ -15,18 +15,14 @@ test('the handoff requires room for both samples and can be retried without dupl
   assert.deepEqual(commissionItems(order).map(i=>i.id),[SCRIPT,SHARD]);
 });
 
-test('mounting and a bounded write are required for a single upgrade, including an equipped sample',()=>{
+test('the master needs both samples and replaces an equipped script only once',()=>{
   const order={};
   const bag=createPlayerInventory(()=>commissionItems(order));
-  const selected=new Set(testAddresses);
-  assert.equal(tuneScript(order,selected,bag),false);
+  assert.equal(assembleResonance(order,bag),false);
   acceptSamples(order,bag);
   assert.ok(bag.equip('battle','weapon',SCRIPT));
-  assert.equal(tuneScript(order,selected,bag),false);
-  order.mounted=true;
-  assert.equal(tuneScript(order,new Set([0,2,3,5,6,7]),bag),false);
-  assert.equal(tuneScript(order,selected,bag),true);
-  assert.equal(tuneScript(order,selected,bag),false);
+  assert.equal(assembleResonance(order,bag),true);
+  assert.equal(assembleResonance(order,bag),false);
   assert.equal(bag.loadouts.battle.weapon,RESONANT);
   assert.deepEqual(commissionItems(order).map(i=>i.id),[RESONANT]);
 });

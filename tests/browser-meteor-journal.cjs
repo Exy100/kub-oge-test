@@ -31,7 +31,10 @@ const {chromium} = require('playwright');
     });
     await page.route('**/game.js*', route => route.fulfill({contentType:'text/javascript',
       body:readFileSync(path.join(root,'game.js'),'utf8')+`
-        window.aimAtPads=()=>{
+        window.aimAtPads=longThrow=>{
+          if(longThrow){
+            player.position.set(stage.center+6,0,2);third=false;yaw=Math.PI/2;pitch=0;advance(1);return;
+          }
           player.position.set(stage.center-4,0,5.5);third=false;yaw=0;pitch=Math.atan2(1.5,4);advance(1);
         };
         window.litPads=()=>island.getObjectsByProperty('name','script-test-pad').filter(p=>p.material.color.getHex()===0xa9e7cd).length;
@@ -605,33 +608,28 @@ const {chromium} = require('playwright');
     await page.keyboard.press('KeyE');
     await work.getByRole('button',{name:'Отправиться в мастерскую'}).click();
     assert.equal(await page.evaluate(()=>observation().stage),'island.master-x');
-    async function practice(hold){
+    async function practice(hold,cells){
       await page.keyboard.press('KeyL');
-      await page.evaluate(()=>aimAtPads());
+      await page.evaluate(longThrow=>aimAtPads(longThrow),cells===9);
       await page.keyboard.press('Digit1');
       await page.evaluate(()=>advance(12,false));
       assert.equal(await page.evaluate(()=>litPads()),0,'the throw is still airborne');
       await page.evaluate(()=>advance(8,false));
-      assert.equal(await page.evaluate(()=>litPads()),6,'all six targets respond on landing');
+      assert.equal(await page.evaluate(()=>litPads()),cells,'every target in the field responds on landing');
       await page.evaluate(n=>advance(n,false),(hold-1)*25);
-      assert.equal(await page.evaluate(()=>litPads()),6);
+      assert.equal(await page.evaluate(()=>litPads()),cells);
       await page.evaluate(()=>advance(28,false));
       assert.equal(await page.evaluate(()=>litPads()),0);
       await page.keyboard.press('KeyL');
     }
-    await practice(5);
+    await practice(5,6);
     await page.evaluate(()=>approachContact('master-x'));
     await page.keyboard.press('KeyE');
-    await work.getByRole('button',{name:'Установить осколок в Скрипт'}).click();
-    const assemble=work.getByRole('button',{name:'Проверить и собрать'});
-    await assemble.click();
-    assert.match(await work.getByRole('status').innerText(),/Проверка остановлена/);
-    for(const address of ['01','02','03','05','06','07'])await work.getByRole('button',{name:'Адрес '+address}).click();
-    await assemble.click();
+    await work.getByRole('button',{name:'Передать образцы мастеру'}).click();
     assert.deepEqual(await page.evaluate(()=>commissionBag()),['weapon.resonant-script']);
-    await work.getByRole('button',{name:'Завершить сборку'}).click();
+    await work.getByRole('button',{name:'Принять Скрипт'}).click();
     await page.evaluate(()=>advance(125,false));
-    await practice(7);
+    await practice(7,9);
     await page.evaluate(()=>returnFromMaster());await page.keyboard.press('KeyE');
     assert.equal(await page.evaluate(()=>observation().stage),'island.meteor-meadow');
     assert.match(await action.innerText(),/Марья остаётся на поляне/);
@@ -790,7 +788,7 @@ const {chromium} = require('playwright');
     await page.evaluate(()=>aimScriptAtRobot());
     await page.keyboard.press('Digit1');
     const hit=await page.evaluate(()=>{advance(20,false);return {hp:battle().robots[0].hp,hold:battle().robots[0].until-battle().time}});
-    assert.equal(hit.hp,8,'the crafted script damages a live target once on impact');
+    assert.equal(hit.hp,9,'the crafted script damages a live target once on impact');
     assert.ok(hit.hold>6.8 && hit.hold<=7,'resonance binds a live robot for seven seconds');
     assert.deepEqual(errors,[]);
     console.log('PASS forge portal, walking to the chip, all journal pages, lens, thermal experiment, airborne arrival, tank pulse, player combat, re-entry, narrow viewports and island restart.');

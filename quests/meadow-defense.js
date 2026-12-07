@@ -376,11 +376,11 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     if(applyDamage && index>=0)damage(index,STAFF_ATTACK.damage);
     return distance;
   }
-  function scriptHit(contains,hold){
+  function scriptHit(contains,hold,amount){
     if(state.phase!=='fight' || !models)return;
     models.drones.forEach(({body},i)=>{
       const robot=state.robots[i];
-      if(robot.hp && contains(body.position)){robot.until=Math.max(robot.until,state.time+hold);damage(i,2)}
+      if(robot.hp && contains(body.position)){robot.until=Math.max(robot.until,state.time+hold);damage(i,amount)}
     });
   }
   return {pilotPosition:()=>models?.pilot.position,scriptHit,plastic,tick,attack,pulseHit,defeated,pause,dispose(){pause();call.stop()}};

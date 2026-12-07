@@ -1,4 +1,4 @@
-import masterX from './master-x.js';
+import masterX from './master-x.js?v=2';
 import processorLab from './processor-lab.js';
 import turtle from './turtle.js';
 import dreamers from './dreamers.js';

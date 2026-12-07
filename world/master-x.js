@@ -26,8 +26,8 @@ export function buildMasterBench(island,box,center){
   part(1,.88,-2.1,2.65,.16,1.15,metal,true);
   for(const x of [-.1,2.1])part(x,.43,-2.1,.19,.86,.9,trim,true);
   part(1,1.42,-2.58,2.6,.91,.14,metal,true);
-  for(let row=0;row<2;row++)for(let col=0;col<3;col++)
-    part(.55+col*.45,1.28+row*.28,-2.49,.38,.20,.04,light);
+  for(let row=0;row<3;row++)for(let col=0;col<3;col++)
+    part(.55+col*.45,1.16+row*.25,-2.49,.38,.20,.04,light);
   for(const x of [-3.9,4.4]){
     part(x,1.55,-3.6,.36,3.1,.46,metal,true);part(x,2.58,-3.34,.20,.8,.04,light);
   }
@@ -55,7 +55,7 @@ export function buildMasterBench(island,box,center){
   for(let i=0;i<4;i++)part(0,.023,3.4-i*.85,1.4,.046,.55,0x778a81);
   // A separate practice surface leaves both the bench and the portal approaches clear.
   const pads=[];
-  for(let row=0;row<2;row++)for(let col=0;col<3;col++){
+  for(let row=0;row<3;row++)for(let col=0;col<3;col++){
     const x=-5+col,z=1+row;
     part(x,.025,z,.98,.05,.98,metal);
     pads.push(part(x,.062,z,.83,.03,.83,0x518180));

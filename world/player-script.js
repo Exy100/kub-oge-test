@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.js';
-import {MEMORY_PULSE,insideMemoryField} from '../catalog/memory-pulse.js?v=2';
-import {buildMemoryPulse} from './memory-pulse.js?v=4';
-import {RESONANT,scriptHold} from '../catalog/script-weapon.js?v=2';
+import {MEMORY_PULSE,insideMemoryField} from '../catalog/memory-pulse.js?v=3';
+import {buildMemoryPulse} from './memory-pulse.js?v=5';
+import {RESONANT,RESONANCE,scriptStats} from '../catalog/script-weapon.js?v=3';
 
 export function scriptGrip(){
   const grip=new T.Group();
@@ -14,7 +14,7 @@ export function scriptGrip(){
 }
 
 export function createPlayerScript(island){
-  const visual=buildMemoryPulse(island);
+  const visual=buildMemoryPulse(island,RESONANCE.rows);
   const field=visual.field;field.name='player-script-field';field.visible=false;
   const start=new T.Vector3(),point=new T.Vector3();
   const ground=new T.Plane(new T.Vector3(0,1,0),0);
@@ -24,16 +24,32 @@ export function createPlayerScript(island){
     cast(id,ray,player,stage,origin,impact){
       if(cooldown>1e-6)return false;
       const yaw=player.rotation.y,dx=-Math.sin(yaw),dz=-Math.cos(yaw);
-      if(!ray.ray.intersectPlane(ground,point) || point.distanceTo(player.position)>9)
+      const stats=scriptStats(id);
+      const groundHit=ray.ray.intersectPlane(ground,point);
+      if(id===RESONANT){
+        if(!groundHit)point.set(player.position.x+dx*stats.range,0,player.position.z+dz*stats.range);
+        const offsetX=point.x-player.position.x,offsetZ=point.z-player.position.z;
+        const distance=Math.hypot(offsetX,offsetZ);
+        if(offsetX*dx+offsetZ*dz<0){
+          // The follow camera can see ground between the camera and the caster.
+          point.set(player.position.x,0,player.position.z);
+        }else if(distance>stats.range){
+          point.x=player.position.x+offsetX*stats.range/distance;
+          point.z=player.position.z+offsetZ*stats.range/distance;
+        }
+      }else if(!groundHit || point.distanceTo(player.position)>9){
         point.set(player.position.x+dx*8,0,player.position.z+dz*8);
-      point.x=T.MathUtils.clamp(point.x,stage.center-stage.walkHalfWidth+1.5,stage.center+stage.walkHalfWidth-1.5);
-      point.z=T.MathUtils.clamp(point.z,-stage.walkHalfDepth+1.5,stage.walkHalfDepth-1.5);
-      field.position.set(point.x-dx,0,point.z-dz);field.rotation.y=yaw+Math.PI;
+      }
+      // Keep the centre on walkable ground. The sample retains its original edge clearance.
+      const margin=id===RESONANT?0:1.5;
+      point.x=T.MathUtils.clamp(point.x,stage.center-stage.walkHalfWidth+margin,stage.center+stage.walkHalfWidth-margin);
+      point.z=T.MathUtils.clamp(point.z,-stage.walkHalfDepth+margin,stage.walkHalfDepth-margin);
+      field.position.set(point.x-dx*stats.rows/2,0,point.z-dz*stats.rows/2);field.rotation.y=yaw+Math.PI;
       field.worldToLocal(start.copy(origin));
       const area={x:field.position.x,z:field.position.z,yaw:field.rotation.y};
-      shot={hold:scriptHold(id),impact:()=>impact(p=>insideMemoryField(area,p),scriptHold(id))};
+      shot={...stats,impact:()=>impact(p=>insideMemoryField(area,p,stats.rows),stats.hold,stats.damage)};
       field.getObjectByName('memory-core').material.color.setHex(id===RESONANT?0x9676da:0x204a43);
-      cooldown=MEMORY_PULSE.interval;elapsed=0;field.visible=true;visual.update(0,start,true,shot.hold);return true;
+      cooldown=MEMORY_PULSE.interval;elapsed=0;field.visible=true;visual.update(0,start,true,shot.hold,shot.rows);return true;
     },
     tick(dt,reduced){
       cooldown=Math.max(0,cooldown-dt);
@@ -41,7 +57,7 @@ export function createPlayerScript(island){
       const before=elapsed;elapsed+=dt;
       if(before<MEMORY_PULSE.flight && elapsed>=MEMORY_PULSE.flight)shot.impact();
       if(elapsed>=MEMORY_PULSE.flight+shot.hold){shot=null;field.visible=false;return}
-      visual.update(elapsed,start,reduced,shot.hold);
+      visual.update(elapsed,start,reduced,shot.hold,shot.rows);
     }
   };
 }

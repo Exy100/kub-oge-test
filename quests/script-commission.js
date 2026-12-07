@@ -14,11 +14,8 @@ export function acceptSamples(order,bag){
   return true;
 }
 
-// The six contiguous test addresses belong to the clamp. Other addresses run the bench.
-export const testAddresses=[1,2,3,5,6,7];
-export function tuneScript(order,selected,bag){
-  if(!order.received || !order.mounted || order.finished || selected.size!==testAddresses.length ||
-      !testAddresses.every(address=>selected.has(address)))return false;
+export function assembleResonance(order,bag){
+  if(!order.received || order.finished)return false;
   const equipped=bag.loadouts.battle.weapon===SCRIPT;
   order.finished=true;
   if(equipped)bag.equip('battle','weapon',RESONANT);
