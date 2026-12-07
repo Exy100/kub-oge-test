@@ -2,12 +2,42 @@ import * as THREE from '../vendor/three.module.js';
 import { buildMeteorMeadow } from './meteor-meadow.js?v=9';
 import { buildForgeSlabs } from './forge-floor.js?v=2';
 import { boardMaterial } from './board-material.js';
-import { createTreeRenderer } from './trees.js?v=2';
+import { createTreeRenderer } from './trees.js?v=3';
 
 const grassPalette = [0x9cbb76, 0x96b570, 0xa0bd79, 0x91b16b];
 
 function grassColor(x, z) {
   return grassPalette[Math.abs(x * 13 + z * 7) % grassPalette.length];
+}
+
+// Layer dark outer leaves around a lighter crown. All shrubs share a single draw.
+function plantShrubs(root, shrubs) {
+  const tufts = [
+    // local x, y, z, horizontal radius, height radius, leaf colour
+    [0,.34,0,.63,.43,0x426343],
+    [-.46,.25,.08,.44,.29,0x516f43],
+    [.37,.23,.27,.39,.27,0x5c7b49],
+    [.25,.36,-.23,.45,.34,0x678751],
+    [-.13,.57,-.02,.37,.27,0x749052],
+  ];
+  const leaves=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1),
+    new THREE.MeshStandardMaterial({roughness:1,flatShading:true}),shrubs.length*tufts.length);
+  const pose=new THREE.Object3D(),colour=new THREE.Color();
+  let index=0;
+  for(const {x,z,scale,yaw} of shrubs){
+    const cos=Math.cos(yaw),sin=Math.sin(yaw);
+    for(const [dx,y,dz,radius,rise,tint] of tufts){
+      pose.position.set(x+scale*(dx*cos+dz*sin),scale*y,z+scale*(dz*cos-dx*sin));
+      pose.scale.set(radius*scale,rise*scale,radius*.84*scale);
+      pose.rotation.y=yaw+dx;
+      pose.updateMatrix();
+      leaves.setMatrixAt(index,pose.matrix);
+      leaves.setColorAt(index++,colour.setHex(tint));
+    }
+  }
+  leaves.name='forest-undergrowth';
+  leaves.castShadow=leaves.receiveShadow=true;
+  root.add(leaves);
 }
 
 export function buildIslandTerrain(location, index, root, geo, box, solids, cameraObstacles) {
@@ -85,6 +115,7 @@ export function buildIslandTerrain(location, index, root, geo, box, solids, came
     });
     ground.receiveShadow=true;root.add(ground);
     location.trees.forEach(renderTree);
+    if (location.shrubs?.length) plantShrubs(root,location.shrubs);
     if (location.id === 'island.turtle') {
       for(const [x,z] of [[-8,2],[-7,-6],[3,7],[8,-7],[-3,5],[7,5]]) {
         box(center+x,.13,z,.10,.26,.10,0x71915c);

@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { fieldOakGeometry } from './field-oak.js';
+import { fieldOakGeometry } from './field-oak.js?v=2';
 import { catalog } from '../catalog/index.js?v=7';
 
 export function createTreeRenderer(box) {
