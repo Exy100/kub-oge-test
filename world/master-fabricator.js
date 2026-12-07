@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.js';
-import {scriptGrip} from './player-script.js?v=4';
+import {scriptGrip} from './player-script.js?v=5';
 
 const smooth=t=>T.MathUtils.smoothstep(t,0,1);
 
@@ -18,14 +18,12 @@ export function buildFabricator(island,bench,center,deck,npc,screen){
     new T.MeshStandardMaterial({color:0x9edcd0,transparent:true,opacity:.22,depthWrite:false,roughness:.28}));
   cube.name='resonance-pickup';
   const edges=new T.LineSegments(new T.EdgesGeometry(cube.geometry),new T.LineBasicMaterial({color:0x9bded1}));
-  const orb=scriptGrip(2);orb.position.y=-.105;
-  orb.children[0].material.color.setHex(0x9676da);
+  const orb=scriptGrip(true);orb.position.y=-.105;
   cube.add(edges,orb);island.add(cube);cube.visible=false;
 
   // The two received components briefly pass from the master's hands into the machine.
   const input=new T.Group();input.name='commission-samples';island.add(input);input.visible=false;
   const oldCore=scriptGrip();oldCore.scale.setScalar(.68);oldCore.position.x=-.09;input.add(oldCore);
-  oldCore.children[0].material.color.setHex(0x326551);
   const shard=new T.Mesh(new T.OctahedronGeometry(.08),new T.MeshStandardMaterial({color:0xb297bd}));
   shard.scale.y=1.5;shard.position.set(.13,.12,0);input.add(shard);
 

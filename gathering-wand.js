@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.js';
 
 import {createBlocker} from './world/blocker.js?v=8';
 import {createBlockerImpact} from './world/blocker-impact.js?v=5';
-import {scriptGrip} from './world/player-script.js?v=3';
+import {scriptGrip} from './world/player-script.js?v=5';
 import {isScript,RESONANT} from './catalog/script-weapon.js?v=2';
 import {BLOCKER_ID} from './catalog/blocker.js';
 import {createWoodcuttingAxe} from './world/woodcutting-axe.js';
@@ -123,7 +123,8 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     }else staff.tip.getWorldPosition(muzzle);
     return muzzle;
   }
-  let axe,viewAxe,blocker,impact,script,viewScript;
+  let axe,viewAxe,blocker,impact,script,viewScript,heldScript;
+  const scriptModels=new Map();
   function equipAxe(){
     axe=createWoodcuttingAxe();axe.position.copy(wand.root.position);axe.rotation.copy(wand.root.rotation);elbow.add(axe);
     viewAxe=axe.clone();viewAxe.position.set(0,0,0);viewAxe.rotation.set(0,Math.PI,0);viewRig.add(viewAxe);
@@ -285,14 +286,18 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     update(dt,time,{active,third,visible=true,combatWand=false,tool='wand',dx=0,dz=0,yaw=0,pitch=0,grounded=true,reducedMotion=false}){
       firstPerson=!third;enabled=visible;
       const scripting=visible && isScript(tool);
-      if(scripting && !script){
-        script=scriptGrip();script.position.copy(wand.root.position);elbow.add(script);
-        viewScript=script.clone();viewScript.scale.setScalar(1.4);viewRig.add(viewScript);
+      if(scripting && tool!==heldScript){
+        if(script)script.visible=viewScript.visible=false;
+        if(!scriptModels.has(tool)){
+          const hand=scriptGrip(tool===RESONANT),view=hand.clone();
+          hand.position.copy(wand.root.position);elbow.add(hand);
+          view.position.copy(hand.position);view.scale.setScalar(1.4);viewRig.add(view);
+          scriptModels.set(tool,{hand,view});
+        }
+        const model=scriptModels.get(tool);
+        script=model.hand;viewScript=model.view;heldScript=tool;
       }
-      if(script){
-        script.visible=viewScript.visible=scripting;
-        if(scripting)script.children[0].material.color.setHex(tool===RESONANT?0x9676da:0x326551);
-      }
+      if(script)script.visible=viewScript.visible=scripting;
       const chopping=visible && tool==='wood-axe';
       const blocking=visible && tool===BLOCKER_ID;
       if(blocking && !blocker)blocker=equipBlocker();
@@ -372,10 +377,14 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     render(){if(!firstPerson||!enabled)return;viewCamera.aspect=camera.aspect;viewCamera.updateProjectionMatrix();const auto=renderer.autoClear;renderer.autoClear=false;renderer.clearDepth();renderer.render(viewScene,viewCamera);renderer.autoClear=auto},
     clear,
     dispose(){clear();impact?.dispose();blocker?.dispose();
-      if(script){
+      for(const {hand,view} of scriptModels.values()){
         const resources=new Set();
-        script.traverse(m=>{if(m.geometry){resources.add(m.geometry);resources.add(m.material)}});
-        resources.forEach(r=>r.dispose());script.removeFromParent();viewScript.removeFromParent();
+        hand.traverse(m=>{
+          if(!m.geometry)return;
+          resources.add(m.geometry);resources.add(m.material);
+          for(const map of [m.material.map,m.material.bumpMap,m.material.emissiveMap])if(map)resources.add(map);
+        });
+        resources.forEach(r=>r.dispose());hand.removeFromParent();view.removeFromParent();
       }
       if(staff){
       staffGrip.removeFromParent();viewStaff.removeFromParent();staff.dispose();
