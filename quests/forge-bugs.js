@@ -1,5 +1,5 @@
 import { workshopModels } from '../world/repair-models.js?v=9';
-import { createBugEncounter } from '../world/bug-encounter.js?v=5';
+import { createBugEncounter } from '../world/bug-encounter.js?v=6';
 import { inWandArc } from './workshop.js?v=24';
 import { orangeBug, UNARMED_DAMAGE } from '../catalog/bugs.js';
 import { STAFF_ATTACK } from '../catalog/pulse-staff.js';
@@ -20,7 +20,6 @@ export function createForgeBugs({scene,geometry,player,camera,state,dialog,pause
     model.encounter = createBugEncounter(0,model,80,undefined,trails[i]);
     return model;
   });
-  const held=[0,0];
   let lastHit = -Infinity;
   function sync() {
     bugs.forEach(({g,hp,fill,pose},i)=>{
@@ -64,8 +63,7 @@ export function createForgeBugs({scene,geometry,player,camera,state,dialog,pause
     update(dt,reduced) {
       bugs.forEach(({g,hp,encounter},i)=>{
         if(state.bugs[i].hp>0){
-          held[i]=Math.max(0,held[i]-dt);
-          if(!held[i])encounter.update(dt,player.position,reduced);
+          encounter.update(dt,player.position,reduced);
           hp.quaternion.copy(g.quaternion).invert().multiply(camera.quaternion);
         }
       });
@@ -90,8 +88,8 @@ export function createForgeBugs({scene,geometry,player,camera,state,dialog,pause
       onContact?.(bugs[i].body);
       return true;
     },
-    scriptHit(contains,hold,damage){
-      bugs.forEach(({g},i)=>{if(state.bugs[i].hp && contains(g.position)){hit(i,damage,false);held[i]=hold}});
+    scriptHit(contains,hold,damage,resonant){
+      bugs.forEach(({g},i)=>{if(state.bugs[i].hp && contains(g.position)){hit(i,damage,false);bugs[i].encounter.bind(hold,resonant)}});
     },
     pulseHit(caster,applyDamage){
       let nearest=caster.far, index=-1;
@@ -109,7 +107,6 @@ export function createForgeBugs({scene,geometry,player,camera,state,dialog,pause
       return null;
     },
     reset(){
-      held.fill(0);
       bugs.forEach((model,i)=>{model.encounter=createBugEncounter(0,model,80,undefined,trails[i]);model.rest()});
       lastHit=-Infinity;
       sync();

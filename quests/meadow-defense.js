@@ -6,6 +6,7 @@ import {createMeadowSight} from './meadow-sight.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {inWandArc} from './workshop.js?v=25';
+import {createResonanceLock} from '../world/resonance-lock.js';
 import {poseClamp} from '../world/memory-pulse.js?v=3';
 import {buildRescueModels} from '../world/meadow-rescue-models.js?v=14';
 
@@ -29,7 +30,10 @@ const radio='Инженер Марья: «Прикрой кристалл! Я б
 export function createMeadowDefense({stage,site,island,player,camera,callClip,flightClip,gliderClip,notify,changed,lookAtArrival,onPunch,onDroneShot,onRuneCast,onPlayerHit,solids,obstacles,hasRoom,onPickup}){
   const state=stage.defense??={phase:'quiet',time:0,nextPulse:arrival+program.interval,
     robots:Array.from({length:5},()=>({hp:greenBug.maxHp,motion:0,until:0}))};
-  for(const robot of state.robots)robot.scatter??=Math.random()-.5;
+  for(const robot of state.robots){
+    robot.scatter??=Math.random()-.5;
+    robot.clampUntil??=robot.until;
+  }
   const call=createMaryaCall(camera,callClip);
   const flights=[
     {clip:flightClip,volume:.58,playing:false},
@@ -162,8 +166,11 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     const pulse=state.pulse;
     pulse.landed=true;
     models.drones.forEach(({body},i)=>{
-      if(state.robots[i].hp && insideMemoryField(pulse,body.position))
-        state.robots[i].until=Math.max(state.robots[i].until,pulse.time+program.flight+program.hold);
+      const robot=state.robots[i];
+      if(robot.hp && insideMemoryField(pulse,body.position)){
+        robot.clampUntil=Math.max(robot.clampUntil,pulse.time+program.flight+program.hold);
+        robot.until=Math.max(robot.until,robot.clampUntil);
+      }
     });
   }
   function display(reduced){
@@ -209,7 +216,11 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
       const brake=Math.sin(Math.PI*clamp((dropped-.65)/(descent-.65)));
       if(airborne>0 || shade.scale.x!==1)shade.scale.setScalar(.40+.60*(1-airborne));
       const frozen=robot.until>age;
-      for(const cuff of drone.bindings)poseClamp(cuff,robot.until-age,reduced);
+      for(const cuff of drone.bindings)poseClamp(cuff,robot.clampUntil-age,reduced);
+      if(robot.resonanceUntil){
+        drone.poseLock??=createResonanceLock(body,.84);
+        drone.poseLock(robot.resonanceUntil-age,reduced);
+      }
       if(!reduced && !frozen)body.position.y+=(1-airborne)*.065*Math.sin(robot.motion*3.1+age*(1-flight)+i);
       const turn=smooth((age-arrival+.4-i*.11)/.62);
 
@@ -376,11 +387,17 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     if(applyDamage && index>=0)damage(index,STAFF_ATTACK.damage);
     return distance;
   }
-  function scriptHit(contains,hold,amount){
+  function scriptHit(contains,hold,amount,resonant){
     if(state.phase!=='fight' || !models)return;
     models.drones.forEach(({body},i)=>{
       const robot=state.robots[i];
-      if(robot.hp && contains(body.position)){robot.until=Math.max(robot.until,state.time+hold);damage(i,amount)}
+      if(robot.hp && contains(body.position)){
+        const until=state.time+hold;
+        if(resonant)robot.resonanceUntil=until;
+        else robot.clampUntil=Math.max(robot.clampUntil,until);
+        robot.until=Math.max(robot.until,until);
+        damage(i,amount);
+      }
     });
   }
   return {pilotPosition:()=>models?.pilot.position,scriptHit,plastic,tick,attack,pulseHit,defeated,pause,dispose(){pause();call.stop()}};
