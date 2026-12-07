@@ -1,5 +1,7 @@
 import {createBugPatrol} from './bug-patrol.js?v=2';
 
+import {createResonanceLock} from './resonance-lock.js';
+
 const hopSeconds=.24, shoveSeconds=.22;
 
 // Prefer the full two-cell leap directly away. Near scenery try a diagonal
@@ -24,7 +26,7 @@ export function adjacentCells(a,b){
   return Math.abs(Math.round(a.x)-Math.round(b.x))<=1 && Math.abs(Math.round(a.z)-Math.round(b.z))<=1;
 }
 
-export function createBugEncounter(index,{g,walk,pose,alert},center,clear=()=>true,trail){
+export function createBugEncounter(index,{g,hp,walk,pose,alert},center,clear=()=>true,trail){
   const green=index===1, patrol=createBugPatrol(index,trail);
   let distance=0,clock=0,ready=true,hold=0,duration=0,bearing=0,impact=false;
   let hop=null,shove=null,bracing=false,pendingShove=false;
@@ -86,8 +88,20 @@ export function createBugEncounter(index,{g,walk,pose,alert},center,clear=()=>tr
     g.position.y=reduced?0:.48*4*t*(1-t);
     if(t===1)hop=null;
   }
+  const poseLock=createResonanceLock(hp);
+  let bound=0,resonant=false;
+  function bind(seconds,withLock){
+    bound=seconds;resonant=withLock;
+    if(!withLock)poseLock(0,true);
+  }
   let returnStride=0;
   function update(dt,player,reduced){
+    if(bound>0){
+      const paused=Math.min(bound,dt);
+      bound-=paused;dt-=paused;
+      if(resonant)poseLock(bound,reduced);
+      if(!dt)return;
+    }
     const range=Math.hypot(player.x-g.position.x,player.z-g.position.z);
     const inReach=range<3.25 && player.y<2.2;
     if(range>4.9)ready=true;
@@ -141,5 +155,5 @@ export function createBugEncounter(index,{g,walk,pose,alert},center,clear=()=>tr
     updateFacing(player,dt,reduced);
     walk(patrol,distance,g.rotation.y,reduced,routeYaw);
   }
-  return {update,hit,advanceHop,shoveVelocity};
+  return {update,bind,hit,advanceHop,shoveVelocity};
 }

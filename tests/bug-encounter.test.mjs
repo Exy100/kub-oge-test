@@ -189,3 +189,31 @@ test('alert is a single pulse, tolerates boundary jitter and quiets moving effec
   bug.g.position.y=.48;tick(true,.1);
   assert.ok(floor.visible && Math.abs(floor.position.y+bug.g.position.y-.052)<1e-8);
 });
+
+test('Resonance marks both beetles above their unchanged HP anchor until release',()=>{
+  const models=workshopModels(new Group(),new BoxGeometry());
+  for(const i of [0,1]){
+    const bug=models.bug(i,0,0), encounter=createBugEncounter(i,bug,0);
+    const barPosition=bug.hp.position.clone(),origin=bug.g.position.clone();
+    const player=new Vector3(10,0,10);
+    encounter.bind(7,true);
+    encounter.update(.25,player,false);
+    const mark=bug.hp.getObjectByName('resonance-cross-lock');
+    assert.equal(mark.parent,bug.hp);
+    assert.ok(mark.visible);
+    assert.deepEqual(bug.hp.position,barPosition);
+    assert.deepEqual(bug.g.position,origin);
+    encounter.update(6.6,player,false);
+    assert.ok(mark.material.uniforms.closure.value<1);
+    encounter.update(.2,player,false);
+    assert.equal(mark.visible,false);
+    assert.deepEqual(bug.hp.position,barPosition);
+    encounter.bind(5,false);
+    encounter.update(.3,player,true);
+    assert.equal(mark.visible,false);
+    encounter.bind(7,true);
+    encounter.update(.01,player,true);
+    assert.equal(mark.material.uniforms.closure.value,1);
+    assert.equal(bug.hp.getObjectsByProperty('name','resonance-cross-lock').length,1);
+  }
+});
