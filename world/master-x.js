@@ -37,19 +37,68 @@ function fitGlasses(head,brass){
     [inner*.55,.028,depth-.003],[inner,.020,depth]]);
 }
 
+function dressMaster(body){
+  const fleece=new T.MeshStandardMaterial({color:0x222426,roughness:1});
+  const rib=new T.MeshStandardMaterial({color:0x303235,roughness:.96});
+  for(const name of ['backpack','pack-strap','scarf','shirt','zipper','pocket','pocket-flap','pocket-button','belt','buckle']){
+    for(const part of body.getObjectsByProperty('name',name))part.removeFromParent();
+  }
+  const torso=body.getObjectByName('jacket');
+  torso.material=fleece;
+  torso.scale.set(.54,.50,.35);
+  const hem=body.getObjectByName('jacket-hem');
+  hem.material=rib;
+  hem.scale.set(.51,.065,.34);
+  for(const shoulder of body.getObjectsByProperty('name','shoulder')){
+    const sleeve=shoulder.getObjectByName('sleeve');
+    sleeve.material=fleece;sleeve.scale.set(.22,.27,.265);
+    shoulder.getObjectByName('sleeve-seam').visible=false;
+    const lower=shoulder.getObjectByName('forearm');
+    lower.material=fleece;lower.scale.set(.19,.21,.22);
+    const cuff=shoulder.getObjectByName('cuff');
+    cuff.material=rib;cuff.position.y=-.185;
+  }
+  // Concentric fabric rings form a folded lip, hollow opening and tapered drape down the back.
+  const rings=[
+    [.095,.085,.025,1.26,.01], [.163,.151,.042,1.322,.015],
+    [.199,.185,.045,1.305,.025], [.205,.190,.054,1.245,.044],
+    [.075,.075,.121,1.235,.19],
+  ];
+  const vertices=[],indices=[],sides=20;
+  for(const [rx,rz,z,y,drop] of rings){
+    for(let i=0;i<sides;i++){
+      const angle=i*2*Math.PI/sides,back=Math.cos(angle);
+      vertices.push(rx*Math.sin(angle),y-drop*(back+1)/2,z+rz*back);
+    }
+  }
+  for(let row=0;row<rings.length-1;row++)for(let i=0;i<sides;i++){
+    const a=row*sides+i,b=row*sides+(i+1)%sides;
+    indices.push(a,a+sides,b,b,a+sides,b+sides);
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  geometry.setIndex(indices);geometry.computeVertexNormals();
+  const hood=new T.Mesh(geometry,rib);
+  hood.name='hood';hood.castShadow=hood.receiveShadow=true;body.add(hood);
+  for(const side of [-1,1]){
+    const cord=new T.Mesh(torso.geometry,rib);
+    cord.scale.set(.014,.095,.016);cord.position.set(side*.060,1.213,-.180);
+    cord.rotation.z=-side*.10;body.add(cord);
+  }
+}
+
 export function buildMasterBench(island,box,center){
   const master=createCharacter({...DEFAULT_APPEARANCE,hair:2,palette:2,eyes:3});
   const npc=master.root;
   npc.name='master-x';npc.position.set(center-.95,DECK_HEIGHT,-4.16);npc.rotation.y=Math.PI+.54;
   island.add(npc);
-  const coat=new T.MeshStandardMaterial({color:0x304957,roughness:.87});
-  for(const node of npc.getObjectsByProperty('name','jacket'))node.material=coat;
   const head=npc.getObjectByName('head'),body=npc.getObjectByName('body');
+  dressMaster(body);
   const brass=new T.MeshStandardMaterial({color:0xcda36b,metalness:.5,roughness:.35});
   fitGlasses(head,brass);
   for(const side of [-1,1]){
     const badge=new T.Mesh(new T.BoxGeometry(.025,.115,.015),brass);
-    badge.position.set(-.154,1.15,-.227);badge.rotation.z=side*.65;body.add(badge);
+    badge.position.set(-.154,1.15,-.181);badge.rotation.z=side*.65;body.add(badge);
   }
   const mark=createQuestMark();mark.position.y=2.25;mark.scale.setScalar(.48);npc.add(mark);
   const metal=0x334a51, trim=0xbfa377, light=0x83dac6;
