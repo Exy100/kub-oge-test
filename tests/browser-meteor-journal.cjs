@@ -20,9 +20,10 @@ const {chromium} = require('playwright');
     page.on('response', res => { if(res.status() >= 400 && res.url().includes('/meteor/')) errors.push(res.url()) });
     await page.addInitScript(() => {
       requestAnimationFrame=()=>0; localStorage.setItem('kub.navigator.v1','27');
-      window.dropSounds=[];window.droneSounds=[];window.runeCasts=[];window.maryaCalls=[];window.flightClips=[];window.gliderClips=[];
+      window.dropSounds=[];window.droneSounds=[];window.runeCasts=[];window.mistLandings=[];window.maryaCalls=[];window.flightClips=[];window.gliderClips=[];
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
+        if(this.src.endsWith('/resonance-three-waves.wav'))mistLandings.push(this);
         if(this.src.endsWith('/reward-drop.wav'))dropSounds.push(this);
         if(this.src.endsWith('/grabber-discharge.wav'))droneSounds.push(this);
         if(this.dataset.track==='marya-gravity-pulse.mp3')gliderClips.push(this);
@@ -34,6 +35,9 @@ const {chromium} = require('playwright');
     });
     await page.route('**/game.js*', route => route.fulfill({contentType:'text/javascript',
       body:readFileSync(path.join(root,'game.js'),'utf8')+`
+        window.aimAtEmptyGround=()=>{
+          player.position.set(stage.center,0,4);third=false;yaw=Math.PI;pitch=.4;advance(1);
+        };
         window.aimAtPads=longThrow=>{
           if(longThrow){
             player.position.set(stage.center+6,0,2);third=false;yaw=Math.PI/2;pitch=0;advance(1);return;
@@ -616,17 +620,24 @@ const {chromium} = require('playwright');
     await page.keyboard.press('KeyE');
     await work.getByRole('button',{name:'Отправиться в мастерскую'}).click();
     assert.equal(await page.evaluate(()=>observation().stage),'island.master-x');
+    assert.equal(await page.evaluate(()=>mistLandings.length),0,'Marya does not play the crafted weapon landing');
     async function practice(hold,cells){
       await page.keyboard.press('KeyL');
       await page.evaluate(longThrow=>aimAtPads(longThrow),cells===9);
       await page.keyboard.press('Digit1');
       await page.evaluate(()=>advance(12,false));
       assert.equal(await page.evaluate(()=>litPads()),0,'the throw is still airborne');
+      assert.equal(await page.evaluate(()=>mistLandings.length),0);
       await page.evaluate(()=>advance(8,false));
       assert.equal(await page.evaluate(()=>litPads()),cells,'every target in the field responds on landing');
       await page.evaluate(()=>advance(1));
       assert.equal(await page.evaluate(()=>fogState().visible),cells===9);
-      if(cells===9)await page.waitForFunction(()=>fogState().texture>0,null,{polling:50});
+      assert.equal(await page.evaluate(()=>mistLandings.length),cells===9?1:0);
+      if(cells===9){
+        await page.waitForFunction(()=>fogState().texture>0,null,{polling:50});
+        await page.waitForFunction(()=>mistLandings[0].ended,null,{polling:50,timeout:10000});
+        assert.ok(await page.evaluate(()=>Math.abs(mistLandings[0].duration-2.56)<.01));
+      }
       await page.evaluate(n=>advance(n,false),(hold-1)*25);
       assert.equal(await page.evaluate(()=>litPads()),cells);
       await page.evaluate(()=>advance(28,false));
@@ -641,6 +652,15 @@ const {chromium} = require('playwright');
     await work.getByRole('button',{name:'Принять Скрипт'}).click();
     await page.evaluate(()=>advance(125,false));
     await practice(7,9);
+    assert.equal(await page.evaluate(()=>mistLandings.length),1,'one cue throughout the seven-second field');
+    await page.evaluate(()=>advance(260,false));
+    await page.keyboard.press('KeyL');
+    await page.evaluate(()=>aimAtEmptyGround());
+    await page.keyboard.press('Digit1');
+    await page.evaluate(()=>advance(24,false));
+    assert.equal(await page.evaluate(()=>litPads()),0);
+    assert.equal(await page.evaluate(()=>mistLandings.length),2,'an empty field still makes its landing sound');
+    await page.keyboard.press('KeyL');
     await page.evaluate(()=>returnFromMaster());await page.keyboard.press('KeyE');
     assert.equal(await page.evaluate(()=>observation().stage),'island.meteor-meadow');
     assert.match(await action.innerText(),/Марья остаётся на поляне/);
@@ -799,6 +819,7 @@ const {chromium} = require('playwright');
     await page.evaluate(()=>aimScriptAtRobot());
     await page.keyboard.press('Digit1');
     const hit=await page.evaluate(()=>{advance(20,false);return {hp:battle().robots[0].hp,hold:battle().robots[0].until-battle().time}});
+    assert.equal(await page.evaluate(()=>mistLandings.length),3,'a live robot receives one landing cue');
     assert.equal(hit.hp,9,'the crafted script damages a live target once on impact');
     assert.ok(hit.hold>6.8 && hit.hold<=7,'resonance binds a live robot for seven seconds');
     assert.deepEqual(errors,[]);
