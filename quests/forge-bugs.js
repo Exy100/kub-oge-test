@@ -90,8 +90,8 @@ export function createForgeBugs({scene,geometry,player,camera,state,dialog,pause
       onContact?.(bugs[i].body);
       return true;
     },
-    scriptHit(contains,hold){
-      bugs.forEach(({g},i)=>{if(state.bugs[i].hp && contains(g.position)){hit(i,2,false);held[i]=hold}});
+    scriptHit(contains,hold,damage){
+      bugs.forEach(({g},i)=>{if(state.bugs[i].hp && contains(g.position)){hit(i,damage,false);held[i]=hold}});
     },
     pulseHit(caster,applyDamage){
       let nearest=caster.far, index=-1;

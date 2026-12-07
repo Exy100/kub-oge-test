@@ -1,5 +1,5 @@
-import {acceptSamples,tuneScript} from './script-commission.js';
-import {buildMasterBench} from '../world/master-x.js';
+import {acceptSamples,assembleResonance} from './script-commission.js?v=2';
+import {buildMasterBench} from '../world/master-x.js?v=2';
 
 export function createScriptCommissionUI({order,bag,dialog,pause,changed,depart,notify}){
   const title=dialog.querySelector('h2'),body=dialog.querySelector('.field-body');
@@ -35,28 +35,15 @@ export function createScriptCommissionUI({order,bag,dialog,pause,changed,depart,
   }
   function bench(){
     if(!order.received || order.finished){
-      page('Мастер Икс',order.finished?'«Резонанс держит шесть ячеек семь секунд. Испытай бросок здесь или возвращайся через арку справа».':
+      page('Мастер Икс',order.finished?'«Резонанс держит девять ячеек семь секунд. Испытай бросок здесь или возвращайся через арку справа».':
         '«Стенд свободен. Марья собиралась прислать образец с Метеоритной поляны».');
       return;
     }
-    if(!order.mounted){
-      page('Мастер Икс · резонатор','«Марья предупредила. Вставь осколок в гнездо ядра. Он продлит захват, но сначала ограничим область записи: рядом работает защитный контур».');
-      button('Установить осколок в Скрипт',()=>{order.mounted=true;changed();bench()});return;
-    }
-    page('Стенд · границы записи','Начало поля — адрес 01. В каждой строке четыре адреса. Выдели прямоугольник шириной три ячейки и высотой две строки. Остальную память занимает защита мастерской.');
-    const selected=new Set(),grid=document.createElement('div');grid.className='commission-matrix';body.append(grid);
-    for(let i=0;i<12;i++){
-      const cell=document.createElement('button');cell.type='button';
-      cell.textContent=String(i).padStart(2,'0');
-      cell.setAttribute('aria-label','Адрес '+cell.textContent);cell.setAttribute('aria-pressed','false');
-      cell.onclick=()=>{if(selected.has(i))selected.delete(i);else selected.add(i);cell.setAttribute('aria-pressed',String(selected.has(i)))};
-      grid.append(cell);
-    }
-    const status=document.createElement('p');status.setAttribute('role','status');body.append(status);
-    button('Проверить и собрать',()=>{
-      if(!tuneScript(order,selected,bag)){status.textContent='Проверка остановлена. Сверь границы участка 3 × 2 и отключи лишние адреса.';return}
-      changed();page('Скрипт «Резонанс» готов','По матрице проходит импульс. Шесть ячеек отвечают, защитный контур остаётся свободным. «Семь секунд вместо пяти, — кивает Икс. — Проверь Скрипт на мишенях слева. Выбери его в боевом снаряжении и брось ядро в центр площадки».');
-      button('Завершить сборку',()=>{dialog.close();notify('Скрипт «Резонанс» готов к бою.')});
+    page('Мастер Икс · резонатор','«Марья предупредила. Дай мне ядро и осколок. Я встрою кристалл в Скрипт и настрою его на девять адресов».');
+    button('Передать образцы мастеру',()=>{
+      if(!assembleResonance(order,bag))return;
+      changed();page('Скрипт «Резонанс» готов','Икс закрепляет осколок, замыкает контакты и проверяет все девять ячеек. «Забирай. Наведи прицел на землю: ядро долетит на десять клеток. Весь квадрат попадёт под захват на семь секунд».');
+      button('Принять Скрипт',()=>{dialog.close();notify('Скрипт «Резонанс» готов к бою.')});
     });
   }
   return {marya,bench};

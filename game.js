@@ -1,18 +1,18 @@
-import {createMasterStation,createScriptCommissionUI} from './quests/master-x.js';
-import {commissionItems} from './quests/script-commission.js';
+import {createMasterStation,createScriptCommissionUI} from './quests/master-x.js?v=2';
+import {commissionItems} from './quests/script-commission.js?v=2';
 import {isScript} from './catalog/script-weapon.js?v=2';
-import {createPlayerScript} from './world/player-script.js';
+import {createPlayerScript} from './world/player-script.js?v=2';
 import { TK501_NAME } from './catalog/tk-501.js';
 import { createPlayerReturn } from './world/player-return.js';
 import { hoverPickup } from './world/pickup-hover.js';
-import { createMeadowDefense } from './quests/meadow-defense.js?v=20';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=21';
 import { createMeteorJournal } from './quests/meteor-journal.js?v=18';
 import {buildMeteorFracture} from './world/meteor-fracture.js?v=2';
 import { buildFieldCamp } from './world/field-camp.js?v=3';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
 import { timberMaterial } from './world/timber.js';
-import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/workshop.js?v=26';
+import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/workshop.js?v=27';
 import { createProcessorLab, LAB_REWARD_COINS } from './quests/processor-lab.js?v=13';
 import { createSignalStation } from './quests/signal.js?v=2';
 import { pcParts } from './catalog/pc-parts.js';
@@ -20,22 +20,22 @@ import { createScanStore, resetDailyFindings } from './skills/explorer-scan.js?v
 import { createScanInteraction } from './skills/scan-interaction.js?v=3';
 import { installCheatMenu } from './dev/cheat-menu.js?v=2';
 import { BUILD_MATERIALS } from './catalog/index.js';
-import { LOCATIONS } from './locations/index.js?v=14';
+import { LOCATIONS } from './locations/index.js?v=15';
 import { createSimpleArchEffect } from './world/simple-arch.js';
 import { buildIslandTerrain } from './world/island-terrain.js?v=13';
 import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=10';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
-import { createPlayerInventory } from './player-inventory.js?v=10';
-import { equipGatheringWand } from './gathering-wand.js?v=35';
+import { createPlayerInventory } from './player-inventory.js?v=11';
+import { equipGatheringWand } from './gathering-wand.js?v=36';
 import { createPlayerPanel } from './player-panel.js?v=48';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=5';
-import { createForge } from './forge.js?v=43';
+import { createForge } from './forge.js?v=44';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
 import { createFollowState, followCamera } from './follow-camera.js?v=2';
-import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=16';
+import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=17';
 const $=s=>document.querySelector(s), scene=new THREE.Scene();scene.background=new THREE.Color('#c9dfda');scene.fog=new THREE.Fog('#c9dfda',35,85);
 const renderer=new THREE.WebGLRenderer({canvas:$('#world'),antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,140);scene.add(new THREE.HemisphereLight(0xf6ffe6,0x788974,2.5));const sun=new THREE.DirectionalLight(0xffeed0,3);sun.position.set(-10,25,10);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22});sun.shadow.normalBias=.03;scene.add(sun);
@@ -381,7 +381,7 @@ function enterIsland(next) {
   let commission;
   if(site || stage.index===masterIndex){
     commission=createScriptCommissionUI({order,bag,dialog:fieldDialog,pause:pauseForScanMenu,changed:()=>{refreshStrike();update()},notify,
-      depart:()=>goToIsland(masterIndex,'Мастер Икс ждёт у стенда с шестью световыми ячейками.')});
+      depart:()=>goToIsland(masterIndex,'Мастер Икс ждёт у испытательного стенда.')});
     if(stage.index===masterIndex)masterStation=createMasterStation({island,box,stage,order,player,open:commission.bench});
   }
   if(site){
@@ -466,7 +466,7 @@ function battleStrike(){
     ray.setFromCamera(centerAim,camera);
     playerScript??=createPlayerScript(island);
     if(playerScript.cast(bag.loadouts.battle.weapon,ray,player,stage,gathering.scriptOrigin(),
-      (contains,hold)=>(workshop ?? forge ?? meadowDefense ?? masterStation)?.scriptHit(contains,hold))){
+      (contains,hold,damage)=>(workshop ?? forge ?? meadowDefense ?? masterStation)?.scriptHit(contains,hold,damage))){
       character.react();gathering.chop();
       playerScriptSound??=buildSound('marya-rune-seal.wav');playerScriptSound();
     }else notify('Скрипт восстанавливается · '+playerScript.recovery+' с',900);
@@ -498,7 +498,7 @@ function currentQuestBrief() {
   if(masterStation){
     if(order.finished)return 'Скрипт «Резонанс» собран. Испытай его в режиме боя.';
     if(!order.received)return 'Марья ждёт на Метеоритной поляне. Вернись к ней за образцами.';
-    return order.mounted?'Настрой область записи на стенде Мастера Икс.':'Поговори с Мастером Икс и установи осколок.';
+    return 'Передай Мастеру Икс Скрипт и осколок для сборки.';
   }
   if(meteorJournal)return meteorJournal.brief();
   const complete = stage.locationId === 'island.data-forge' ? forgeState.unlocked : stage.unlocked;
@@ -570,7 +570,7 @@ function update(){
   diagram.style.display=meadow || masterStation?'none':'';
   if(masterStation){
     $('#quest-action').textContent=currentQuestBrief();
-    $('#count').textContent=order.finished?'Готово':order.mounted?'1 / 2':'0 / 2';
+    $('#count').textContent=order.finished?'Готово':'Ожидает образцы';
     $('.progress-label > span').textContent='Сборка резонатора';
   }
   if(meadow){

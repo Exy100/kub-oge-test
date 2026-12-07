@@ -264,8 +264,8 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
     return true;
   }
   const held=bugs.map(()=>0);
-  function scriptHit(contains,hold){
-    bugs.forEach(({g},i)=>{if(state.bugs[i].phase==='running' && contains(g.position)){damageBug(i,2,false);held[i]=hold}});
+  function scriptHit(contains,hold,damage){
+    bugs.forEach(({g},i)=>{if(state.bugs[i].phase==='running' && contains(g.position)){damageBug(i,damage,false);held[i]=hold}});
   }
   function pulseHit(caster,applyDamage){
     let nearest=caster.far, target=-1;

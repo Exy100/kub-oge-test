@@ -1,10 +1,14 @@
+import {STAFF_ATTACK} from './pulse-staff.js';
+
 export const SCRIPT_WEAPON_TYPE = Object.freeze({
   name: 'Скрипт',
   description: 'Оружие дальнего боя. Снаряд летит по параболе и действует по площади в точке попадания.',
 });
 
 export const SCRIPT='weapon.marya-script', RESONANT='weapon.resonant-script', SHARD='meteor-shard';
-export const scriptHold=id=>id===RESONANT?7:5;
+export const RESONANCE=Object.freeze({rows:3,range:10,damage:STAFF_ATTACK.damage/2,hold:7});
+const sample=Object.freeze({rows:2,damage:2,hold:5});
+export const scriptStats=id=>id===RESONANT?RESONANCE:sample;
 export const isScript=id=>id===SCRIPT || id===RESONANT;
 
 export const scriptItems=[
@@ -13,5 +17,5 @@ export const scriptItems=[
   {id:SHARD,type:'resource',kind:'resource',category:'Кристалл',glyph:'◈',name:'Осколок метеорита',
     description:'Образец с фиолетовой жилкой из футляра Марьи. Отзывается на импульс Скрипта.'},
   {id:RESONANT,type:'weapon',kind:'weapon',category:'Скрипт',glyph:'✥',name:'Скрипт «Резонанс»',
-    description:'Осколок поддерживает поле 3 × 2 семь секунд. Повторный бросок через десять секунд. Бросок по прицелу в режиме боя.'},
+    description:`Бросок по прицелу до ${RESONANCE.range} клеток. Поле 3 × 3 удерживает цели семь секунд. Урон по каждой цели — ${RESONANCE.damage} (половина урона боевого посоха). Повторный бросок через десять секунд.`},
 ];

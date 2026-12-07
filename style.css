@@ -601,11 +601,9 @@ body:has(#wall-sample:not([hidden])) .bottom > :not(#wall-sample):not(#message) 
   .stability-count strong { font-size:17px; }
 }
 
-.commission-action,.commission-matrix button{border-radius:8px;background:#dce9df;color:#234e45;padding:.65em .95em;margin:.24em;font-weight:650}
-.commission-action:first-of-type,.commission-matrix button[aria-pressed=true]{background:#245c50;color:#fff}
+.commission-action{border-radius:8px;background:#dce9df;color:#234e45;padding:.65em .95em;margin:.24em;font-weight:650}
+.commission-action:first-of-type{background:#245c50;color:#fff}
 .commission-samples{padding:1em;border:1px solid #9cbcae;border-radius:10px;color:#406851}
-.commission-matrix{display:grid;grid-template-columns:repeat(4,1fr);max-width:24em;margin:1em 0}
-.commission-matrix button[aria-pressed=true]{outline:2px solid #50957e}
 
 .commission-samples{display:flex;flex-wrap:wrap;gap:.9em}
 .commission-shard{color:#634591}

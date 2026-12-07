@@ -1,17 +1,17 @@
 import * as T from '../vendor/three.module.js';
-import { MEMORY_PULSE as pulse, pulsePosition } from '../catalog/memory-pulse.js?v=2';
+import { MEMORY_PULSE as pulse, pulsePosition } from '../catalog/memory-pulse.js?v=3';
 
 const clamp01 = value => Math.min(1, Math.max(0, value));
 const ease = value => { const t = clamp01(value); return t*t*(3-2*t) };
 
-export function buildMemoryPulse(parent){
+export function buildMemoryPulse(parent,maxRows=pulse.rows){
   const field=new T.Group();field.name='memory-field';parent.add(field);
   const map=new T.TextureLoader().load(new URL('../assets/meteor/magnetic-contact.webp',import.meta.url).href);
   map.colorSpace=T.SRGBColorSpace;
   map.anisotropy=4;
   const face=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
   function array(name,geometry,material){
-    const mesh=new T.InstancedMesh(geometry,material,pulse.columns*pulse.rows);
+    const mesh=new T.InstancedMesh(geometry,material,pulse.columns*maxRows);
     mesh.name=name;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     // These instances deploy from a thin line into the full six-cell rectangle.
@@ -35,15 +35,15 @@ export function buildMemoryPulse(parent){
   const trail=new T.InstancedMesh(new T.OctahedronGeometry(.058),mint,6);
   trail.frustumCulled=false;field.add(trail);
   const pose=new T.Object3D();
-  function update(since,start,reduced,hold=pulse.hold){
+  function update(since,start,reduced,hold=pulse.hold,rows=pulse.rows){
     const u=since/pulse.flight,after=since-pulse.flight;
     orb.visible=u<1;trail.visible=orb.visible && !reduced;
     if(orb.visible){
-      pulsePosition(orb.position,start,u);
+      pulsePosition(orb.position,start,u,rows);
       orb.rotation.y=reduced?0:5*u;
       if(trail.visible)for(let i=0;i<trail.count;i++){
         const t=u-(i+1)*.033;
-        pulsePosition(pose.position,start,t);
+        pulsePosition(pose.position,start,t,rows);
         pose.scale.setScalar(t<0?0:1-i/trail.count);
         pose.updateMatrix();trail.setMatrixAt(i,pose.matrix);
       }
@@ -54,6 +54,7 @@ export function buildMemoryPulse(parent){
     const closing=reduced?1:ease(after/.22)*ease(remaining/.28);
     const level=u<1?.24+.32*clamp01(u):reduced?1:.78+.22*(1-ease(after/.45));
     lamps.material.color.setHex(0xa2ffcf).multiplyScalar(level);
+    rims.count=plates.count=lamps.count=pulse.columns*rows;
     for(let i=0;i<plates.count;i++){
       const x=i%pulse.columns-(pulse.columns-1)/2;
       const z=Math.floor(i/pulse.columns)+.5;
