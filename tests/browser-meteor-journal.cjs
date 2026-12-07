@@ -20,9 +20,12 @@ const {chromium} = require('playwright');
     page.on('response', res => { if(res.status() >= 400 && res.url().includes('/meteor/')) errors.push(res.url()) });
     await page.addInitScript(() => {
       requestAnimationFrame=()=>0; localStorage.setItem('kub.navigator.v1','27');
+      window.dialogueClips=new Map();
       window.dropSounds=[];window.droneSounds=[];window.runeCasts=[];window.mistLandings=[];window.maryaCalls=[];window.flightClips=[];window.gliderClips=[];
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
+        const line=this.src.match(/\/(marya-(?:cover|victory|samples|transmit|depart|return))\.mp3$/);
+        if(line)dialogueClips.set(line[1],this);
         if(this.src.endsWith('/resonance-three-waves.wav'))mistLandings.push(this);
         if(this.src.endsWith('/reward-drop.wav'))dropSounds.push(this);
         if(this.src.endsWith('/grabber-discharge.wav'))droneSounds.push(this);
@@ -33,6 +36,12 @@ const {chromium} = require('playwright');
         return play.call(this);
       };
     });
+    async function heard(name,finished=false){
+      await page.waitForFunction(([name,finished])=>{
+        const clip=dialogueClips.get('marya-'+name);
+        return clip && clip.duration>1 && (finished?clip.ended:clip.currentTime>0);
+      },[name,finished],{polling:50,timeout:20000});
+    }
     await page.route('**/game.js*', route => route.fulfill({contentType:'text/javascript',
       body:readFileSync(path.join(root,'game.js'),'utf8')+`
         window.aimAtEmptyGround=()=>{
@@ -475,6 +484,7 @@ const {chromium} = require('playwright');
     assert.equal(volley.voices,volley.shooters,'one independent voice per firing robot');
     assert.ok(volley.maxForward>.04 && volley.maxKick<-.09,'wind-up and recoil');
     await page.waitForFunction(()=>droneSounds.every(clip=>clip.ended),null,{polling:50,timeout:16000});
+    await heard('cover');
     const grips=await page.evaluate(()=>gripperAngles());
     assert.equal(grips.length,5);
     assert.ok(Math.max(...grips)-Math.min(...grips)>.10,'each drone braces its hooks on its own firing cadence');
@@ -582,6 +592,7 @@ const {chromium} = require('playwright');
       }
     }
     assert.equal((await page.evaluate(()=>battle())).phase,'won',JSON.stringify(await page.evaluate(()=>battle())));
+    await heard('victory',true);
     assert.equal((await page.evaluate(()=>battle())).plasticDrops.length,3);
     assert.equal(await page.evaluate(()=>dropSounds.length),2,'one cue per robot that released plastic');
     await page.waitForFunction(()=>dropSounds[0]?.readyState>=2 && Math.abs(dropSounds[0].duration-.4)<.005,null,{polling:50});
@@ -613,12 +624,17 @@ const {chromium} = require('playwright');
     await page.evaluate(()=>approachContact('engineer'));
     await page.keyboard.press('KeyE');
     const work=page.locator('#workshop-dialog');
+    await heard('samples');
     await work.getByRole('button',{name:'Принять оба предмета'}).click();
+    await heard('transmit',true);
+    assert.ok(await page.evaluate(()=>dialogueClips.get('marya-samples').paused));
     assert.deepEqual(await page.evaluate(()=>commissionBag()),['weapon.marya-script','meteor-shard']);
     await work.getByRole('button',{name:'Остаться на поляне'}).click();
     await page.evaluate(()=>equipSample());
     await page.keyboard.press('KeyE');
+    await heard('depart');
     await work.getByRole('button',{name:'Отправиться в мастерскую'}).click();
+    assert.ok(await page.evaluate(()=>dialogueClips.get('marya-depart').paused));
     assert.equal(await page.evaluate(()=>observation().stage),'island.master-x');
     assert.equal(await page.evaluate(()=>mistLandings.length),0,'Marya does not play the crafted weapon landing');
     async function practice(hold,cells){
@@ -664,6 +680,11 @@ const {chromium} = require('playwright');
     await page.evaluate(()=>returnFromMaster());await page.keyboard.press('KeyE');
     assert.equal(await page.evaluate(()=>observation().stage),'island.meteor-meadow');
     assert.match(await action.innerText(),/Марья остаётся на поляне/);
+    await page.evaluate(()=>{advance(1);approachContact('engineer')});
+    await page.keyboard.press('KeyE');
+    await heard('return');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>dialogueClips.get('marya-return').paused,null,{polling:50});
     if(process.env.DEFENSE_SHOT)writeFileSync(process.env.DEFENSE_SHOT+'-engineer.jpg',Buffer.from(await page.evaluate(()=>photo('engineer')),'base64'));
     await enterMeadow();
     assert.equal((await page.evaluate(()=>battle())).phase,'won');

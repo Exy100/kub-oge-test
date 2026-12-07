@@ -27,7 +27,7 @@ const smooth=n=>{const t=clamp(n);return t*t*(3-2*t)};
 const mix=T.MathUtils.lerp;
 const radio='Инженер Марья: «Прикрой кристалл! Я бросаю ядро с кодом. Одна команда блокирует шесть ячеек сразу. Как только захлопнутся скобы — бей!»';
 
-export function createMeadowDefense({stage,site,island,player,camera,callClip,flightClip,gliderClip,notify,changed,lookAtArrival,onPunch,onDroneShot,onRuneCast,onPlayerHit,solids,obstacles,hasRoom,onPickup}){
+export function createMeadowDefense({stage,site,island,player,camera,playLine,callClip,flightClip,gliderClip,notify,changed,lookAtArrival,onPunch,onDroneShot,onRuneCast,onPlayerHit,solids,obstacles,hasRoom,onPickup}){
   const state=stage.defense??={phase:'quiet',time:0,nextPulse:arrival+program.interval,
     robots:Array.from({length:5},()=>({hp:greenBug.maxHp,motion:0,until:0}))};
   for(const robot of state.robots){
@@ -322,7 +322,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     plastic.animate(reduced);
     syncFlight();
     if(state.phase==='arrival' && state.time>=arrival){
-      state.phase='fight';notify(radio,8500);changed();
+      state.phase='fight';notify(radio,8500);playLine('marya-cover');changed();
     }
     if(state.phase==='fight'){
       state.robots.forEach(robot=>{if(robot.hp)robot.motion+=Math.max(0,state.time-Math.max(previousTime,arrival,robot.until))});
@@ -355,7 +355,7 @@ export function createMeadowDefense({stage,site,island,player,camera,callClip,fl
     if(!robot.hp)plastic.release(i,models.drones[i].body.position,reduceMotion);
     robot.alert=!!robot.hp;lastTarget=i;flashUntil=state.time+.22;
     if(defeated()===5){
-      state.phase='won';call.stop();
+      state.phase='won';call.stop();playLine('marya-victory');
       notify('Марья: «Чисто. Кристалл цел! Ты вовремя сбил последнего. Подойди ко мне за образцом».',8500);
     }else notify(robot.hp?`${TK501_NAME} · ${robot.hp} / ${greenBug.maxHp}`:`${TK501_NAME} отключён · ${defeated()} / 5`,1600);
     display(reduceMotion);changed();

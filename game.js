@@ -1,12 +1,13 @@
 import {createWorldAtlas} from './world-atlas.js';
-import {createMasterStation,createScriptCommissionUI} from './quests/master-x.js?v=2';
+import {createMaryaDialogue} from './audio/marya-dialogue.js';
+import {createMasterStation,createScriptCommissionUI} from './quests/master-x.js?v=3';
 import {commissionItems} from './quests/script-commission.js?v=2';
 import {isScript,RESONANT} from './catalog/script-weapon.js?v=3';
 import {createPlayerScript} from './world/player-script.js?v=3';
 import { TK501_NAME } from './catalog/tk-501.js';
 import { createPlayerReturn } from './world/player-return.js';
 import { hoverPickup } from './world/pickup-hover.js';
-import { createMeadowDefense } from './quests/meadow-defense.js?v=22';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=23';
 import { createMeteorJournal } from './quests/meteor-journal.js?v=18';
 import {buildMeteorFracture} from './world/meteor-fracture.js?v=2';
 import { buildFieldCamp } from './world/field-camp.js?v=3';
@@ -283,6 +284,7 @@ $('#skill-slot').onclick = () => {
 };
 const journalDialog=$('#meteor-journal');
 const fieldDialog=$('#workshop-dialog');
+const maryaDialogue=createMaryaDialogue(fieldDialog);
 fieldDialog.querySelector('.paths-heading button').onclick=()=>fieldDialog.close();
 const restartDialog=$('#restart-dialog');
 let restartStage=null, extraDialog=null;
@@ -310,6 +312,7 @@ function spawnPickups(state){
   });
 }
 function unloadIsland() {
+  maryaDialogue.stop();
   masterStation?.dispose();masterStation=null;playerScript=null;
   meteorJournal?.dispose();meteorJournal=null;meadowDefense?.dispose();meadowDefense=null;
   runeSealVoice?.pause();
@@ -398,7 +401,7 @@ function enterIsland(next) {
   const site=LOCATIONS[stage.index].meteor;
   let commission;
   if(site || stage.index===masterIndex){
-    commission=createScriptCommissionUI({order,bag,dialog:fieldDialog,pause:pauseForScanMenu,changed:()=>{refreshStrike();update()},notify,
+    commission=createScriptCommissionUI({order,bag,dialog:fieldDialog,playLine:name=>maryaDialogue.play(name,true),pause:pauseForScanMenu,changed:()=>{refreshStrike();update()},notify,
       depart:()=>goToIsland(masterIndex,'Мастер Икс ждёт у испытательного стенда.')});
     if(stage.index===masterIndex)masterStation=createMasterStation({island,box,stage,order,player,open:commission.bench});
   }
@@ -410,7 +413,7 @@ function enterIsland(next) {
     cameraObstacles.push(fracture.face);
     meteorJournal=createMeteorJournal({stage,fracture,journal,player,order,pilot:()=>meadowDefense?.pilotPosition(),talk:commission.marya,
       pause:pauseForScanMenu,changed:update,notify,narrate:panel.narrate});
-    meadowDefense=createMeadowDefense({stage,site,island,player,camera,flightClip:loadMeadowTrack('horseshoe-flight.mp3'),
+    meadowDefense=createMeadowDefense({stage,site,island,player,camera,playLine:maryaDialogue.play,flightClip:loadMeadowTrack('horseshoe-flight.mp3'),
       gliderClip:loadMeadowTrack('marya-gravity-pulse.mp3'),callClip:loadMeadowTrack('marya-crystal-call.mp3'),notify,changed:update,onPunch:()=>character.react(),onDroneShot:playGrabberShot,onRuneCast:playRuneSeal,onPlayerHit:playerReturn.hit,hasRoom:hasBagRoom,onPickup:onCollect,solids,obstacles:[...cameraObstacles],
       lookAtArrival(x,y,z){
         const dx=player.position.x-x,dz=player.position.z-z;
@@ -914,6 +917,7 @@ const dt=Math.min((now-last)/1000,.04);last=now;
 const ready=$('#welcome').classList.contains('hidden')&&!modalOpen(false);
 if(ready && !document.hidden)playerReturn.tick(dt,reducedHandMotion.matches);
 const active=ready && !playerReturn.active;
+maryaDialogue.update(active);
 const previousX=player.position.x,previousZ=player.position.z;
 if(active && !workshop?.presenting()){
   const forward=Number(!!keys.KeyW)-Number(!!keys.KeyS),right=Number(!!keys.KeyD)-Number(!!keys.KeyA);
