@@ -113,10 +113,10 @@ export function fieldOakGeometry(palette){
           flake(leaves,previous[j],previous[n],ring[j],.29,.43,.14,.27,accent,1.06);
           flake(leaves,previous[j],previous[n],ring[j],.57,.33,.13,.21,accent,1.01);
         }
-        if(level===.80)triangle(leaves,ring[j],ring[n],top,colors[pigment],1.04);
       }
       previous=ring;
     }
+    for(let j=0;j<sides;j++)triangle(leaves,previous[j],previous[(j+1)%sides],top,colors[pigment],1.04);
   }
   for(const [count,radius,height,width,rise] of [[12,3.34,3.95,1.58,.97],[9,2.48,4.88,1.70,1.04],[6,1.42,5.65,1.54,1.04],[1,0,6.14,1.54,.94]]){
     const turn=random()*tau;

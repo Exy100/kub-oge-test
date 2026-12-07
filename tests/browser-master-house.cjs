@@ -28,6 +28,18 @@ const {chromium}=require('playwright');
       body:readFileSync(path.join(root,'game.js'),'utf8')+`
         window.houseTest={
           enter:()=>goToIsland(masterIndex,''),
+          forest(){
+            const treeParts=island.children.filter(mesh=>mesh.userData.treeKey);
+            const clearing=new THREE.Box3(new THREE.Vector3(stage.center-4,0,-7.8),new THREE.Vector3(stage.center+4.8,8,3));
+            const brush=island.getObjectByName('forest-undergrowth');
+            return {
+              trunks:new Set(trunks.map(mesh=>mesh.userData.treeKey)).size,
+              oaks:trunks.filter(mesh=>mesh.userData.objectId==='tree.field-oak').length,
+              clear:treeParts.every(mesh=>!clearing.intersectsBox(new THREE.Box3().setFromObject(mesh,true))),
+              shrubs:brush.isInstancedMesh && brush.count>0 && !solids.includes(brush),
+            };
+          },
+          location:()=>stage.locationId,
           samples(){order.received=true},
           advance(seconds){for(let i=0;i<60*seconds;i++)masterStation.tick(true,1/60)},
           reward(){return {work:order.work,owned:!!order.finished,visible:island.getObjectByName('resonance-pickup').visible}},
@@ -59,6 +71,7 @@ const {chromium}=require('playwright');
       await page.evaluate(()=>houseTest.enter());
     }
     await page.goto('http://127.0.0.1:'+port+'/game.html');await enter();
+    assert.deepEqual(await page.evaluate(()=>houseTest.forest()),{trunks:8,oaks:2,clear:true,shrubs:true});
     await page.evaluate(()=>houseTest.at(0,0,1));
     assert.equal(await page.evaluate(()=>remarks.length),0,'exactly three cells');
     await page.evaluate(()=>houseTest.at(0,0,.99));
@@ -88,6 +101,13 @@ const {chromium}=require('playwright');
     await page.reload();await enter();
     await page.evaluate(()=>houseTest.at(0,0,0));
     assert.equal(await page.evaluate(()=>remarks.length),0,'visit survives reload');
+    await page.evaluate(()=>{
+      houseTest.at(0,0,5);
+      houseTest.walk(0,4,30);
+      houseTest.walk(4,0,90);
+    });
+    await page.keyboard.press('KeyE');
+    assert.equal(await page.evaluate(()=>houseTest.location()),'island.meteor-meadow');
     assert.deepEqual(errors,[]);
     console.log('PASS: house approach, recorded narration, return visit, four tracking heads, stairs and workshop');
   }finally{await browser?.close();server.kill()}
