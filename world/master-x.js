@@ -3,6 +3,39 @@ import {createCharacter} from '../character.js?v=20';
 import {DEFAULT_APPEARANCE} from '../appearance.js?v=12';
 import {createQuestMark} from './quest-mark.js';
 
+function fitGlasses(head,brass){
+  const face=head.getObjectByName('appearance');
+  const frame=new T.Group();
+  frame.name='master-x-glasses';
+  face.add(frame);
+  const radius=.071, wire=.0055, depth=-.239;
+  const rim=new T.TorusGeometry(radius,wire,8,32);
+  const lens=new T.CircleGeometry(radius-wire,32);
+  const glass=new T.MeshStandardMaterial({
+    color:0xc7e7e0,transparent:true,opacity:.12,depthWrite:false,roughness:.22,side:T.DoubleSide,
+  });
+  function bend(points){
+    const path=new T.CatmullRomCurve3(points.map(([x,y,z])=>new T.Vector3(x,y,z)));
+    frame.add(new T.Mesh(new T.TubeGeometry(path,16,wire,8,false),brass));
+  }
+  // Fit in face space so that the rims follow the actual eye spacing and head scale.
+  const eyes=face.getObjectsByProperty('name','blink-eye');
+  for(const eye of eyes){
+    const {x,y}=eye.position,side=Math.sign(x);
+    for(const [geometry,material] of [[rim,brass],[lens,glass]]){
+      const mesh=new T.Mesh(geometry,material);
+      mesh.position.set(x,y,depth);
+      mesh.scale.y=.78;
+      frame.add(mesh);
+    }
+    bend([[x+side*radius,y,depth],[side*.202,y+.002,-.218],
+      [side*.221,y+.009,-.15],[side*.224,.031,-.035],[side*.224,.021,.035],[side*.222,-.003,.054]]);
+  }
+  const inner=eyes[1].position.x-radius;
+  bend([[-inner,.020,depth],[-inner*.55,.028,depth-.003],[0,.031,depth-.004],
+    [inner*.55,.028,depth-.003],[inner,.020,depth]]);
+}
+
 export function buildMasterBench(island,box,center){
   const master=createCharacter({...DEFAULT_APPEARANCE,hair:2,palette:2,eyes:3});
   const npc=master.root;
@@ -12,10 +45,8 @@ export function buildMasterBench(island,box,center){
   for(const node of npc.getObjectsByProperty('name','jacket'))node.material=coat;
   const head=npc.getObjectByName('head'),body=npc.getObjectByName('body');
   const brass=new T.MeshStandardMaterial({color:0xcda36b,metalness:.5,roughness:.35});
-  const rim=new T.TorusGeometry(.064,.009,5,14);
+  fitGlasses(head,brass);
   for(const side of [-1,1]){
-    const glasses=new T.Mesh(rim,brass);
-    glasses.position.set(side*.089,.065,-.214);head.add(glasses);
     const badge=new T.Mesh(new T.BoxGeometry(.025,.115,.015),brass);
     badge.position.set(-.154,1.15,-.227);badge.rotation.z=side*.65;body.add(badge);
   }
