@@ -33,14 +33,15 @@ const {chromium}=require('playwright');
     await page.locator('#play').click();await open();
     assert.equal(await current(),'island.dreamers');
     assert.equal(await pins.count(),1);
-    const first=await dialog.locator('#atlas-reveal').getAttribute('d');
-    assert.ok(first.length>0);
+    const islands=dialog.locator('.atlas-islands image');
+    const discovered=()=>islands.evaluateAll(nodes=>nodes.map(node=>node.dataset.island));
+    assert.deepEqual(await discovered(),['island.dreamers']);
     assert.equal(await dialog.locator('.atlas-routes').getAttribute('d'),'');
     await key('KeyE');assert.equal(await page.evaluate(()=>atlasTest.player()),'island.dreamers');
     await key('KeyM');assert.ok(await dialog.isHidden());
     await page.evaluate(()=>atlasTest.readyGate());await key('KeyE');await open();
     assert.equal(await current(),'island.turtle');assert.equal(await pins.count(),2);
-    assert.notEqual(await dialog.locator('#atlas-reveal').getAttribute('d'),first);
+    assert.deepEqual(await discovered(),['island.dreamers','island.turtle']);
     assert.equal(await dialog.locator('.atlas-exits button').innerText(),'Остров мечтателей');
     await pin('dreamers').click();assert.equal(await dialog.locator('.atlas-name').innerText(),'Остров мечтателей');
     await dialog.getByRole('button',{name:'Показать мою локацию'}).click();
@@ -64,6 +65,20 @@ const {chromium}=require('playwright');
     });
     await open();assert.equal(await pins.count(),8);assert.equal(await dialog.locator('.atlas-exits button').count(),3);
     assert.equal((await dialog.locator('.atlas-routes').getAttribute('d')).split('M').length-1,7);
+    const terrain=await islands.evaluateAll(async nodes=>Promise.all(nodes.map(async node=>{
+      const src=node.getAttribute('href'),image=new Image();
+      image.src=src;await image.decode();
+      const {x,y,width,height}=node.getBBox();
+      return {id:node.dataset.island,src,x,y,width,height};
+    })));
+    assert.equal(terrain.length,8);
+    assert.equal(new Set(terrain.map(island=>island.src)).size,8);
+    for(const [i,a] of terrain.entries()){
+      for(const b of terrain.slice(i+1)){
+        const waterGap=Math.max(b.x-a.x-a.width,a.x-b.x-b.width,b.y-a.y-a.height,a.y-b.y-b.height);
+        assert.ok(waterGap>=8,'water between '+a.id+' and '+b.id);
+      }
+    }
     if(process.env.ATLAS_SCREENSHOT)await dialog.screenshot({path:process.env.ATLAS_SCREENSHOT});
     await page.setViewportSize({width:390,height:844});
     assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1 && d.getBoundingClientRect().height<=innerHeight));

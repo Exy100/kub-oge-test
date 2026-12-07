@@ -1,6 +1,6 @@
-import {createWorldAtlas} from './world-atlas.js';
-import {createMaryaDialogue} from './audio/marya-dialogue.js';
-import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=5';
+import {createWorldAtlas} from './world-atlas.js?v=2';
+import {createMaryaDialogue} from './audio/marya-dialogue.js?v=2';
+import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=6';
 import {commissionItems} from './quests/script-commission.js?v=2';
 import {isScript,RESONANT} from './catalog/script-weapon.js?v=3';
 import {createPlayerScript} from './world/player-script.js?v=3';
@@ -8,7 +8,7 @@ import { TK501_NAME } from './catalog/tk-501.js';
 import { createPlayerReturn } from './world/player-return.js';
 import { hoverPickup } from './world/pickup-hover.js';
 import { createMeadowDefense } from './quests/meadow-defense.js?v=23';
-import { createMeteorJournal } from './quests/meteor-journal.js?v=18';
+import { createMeteorJournal } from './quests/meteor-journal.js?v=19';
 import {buildMeteorFracture} from './world/meteor-fracture.js?v=2';
 import { buildFieldCamp } from './world/field-camp.js?v=3';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
@@ -27,7 +27,7 @@ import { createSimpleArchEffect } from './world/simple-arch.js';
 import { buildIslandTerrain } from './world/island-terrain.js?v=13';
 import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=10';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
-import { createPlayerInventory } from './player-inventory.js?v=11';
+import { createPlayerInventory } from './player-inventory.js?v=12';
 import { equipGatheringWand } from './gathering-wand.js?v=37';
 import { createPlayerPanel } from './player-panel.js?v=50';
 import * as THREE from './vendor/three.module.js';
@@ -401,7 +401,7 @@ function enterIsland(next) {
   const site=LOCATIONS[stage.index].meteor;
   let commission;
   if(site || stage.index===masterIndex){
-    commission=createScriptCommissionUI({order,bag,dialog:fieldDialog,playLine:name=>maryaDialogue.play(name,true),pause:pauseForScanMenu,changed:()=>{refreshStrike();update()},notify,
+    commission=createScriptCommissionUI({order,bag,dialog:fieldDialog,playLine:(name,cue)=>maryaDialogue.play(name,true,cue),pause:pauseForScanMenu,changed:()=>{refreshStrike();update()},notify,
       depart:()=>goToIsland(masterIndex,'Мастер Икс ждёт у испытательного стенда.')});
     if(stage.index===masterIndex)masterStation=createMasterStation({island,box,stage,order,player,open:commission.bench,onHouseVisit:panel.houseRemark});
   }
