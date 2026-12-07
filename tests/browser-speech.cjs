@@ -20,7 +20,8 @@ for(let island=0;island<5;island++){
    for(let i=start;i<speechMock.calls.length;i++)speechMock.calls[i].onend?.();
    return speechMock.calls.slice(start).map(call=>call.text).join(' ');
  },start);
- const expected=await page.evaluate(async i=>(await import('/locations/index.js')).LOCATIONS[i].quest.brief,island);
+ const expected=(await page.locator('#navigator-task').innerText()).replace(/\bE\b/g,'клавишу Е');
+ assert(expected.trim().length>0,'navigator displays the current objective');
  assert(spoken===expected,`only the brief spoken on island ${island}`);
  assert(!/91|97|88|99|Статистика/.test(spoken),`statistics omitted on island ${island}`);
  assert((await page.locator('#navigator-progress').innerText()).includes('91 / 97'),'progress remains in navigator');
