@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>КУБ · маленький мир больших идей</title><link rel="stylesheet" href="style.css?v=54"><link rel="stylesheet" href="forge-diagnostic.css?v=3"><link rel="stylesheet" href="meteor-journal.css?v=3"><link rel="stylesheet" href="world-atlas.css"></head><body><canvas id="world"></canvas><header><a class="brand" href="./"><span>◈</span> КУБ<span class="tag">тестовая версия</span></a><div id="location-banner" hidden><span class="location-plaque"></span></div><button id="atlas-open" type="button" aria-haspopup="dialog" aria-controls="world-atlas" hidden>Карта <kbd>M / Ь</kbd></button></header><aside id="quest-panel" class="mission" aria-labelledby="quest-title">
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>КУБ · маленький мир больших идей</title><link rel="stylesheet" href="style.css?v=54"><link rel="stylesheet" href="forge-diagnostic.css?v=3"><link rel="stylesheet" href="meteor-journal.css?v=3"><link rel="stylesheet" href="world-atlas.css?v=2"></head><body><canvas id="world"></canvas><header><a class="brand" href="./"><span>◈</span> КУБ<span class="tag">тестовая версия</span></a><div id="location-banner" hidden><span class="location-plaque"></span></div><button id="atlas-open" type="button" aria-haspopup="dialog" aria-controls="world-atlas" hidden>Карта <kbd>M / Ь</kbd></button></header><aside id="quest-panel" class="mission" aria-labelledby="quest-title">
   <div class="quest-heading"><button id="reset" type="button" tabindex="-1" aria-label="Начать этап заново" title="Начать этап заново" aria-haspopup="dialog" aria-controls="restart-dialog">↻</button><button id="quest-close" type="button" aria-label="Закрыть задание" title="Закрыть задание"><span aria-hidden="true">×</span></button><div class="eyebrow">Остров 01</div><h1 id="quest-title">Солнечная арка</h1></div>
   <canvas id="quest-diagram" width="960" height="540" aria-hidden="true"></canvas>
   <div class="quest-instructions">
@@ -85,16 +85,22 @@
     <div class="atlas-sheet">
       <svg class="atlas-geography" viewBox="0 0 1200 675" aria-hidden="true">
         <defs>
-          <image id="atlas-terrain" width="1200" height="675"/>
-          <pattern id="atlas-grid" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M30 0H0V30" fill="none" stroke="#638fa7" stroke-opacity=".21"/></pattern>
-          <mask id="atlas-explored" maskUnits="userSpaceOnUse" x="0" y="0" width="1200" height="675"><path id="atlas-reveal" fill="white"/></mask>
+          <radialGradient id="atlas-sea" cx="52%" cy="85%" r="90%">
+            <stop stop-color="#204b61"/><stop offset=".58" stop-color="#163a51"/><stop offset="1" stop-color="#10283c"/>
+          </radialGradient>
+          <pattern id="atlas-grid" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0H0V50" fill="none" stroke="#75a3ac" stroke-opacity=".21"/></pattern>
+          <path id="atlas-current" d="M-60 150Q140 300 341 199T708 148Q800 158 889 110T1260 80"/>
         </defs>
-        <rect width="1200" height="675" fill="#10263b"/>
-        <use href="#atlas-terrain" opacity=".14"/>
+        <rect width="1200" height="675" fill="url(#atlas-sea)"/>
         <rect width="1200" height="675" fill="url(#atlas-grid)"/>
-        <use href="#atlas-terrain" mask="url(#atlas-explored)"/>
-        <path class="atlas-frontier" fill="none" stroke="#66cfdf" stroke-width="1.4"/>
-        <path class="atlas-routes" fill="none" stroke="#f5db9a" stroke-width="2.6" stroke-linecap="round" mask="url(#atlas-explored)"/>
+        <g fill="none" stroke="#88bbcc" opacity=".095">
+          <use href="#atlas-current"/><use href="#atlas-current" transform="translate(0 7)"/>
+          <use href="#atlas-current" transform="translate(0 17)"/>
+          <use href="#atlas-current" transform="translate(40 555) scale(1 -1)"/>
+          <use href="#atlas-current" transform="translate(40 565) scale(1 -1)"/>
+        </g>
+        <path class="atlas-routes" fill="none" stroke="#f5db9a" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="3 6"/>
+        <g class="atlas-islands"></g>
       </svg>
       <div class="atlas-markers" role="group" aria-label="Посещённые локации"></div>
     </div>
@@ -158,4 +164,4 @@
   </section>
 </dialog>
 <script type="importmap">{"imports":{"./world/board-material.js":"./world/board-material.js?v=2","./locations/processor-lab.js":"./locations/processor-lab.js?v=2"}}</script>
-<script type="module" src="game.js?v=188"></script></body></html>
+<script type="module" src="game.js?v=189"></script></body></html>
