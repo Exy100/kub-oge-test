@@ -9,7 +9,7 @@ import { createCatalog } from './registry.js?v=3';
 import { blocker } from './blocker.js';
 import { pulseStaff } from './pulse-staff.js';
 
-import {scriptItems} from './script-weapon.js?v=3';
+import {scriptItems} from './script-weapon.js?v=4';
 
 export const catalog = createCatalog([...resources, ...pcParts, ...tools, ...keys, ...trees, orangeBug, greenBug, pulseStaff, blocker, ...scriptItems]);
 export const BUILD_MATERIALS = Object.freeze(catalog.list('resource')

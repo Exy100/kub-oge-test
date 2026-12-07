@@ -15,7 +15,6 @@ export function createScriptCommissionUI({order,bag,dialog,playLine,pause,change
   function marya(transmit=false){
     if(!order.received){
       page('Марья · образец с поляны','«Ты прикрыл меня, теперь держи мой запасной Скрипт. Видишь, как осколок светится рядом с ядром? Мастер Икс разбирается в боевых программах и их защите. Покажи ему оба».');
-      playLine('marya-samples');
       const samples=document.createElement('div');samples.className='commission-samples';
       samples.innerHTML=`<svg class="commission-handoff" viewBox="0 0 370 142" role="img"
         aria-label="Марья подносит осколок к ядру Скрипта. По жилке пробегает сиреневый свет.">
@@ -30,6 +29,11 @@ export function createScriptCommissionUI({order,bag,dialog,playLine,pause,change
         </g>
       </svg><div class="commission-captions"><span>Осколок метеорита</span><span>Скрипт Марьи</span></div>`;
       body.append(samples);
+      // Both illustrations must be decoded before the single light sweep.
+      Promise.all(Array.from(samples.querySelectorAll('image'),image=>image.decode()))
+        .then(()=>samples.classList.add('art-ready'),()=>{});
+      // Lead the second sentence (3.17 s) by the hand's approach to the core.
+      playLine('marya-samples',{at:2.54,run:()=>samples.classList.add('sample-cue')});
       button('Принять Скрипт и осколок',()=>{
         if(!acceptSamples(order,bag)){
           let message=body.querySelector('[role=status]');
@@ -56,8 +60,8 @@ export function createScriptCommissionUI({order,bag,dialog,playLine,pause,change
     page('Мастер Икс · резонатор','«Марья предупредила. Дай мне ядро и осколок. Я встрою кристалл в Скрипт и настрою его на девять адресов».');
     button('Передать образцы мастеру',()=>{
       if(!assembleResonance(order,bag))return;
-      changed();page('Скрипт «Резонанс» готов','Икс закрепляет осколок, замыкает контакты и проверяет все девять ячеек. «Забирай. Наведи прицел на землю: ядро долетит на десять клеток. Весь квадрат попадёт под захват на семь секунд».');
-      button('Принять Скрипт',()=>{dialog.close();notify('Скрипт «Резонанс» готов к бою.')});
+      changed();page('Скрипт «Резонанс» добавлен в рюкзак','Икс закрепляет осколок, замыкает контакты и проверяет все девять ячеек. «Наведи прицел на землю: ядро долетит на десять клеток. Весь квадрат попадёт под захват на семь секунд».');
+      button('Завершить разговор',()=>{dialog.close();notify('Скрипт «Резонанс» готов к бою.')});
     });
   }
   return {marya,bench};
