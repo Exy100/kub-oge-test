@@ -1,6 +1,6 @@
 import {createMasterStation,createScriptCommissionUI} from './quests/master-x.js?v=2';
 import {commissionItems} from './quests/script-commission.js?v=2';
-import {isScript} from './catalog/script-weapon.js?v=2';
+import {isScript,RESONANT} from './catalog/script-weapon.js?v=3';
 import {createPlayerScript} from './world/player-script.js?v=3';
 import { TK501_NAME } from './catalog/tk-501.js';
 import { createPlayerReturn } from './world/player-return.js';
@@ -176,7 +176,7 @@ skillList.addEventListener('keydown',e=>{
     }
   }
 });
-let order={},masterStation,playerScript,playerScriptSound;
+let order={},masterStation,playerScript,playerScriptSound,playResonanceLanding;
 const masterIndex=LOCATIONS.findIndex(l=>l.id==='island.master-x');
 const meadowIndex=LOCATIONS.findIndex(l=>l.id==='island.meteor-meadow');
 const testerWeapons=new Set();
@@ -465,8 +465,12 @@ function battleStrike(){
   }else if(isScript(bag.loadouts.battle.weapon)){
     ray.setFromCamera(centerAim,camera);
     playerScript??=createPlayerScript(island);
-    if(playerScript.cast(bag.loadouts.battle.weapon,ray,player,stage,gathering.scriptOrigin(),
-      (contains,hold,damage)=>(workshop ?? forge ?? meadowDefense ?? masterStation)?.scriptHit(contains,hold,damage))){
+    const weapon=bag.loadouts.battle.weapon;
+    if(weapon===RESONANT)playResonanceLanding??=buildSound('resonance-three-waves.wav');
+    if(playerScript.cast(weapon,ray,player,stage,gathering.scriptOrigin(),(contains,hold,damage)=>{
+      if(weapon===RESONANT)playResonanceLanding();
+      (workshop ?? forge ?? meadowDefense ?? masterStation)?.scriptHit(contains,hold,damage);
+    })){
       character.react();gathering.chop();
       playerScriptSound??=buildSound('marya-rune-seal.wav');playerScriptSound();
     }else notify('Скрипт восстанавливается · '+playerScript.recovery+' с',900);
