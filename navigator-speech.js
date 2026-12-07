@@ -48,7 +48,7 @@ export function createSpeechController({synth,Utterance,storage,onState=()=>{},o
 
 export function createNavigatorSpeech({dialog,getText}){
   const section=document.createElement('section');section.className='navigator-speech';section.setAttribute('aria-label','Голос Навигатора');
-  section.innerHTML=`<div class="speech-heading"><span>ГОЛОС НАВИГАТОРА</span><label class="speech-enable"><input id="speech-enabled" type="checkbox"> Читать ответы вслух</label></div><label class="speech-enable"><input id="arrival-speech-enabled" type="checkbox"> Озвучивать задание при входе на остров</label><label class="speech-enable"><input id="portal-speech-enabled" type="checkbox"> Озвучивать подсказки у порталов</label><div class="speech-settings"><label for="speech-voice">Русский голос<select id="speech-voice"></select></label><label for="speech-rate">Скорость <output id="speech-rate-value" for="speech-rate">1×</output><input id="speech-rate" type="range" min="0.75" max="1.25" step="0.05" value="1"></label></div><div class="speech-actions"><button id="speech-preview" type="button">Прослушать голос</button><button id="speech-repeat" type="button">▶ Повторить ответ</button><button id="speech-stop" type="button" disabled>■ Остановить</button></div><p id="speech-status" role="status"></p><p id="speech-storage" hidden>Настройки действуют до перезагрузки: браузер не разрешил их сохранить.</p>`;
+  section.innerHTML=`<div class="speech-heading"><span>ГОЛОС НАВИГАТОРА</span><label class="speech-enable"><input id="speech-enabled" type="checkbox"> Читать ответы вслух</label></div><label class="speech-enable"><input id="arrival-speech-enabled" type="checkbox"> Озвучивать задание при входе и наблюдения на острове</label><label class="speech-enable"><input id="portal-speech-enabled" type="checkbox"> Озвучивать подсказки у порталов</label><div class="speech-settings"><label for="speech-voice">Русский голос<select id="speech-voice"></select></label><label for="speech-rate">Скорость <output id="speech-rate-value" for="speech-rate">1×</output><input id="speech-rate" type="range" min="0.75" max="1.25" step="0.05" value="1"></label></div><div class="speech-actions"><button id="speech-preview" type="button">Прослушать голос</button><button id="speech-repeat" type="button">▶ Повторить ответ</button><button id="speech-stop" type="button" disabled>■ Остановить</button></div><p id="speech-status" role="status"></p><p id="speech-storage" hidden>Настройки действуют до перезагрузки: браузер не разрешил их сохранить.</p>`;
   dialog.querySelector('.navigator-actions').before(section);
   const $=s=>section.querySelector(s);let controller,storage;try{storage=localStorage}catch{}
   const messages={idle:'Озвучивание — по вашему выбору. Текст ответа всегда остаётся на экране.',speaking:'Навигатор говорит…',unsupported:'Этот браузер не поддерживает озвучивание. Ответ можно прочитать выше.','no-voice':'Google русский пока недоступен в этом браузере. Текст ответа остаётся доступным.','not-allowed':'Браузер не разрешил воспроизведение. Нажмите «Повторить ответ».',error:'Не удалось озвучить ответ. Попробуйте повторить или выберите другой голос.'};
@@ -67,19 +67,35 @@ export function createNavigatorSpeech({dialog,getText}){
   function save(patch){$('#speech-storage').hidden=controller.configure(patch)}
   const arrivalToggle = $('#arrival-speech-enabled');
   arrivalToggle.checked = controller.settings.arrivals;
-  arrivalToggle.disabled = !controller.supported;
+  let houseClip=null;
+  function stopHouseRemark(){
+    if(houseClip)houseClip.pause();
+    houseClip=null;
+  }
+  function houseRemark(){
+    if(!controller.settings.arrivals)return;
+    controller.stop('arrival');
+    const clip=new Audio(new URL('./assets/audio/navigator-house.mp3',import.meta.url).href);
+    houseClip=clip;
+    const release=()=>{if(houseClip===clip)houseClip=null};
+    clip.onended=clip.onerror=release;
+    clip.playbackRate=controller.settings.rate;
+    clip.play().catch(release);
+  }
   let arrivalDue = null;
   arrivalToggle.onchange = () => {
     arrivalDue = null;
+    stopHouseRemark();
     save({arrivals: arrivalToggle.checked});
   };
   function enterLocation() {
+    stopHouseRemark();
     controller.stop('arrival');
     controller.stop('portal');
     arrivalDue = controller.supported && controller.settings.arrivals ? performance.now() + 3000 : null;
   }
   function updateArrival(now) {
-    if (arrivalDue === null || now < arrivalDue || !controller.readyToSpeak) return;
+    if (houseClip || arrivalDue === null || now < arrivalDue || !controller.readyToSpeak) return;
     arrivalDue = null;
     controller.speak(getText(), 'arrival');
   }
@@ -94,9 +110,9 @@ export function createNavigatorSpeech({dialog,getText}){
   $('#speech-preview').onclick=()=>controller.speak('Привет! Я твой Навигатор. Давай собирать кубы, исследовать острова и учиться вместе.');
   $('#speech-repeat').onclick=()=>controller.speak(getText());$('#speech-stop').onclick=()=>controller.stop();
   dialog.addEventListener('close',()=>controller.stop());dialog.addEventListener('cancel',()=>controller.stop());
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)controller.stop()});window.addEventListener('pagehide',()=>{arrivalDue=null;controller.stop()});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){stopHouseRemark();controller.stop()}});window.addEventListener('pagehide',()=>{arrivalDue=null;stopHouseRemark();controller.stop()});
   const initializeStatus=()=>state(!controller.supported?'unsupported':!controller.voices.length?'no-voice':'idle');initializeStatus();
   // Voice lists may arrive after the dialog is already open; do not auto-start then.
   window.speechSynthesis?.addEventListener?.('voiceschanged',()=>{if(!section.classList.contains('is-speaking'))initializeStatus()});
-  return {enterLocation,updateArrival,scanResult:text=>controller.autoSpeak(text),portal(text){if(controller.settings.portals)controller.speak(text,'portal')},leavePortal(){controller.stop('portal')},greet(){controller.speak('Привет!')},open(){arrivalDue=null;controller.refresh();initializeStatus();controller.autoSpeak(getText())},stop:()=>controller.stop()};
+  return {enterLocation,updateArrival,houseRemark,stopHouseRemark,scanResult:text=>controller.autoSpeak(text),portal(text){if(controller.settings.portals)controller.speak(text,'portal')},leavePortal(){controller.stop('portal')},greet(){controller.speak('Привет!')},open(){arrivalDue=null;controller.refresh();initializeStatus();controller.autoSpeak(getText())},stop:()=>controller.stop()};
 }

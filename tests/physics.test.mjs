@@ -55,3 +55,18 @@ test('jump reaches about 1.21 units and lands safely at 30/60/120 FPS',()=>{
     near(p.y,0);assert.equal(s.grounded,true);near(s.velocity,0);
   }
 });
+
+test('walk up marked workshop treads at different frame rates, respecting headroom',()=>{
+  const steps=Array.from({length:4},(_,i)=>({
+    position:{x:0,y:.1+i*.2,z:-i*.41},scale:{x:1.55,y:.2,z:.41},userData:{stair:true},
+  }));
+  for(const fps of [30,60,120]){
+    const p={x:0,y:0,z:1},s=createPhysicsState();
+    advance(p,s,{vz:-3},steps,.75,fps);near(p.y,.8);
+    advance(p,s,{vz:3},steps,1,fps);near(p.y,0);
+  }
+  const ceiling={position:{x:0,y:1.85,z:0},scale:{x:1.6,y:.1,z:1}};
+  const p={x:0,y:0,z:1},s=createPhysicsState();
+  advance(p,s,{vz:-3},[...steps,ceiling],.75);
+  near(p.y,0);near(p.z,.205+PLAYER_RADIUS);
+});

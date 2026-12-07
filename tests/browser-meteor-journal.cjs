@@ -61,7 +61,7 @@ const {chromium} = require('playwright');
         window.litPads=()=>island.getObjectsByProperty('name','script-test-pad').filter(p=>p.material.color.getHex()===0xa9e7cd).length;
         window.approachContact=name=>{
           const p=island.getObjectByName(name).position;
-          player.position.set(p.x,0,p.z+1.4);advance(1);
+          player.position.set(p.x,p.y,p.z+1.4);advance(1);
         };
         window.commissionBag=()=>bag.items().filter(i=>['weapon.marya-script','meteor-shard','weapon.resonant-script'].includes(i.id)).map(i=>i.id);
         window.equipSample=()=>{if(!bag.equip('battle','weapon','weapon.marya-script'))throw Error('missing sample');refreshStrike()};

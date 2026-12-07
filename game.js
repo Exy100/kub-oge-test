@@ -1,6 +1,6 @@
 import {createWorldAtlas} from './world-atlas.js';
 import {createMaryaDialogue} from './audio/marya-dialogue.js';
-import {createMasterStation,createScriptCommissionUI} from './quests/master-x.js?v=4';
+import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=5';
 import {commissionItems} from './quests/script-commission.js?v=2';
 import {isScript,RESONANT} from './catalog/script-weapon.js?v=3';
 import {createPlayerScript} from './world/player-script.js?v=3';
@@ -29,10 +29,10 @@ import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=1
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=11';
 import { equipGatheringWand } from './gathering-wand.js?v=37';
-import { createPlayerPanel } from './player-panel.js?v=49';
+import { createPlayerPanel } from './player-panel.js?v=50';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
-import { createPhysicsState, movePlayer } from './physics.js?v=5';
+import { createPhysicsState, movePlayer } from './physics.js?v=6';
 import { createForge } from './forge.js?v=45';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
@@ -403,7 +403,7 @@ function enterIsland(next) {
   if(site || stage.index===masterIndex){
     commission=createScriptCommissionUI({order,bag,dialog:fieldDialog,playLine:name=>maryaDialogue.play(name,true),pause:pauseForScanMenu,changed:()=>{refreshStrike();update()},notify,
       depart:()=>goToIsland(masterIndex,'Мастер Икс ждёт у испытательного стенда.')});
-    if(stage.index===masterIndex)masterStation=createMasterStation({island,box,stage,order,player,open:commission.bench});
+    if(stage.index===masterIndex)masterStation=createMasterStation({island,box,stage,order,player,open:commission.bench,onHouseVisit:panel.houseRemark});
   }
   if(site){
     runeSealVoice??=loadSound('marya-rune-seal.wav');
@@ -947,7 +947,7 @@ if(showingGift){workshop.frameGift();player.visible=false}
 signalStation?.tick(dt,active,reducedHandMotion.matches);
 meadowDefense?.tick(dt,active && !document.hidden,reducedHandMotion.matches);
 if(playerReturn.active)player.visible=false;
-masterStation?.tick(active,dt);
+masterStation?.tick(active && !document.hidden,dt);
 if(active)playerScript?.tick(dt,reducedHandMotion.matches);
 meteorJournal?.tick(active && !document.hidden,dt,reducedHandMotion.matches,previousX!==player.position.x || previousZ!==player.position.z);
 processorLab?.tick(active,dt,reducedHandMotion.matches);
@@ -999,6 +999,7 @@ extraDialog = installCheatMenu({
     await scanStore.change(save => {save.coins=0});
     if(bag.loadouts.build.tool==='wood-axe')bag.equip('build','tool','wand');
     atlas.reset();
+    resetHouseVisit();
     order={};
     stages = LOCATIONS.map((_, index) => createStage(index));
     Object.assign(forgeState, createForgeState());

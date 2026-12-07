@@ -1,5 +1,5 @@
 import {acceptSamples,assembleResonance} from './script-commission.js?v=2';
-import {buildMasterBench} from '../world/master-x.js?v=2';
+import {buildMasterBench} from '../world/master-x.js?v=3';
 
 export function createScriptCommissionUI({order,bag,dialog,playLine,pause,changed,depart,notify}){
   const title=dialog.querySelector('h2'),body=dialog.querySelector('.field-body');
@@ -63,14 +63,35 @@ export function createScriptCommissionUI({order,bag,dialog,playLine,pause,change
   return {marya,bench};
 }
 
-export function createMasterStation({island,box,stage,order,player,open}){
+const houseVisitKey='kub.master-x.house-visit.v1';
+let houseVisited=false;
+
+export function resetHouseVisit(){
+  houseVisited=false;
+  try{localStorage.removeItem(houseVisitKey)}catch{}
+}
+
+export function createMasterStation({island,box,stage,order,player,open,onHouseVisit}){
+  try{houseVisited=localStorage.getItem(houseVisitKey)==='1' || houseVisited}catch{}
   const bench=buildMasterBench(island,box,stage.center);
   const prompt=document.querySelector('#field-action');
-  const near=()=>player.position.distanceTo(bench.position)<3;
+  const near=()=>player.position.y>=bench.position.y-.02 && player.position.distanceTo(bench.position)<3;
   function interact(){if(!near())return false;open();return true}
   prompt.onclick=interact;
   return {interact,scriptHit:bench.hit,tick(active,dt){
-    if(active)bench.tick(dt);
+    if(active){
+      bench.tick(dt,player.position);
+      if(!houseVisited){
+        const {position,scale}=bench.floor;
+        const dx=Math.max(0,Math.abs(player.position.x-position.x)-scale.x/2);
+        const dz=Math.max(0,Math.abs(player.position.z-position.z)-scale.z/2);
+        if(dx*dx+dz*dz<9){
+          houseVisited=true;
+          try{localStorage.setItem(houseVisitKey,'1')}catch{}
+          onHouseVisit('Лес, дом на ножках... классика!');
+        }
+      }
+    }
     bench.mark.visible=!order.finished;prompt.hidden=!active || !near();
     if(!prompt.hidden)prompt.textContent='E · Мастер Икс';
   },dispose(){prompt.hidden=true;prompt.onclick=null}};

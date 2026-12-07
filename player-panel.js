@@ -3,7 +3,7 @@ import { BLOCKER_ID } from './catalog/blocker.js';
 import { STAFF_ID } from './catalog/pulse-staff.js';
 import { createInventoryWindows } from './inventory-window.js?v=10';
 import { createLiveNavigator } from './navigator-live.js?v=11';
-import { createNavigatorSpeech } from './navigator-speech.js?v=16';
+import { createNavigatorSpeech } from './navigator-speech.js?v=17';
 import { createNavigatorChoice } from './navigator-choice.js?v=12';
 import { NAVIGATORS } from './navigator-model.js?v=11';
 // Physical codes keep chords identical on Russian and English layouts.
@@ -230,6 +230,7 @@ export function createPlayerPanel({ onOpen, mission, notify, camera, blocked, ba
   let greeted=false, bubbleTimer;
   function showBubble(text, duration){
     clearTimeout(bubbleTimer);
+    delete bubble.dataset.houseRemark;
     bubble.textContent=text;
     bubble.hidden=false;
     bubbleTimer=setTimeout(()=>bubble.hidden=true,duration);
@@ -246,6 +247,7 @@ export function createPlayerPanel({ onOpen, mission, notify, camera, blocked, ba
     if ($('#greeting-enabled').checked) speech.greet();
   }
   function update(dt,time,active) {
+    if(!active || document.hidden)speech.stopHouseRemark();
     live.update(dt,time,active && mode==='build');
     if (active && !document.hidden && portal.hidden) speech.updateArrival(time*1000);
   }
@@ -264,8 +266,18 @@ export function createPlayerPanel({ onOpen, mission, notify, camera, blocked, ba
       strike.querySelector('small').hidden=!!action;
     },
     enterLocation(){
+      if(bubble.dataset.houseRemark){
+        clearTimeout(bubbleTimer);
+        bubble.hidden=true;
+        delete bubble.dataset.houseRemark;
+      }
       if (questIntro) showQuest(false);
       speech.enterLocation();
+    },
+    houseRemark(text){
+      if(mode==='battle')notify('Навигатор · '+text,4600);
+      else {showBubble(text,4600);bubble.dataset.houseRemark='1'}
+      speech.houseRemark();
     },
     setQuestIntro, scanResult, narrate:speech.scanResult, updatePortal, start, update,
     storageOpen:storage.isOpen, guideOpen:()=>guideDialog.open,
