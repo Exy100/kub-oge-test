@@ -1,5 +1,5 @@
-import {acceptSamples,assembleResonance} from './script-commission.js?v=2';
-import {buildMasterBench} from '../world/master-x.js?v=3';
+import {acceptSamples,beginAssembly,takeResonance} from './script-commission.js?v=3';
+import {buildMasterBench} from '../world/master-x.js?v=4';
 
 export function createScriptCommissionUI({order,bag,dialog,playLine,pause,changed,depart,notify}){
   const title=dialog.querySelector('h2'),body=dialog.querySelector('.field-body');
@@ -57,11 +57,14 @@ export function createScriptCommissionUI({order,bag,dialog,playLine,pause,change
         '«Стенд свободен. Марья собиралась прислать образец с Метеоритной поляны».');
       return;
     }
+    if(order.work){
+      page('Мастер Икс',order.work==='ready'?'«Куб на столе. В режиме сборки наведи жезл сбора на куб и нажми ЛКМ».':'«Пара секунд. Настраиваю матрицу».');
+      return;
+    }
     page('Мастер Икс · резонатор','«Марья предупредила. Дай мне ядро и осколок. Я встрою кристалл в Скрипт и настрою его на девять адресов».');
     button('Передать образцы мастеру',()=>{
-      if(!assembleResonance(order,bag))return;
-      changed();page('Скрипт «Резонанс» добавлен в рюкзак','Икс закрепляет осколок, замыкает контакты и проверяет все девять ячеек. «Наведи прицел на землю: ядро долетит на десять клеток. Весь квадрат попадёт под захват на семь секунд».');
-      button('Завершить разговор',()=>{dialog.close();notify('Скрипт «Резонанс» готов к бою.')});
+      if(!beginAssembly(order,bag))return;
+      dialog.close();changed();notify('Мастер Икс принял образцы и настраивает станок.');
     });
   }
   return {marya,bench};
@@ -75,16 +78,30 @@ export function resetHouseVisit(){
   try{localStorage.removeItem(houseVisitKey)}catch{}
 }
 
-export function createMasterStation({island,box,stage,order,player,open,onHouseVisit}){
+export function createMasterStation({island,box,stage,order,player,open,onHouseVisit,bag,onCollect,changed,notify}){
   try{houseVisited=localStorage.getItem(houseVisitKey)==='1' || houseVisited}catch{}
   const bench=buildMasterBench(island,box,stage.center);
   const prompt=document.querySelector('#field-action');
   const near=()=>player.position.y>=bench.position.y-.02 && player.position.distanceTo(bench.position)<3;
   function interact(){if(!near())return false;open();return true}
   prompt.onclick=interact;
-  return {interact,scriptHit:bench.hit,tick(active,dt){
+  return {interact,collect(ray,tool,solids){
+    if(order.work!=='ready' || !bench.aimedAtCube(ray,player.position,solids))return false;
+    if(tool!=='wand'){notify('Экипируй жезл сбора и нажми ЛКМ по кубу.');return true}
+    if(!takeResonance(order,bag)){notify('Освободи ячейку в инвентаре. Куб останется на столе.');return true}
+    onCollect(bench.cube.clone());bench.cube.visible=false;changed();
+    notify('Скрипт «Резонанс» получен. Испытай бросок на площадке у дома.');
+    return true;
+  },scriptHit:bench.hit,tick(active,dt){
     if(active){
-      bench.tick(dt,player.position);
+      if(order.work==='machining'){
+        order.workTime=Math.min(4,order.workTime+dt);
+        if(order.workTime>=4){
+          order.work='ready';changed();
+          notify('Наведи жезл сбора на куб на столе и нажми ЛКМ.');
+        }
+      }
+      bench.tick(dt,player.position,order);
       if(!houseVisited){
         const {position,scale}=bench.floor;
         const dx=Math.max(0,Math.abs(player.position.x-position.x)-scale.x/2);

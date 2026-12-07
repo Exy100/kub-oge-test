@@ -5,9 +5,9 @@ import {RESONANT,RESONANCE,scriptStats} from '../catalog/script-weapon.js?v=3';
 
 import {buildResonanceFog} from './resonance-fog.js';
 
-export function scriptGrip(){
+export function scriptGrip(detail=0){
   const grip=new T.Group();
-  const core=new T.Mesh(new T.IcosahedronGeometry(.12),new T.MeshStandardMaterial({color:0x705794,metalness:.35,roughness:.28}));
+  const core=new T.Mesh(new T.IcosahedronGeometry(.12,detail),new T.MeshStandardMaterial({color:0x705794,metalness:.35,roughness:.28}));
   core.position.y=.105;grip.add(core);
   const band=new T.Mesh(new T.TorusGeometry(.14,.017,5,20),new T.MeshStandardMaterial({color:0x8de7ba,metalness:.32}));
   band.position.copy(core.position);band.rotation.x=.9;grip.add(band);

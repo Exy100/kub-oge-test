@@ -1,3 +1,4 @@
+import {buildFabricator} from './master-fabricator.js';
 import * as T from '../vendor/three.module.js';
 import {createCharacter} from '../character.js?v=20';
 import {DEFAULT_APPEARANCE} from '../appearance.js?v=12';
@@ -43,6 +44,10 @@ function dressMaster(body){
   for(const name of ['backpack','pack-strap','scarf','shirt','zipper','pocket','pocket-flap','pocket-button','belt','buckle']){
     for(const part of body.getObjectsByProperty('name',name))part.removeFromParent();
   }
+  // Give the neck room above the folded fabric, including when the master looks down.
+  body.getObjectByName('head').position.y+=.12;
+  const neck=body.getObjectByName('neck');
+  neck.position.y+=.043;neck.scale.y+=.095;
   const torso=body.getObjectByName('jacket');
   torso.material=fleece;
   torso.scale.set(.54,.50,.35);
@@ -58,11 +63,13 @@ function dressMaster(body){
     const cuff=shoulder.getObjectByName('cuff');
     cuff.material=rib;cuff.position.y=-.185;
   }
-  // Concentric fabric rings form a folded lip, hollow opening and tapered drape down the back.
+  // The folded rim stands away from the nape; the lower fabric settles broadly across the shoulders.
   const rings=[
-    [.095,.085,.025,1.26,.01], [.163,.151,.042,1.322,.015],
-    [.199,.185,.045,1.305,.025], [.205,.190,.054,1.245,.044],
-    [.075,.075,.121,1.235,.19],
+    [.110,.130,.028,1.318,.060], [.173,.190,.040,1.349,.025],
+    [.210,.204,.051,1.331,.032], [.222,.204,.050,1.302,.046],
+    [.216,.168,.091,1.279,.067], [.190,.122,.107,1.240,.084],
+    [.143,.080,.131,1.192,.064], [.090,.045,.141,1.162,.027],
+    [.065,.027,.143,1.158,.012],
   ];
   const vertices=[],indices=[],sides=20;
   for(const [rx,rz,z,y,drop] of rings){
@@ -78,7 +85,12 @@ function dressMaster(body){
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
   geometry.setIndex(indices);geometry.computeVertexNormals();
-  const hood=new T.Mesh(geometry,rib);
+  const fold=new T.MeshStandardMaterial({color:0x3d4143,roughness:1});
+  const ringIndices=sides*6;
+  geometry.addGroup(0,ringIndices*2,0);
+  geometry.addGroup(ringIndices*2,indices.length-ringIndices*2,1);
+  const hood=new T.Mesh(geometry,[fold,rib]);
+  hood.position.set(0,-.052,.012);
   hood.name='hood';hood.castShadow=hood.receiveShadow=true;body.add(hood);
   for(const side of [-1,1]){
     const cord=new T.Mesh(torso.geometry,rib);
@@ -108,9 +120,10 @@ export function buildMasterBench(island,box,center){
   bench(.48,.89,-5.38,2.85,.16,1.05,house.worktop,true);
   for(const x of [-.80,1.76])bench(x,.41,-5.38,.18,.82,.91,metal,true);
   bench(.40,1.30,-5.65,1.15,.64,.12,metal);
-  bench(.40,1.32,-5.57,.92,.45,.045,light);
+  const screen=bench(.40,1.32,-5.57,.92,.45,.045,light);
   for(const [x,width] of [[.13,.23],[.44,.29],[.72,.13]])
     bench(x,1.34,-5.544,width,.035,.022,trim);
+  const machine=buildFabricator(island,bench,center,DECK_HEIGHT,npc,screen);
   // A separate practice surface leaves both the bench and the portal approaches clear.
   const pads=[];
   for(let row=0;row<3;row++)for(let col=0;col<3;col++){
@@ -120,7 +133,7 @@ export function buildMasterBench(island,box,center){
   }
   pads.forEach(pad=>{pad.name='script-test-pad'});
   let remaining=0;
-  return {position:npc.position,floor:house.floor,mark,
+  return {position:npc.position,floor:house.floor,mark,cube:machine.cube,aimedAtCube:machine.aimedAtCube,
     hit(contains,hold){
       let hits=0;
       for(const pad of pads){
@@ -130,7 +143,8 @@ export function buildMasterBench(island,box,center){
       }
       remaining=hold;return hits;
     },
-    tick(dt,player){
+    tick(dt,player,order){
+      machine.update(order);
       house.track(player,dt);
       if(remaining<=0)return;
       remaining-=dt;

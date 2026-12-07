@@ -28,6 +28,17 @@ const {chromium}=require('playwright');
       body:readFileSync(path.join(root,'game.js'),'utf8')+`
         window.houseTest={
           enter:()=>goToIsland(masterIndex,''),
+          samples(){order.received=true},
+          advance(seconds){for(let i=0;i<60*seconds;i++)masterStation.tick(true,1/60)},
+          reward(){return {work:order.work,owned:!!order.finished,visible:island.getObjectByName('resonance-pickup').visible}},
+          collectWith(tool){
+            bag.equip('build','tool',tool);
+            const cube=island.getObjectByName('resonance-pickup');
+            player.position.set(cube.position.x,2.4,cube.position.z+1.35);
+            camera.position.copy(player.position);camera.position.y+=1.5;
+            camera.lookAt(cube.position);camera.updateMatrixWorld();island.updateMatrixWorld();
+            act(0);
+          },
           at(x,y,z){player.position.set(stage.center+x,y,z);masterStation.tick(true,1/60)},
           walk(vx,vz,frames){
             for(let i=0;i<frames;i++)movePlayer(player.position,physics,{dt:1/60,vx,vz,
@@ -61,9 +72,19 @@ const {chromium}=require('playwright');
     await page.evaluate(()=>houseTest.at(3.78,0,4));
     assert.equal(await page.evaluate(()=>houseTest.walk(0,-4,106)),2.4);
     assert.equal(await page.evaluate(()=>houseTest.walk(-4,0,57)),2.4);
+    await page.evaluate(()=>houseTest.samples());
     await page.keyboard.press('KeyE');
     await page.locator('#workshop-dialog[open]').waitFor();
     assert.equal(await page.evaluate(()=>remarks.length),1);
+    await page.getByRole('button',{name:'Передать образцы мастеру'}).click();
+    assert.deepEqual(await page.evaluate(()=>houseTest.reward()),{work:'machining',owned:false,visible:false});
+    await page.evaluate(()=>{houseTest.advance(2);houseTest.enter();houseTest.advance(3)});
+    assert.deepEqual(await page.evaluate(()=>houseTest.reward()),{work:'ready',owned:false,visible:true});
+    await page.evaluate(()=>{houseTest.enter();houseTest.advance(1);houseTest.collectWith(null)});
+    assert.deepEqual(await page.evaluate(()=>houseTest.reward()),{work:'ready',owned:false,visible:true});
+    await page.evaluate(()=>houseTest.collectWith('wand'));
+    assert.equal(await page.evaluate(()=>houseTest.reward().owned),true);
+    assert.equal(await page.evaluate(()=>houseTest.reward().visible),false);
     await page.reload();await enter();
     await page.evaluate(()=>houseTest.at(0,0,0));
     assert.equal(await page.evaluate(()=>remarks.length),0,'visit survives reload');
