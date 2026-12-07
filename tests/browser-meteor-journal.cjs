@@ -680,7 +680,7 @@ const {chromium} = require('playwright');
     await page.evaluate(()=>returnFromMaster());await page.keyboard.press('KeyE');
     assert.equal(await page.evaluate(()=>observation().stage),'island.meteor-meadow');
     assert.match(await action.innerText(),/Марья остаётся на поляне/);
-    await page.evaluate(()=>approachContact('engineer'));
+    await page.evaluate(()=>{advance(1);approachContact('engineer')});
     await page.keyboard.press('KeyE');
     await heard('return');
     await page.keyboard.press('Escape');
