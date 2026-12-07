@@ -1,7 +1,7 @@
 import {acceptSamples,assembleResonance} from './script-commission.js?v=2';
 import {buildMasterBench} from '../world/master-x.js?v=2';
 
-export function createScriptCommissionUI({order,bag,dialog,pause,changed,depart,notify}){
+export function createScriptCommissionUI({order,bag,dialog,playLine,pause,changed,depart,notify}){
   const title=dialog.querySelector('h2'),body=dialog.querySelector('.field-body');
   function page(heading,copy){
     title.textContent=heading;body.replaceChildren();
@@ -15,6 +15,7 @@ export function createScriptCommissionUI({order,bag,dialog,pause,changed,depart,
   function marya(transmit=false){
     if(!order.received){
       page('Марья · образец с поляны','«Ты прикрыл меня, теперь держи мой запасной Скрипт. Видишь, как осколок светится рядом с ядром? Мастер Икс разбирается в боевых программах и их защите. Покажи ему оба».');
+      playLine('marya-samples');
       const samples=document.createElement('div');samples.className='commission-samples';
       samples.innerHTML='<span>⬡ Скрипт Марьи</span><span class="commission-shard">◈ Осколок метеорита</span>';body.append(samples);
       button('Принять оба предмета',()=>{
@@ -29,6 +30,7 @@ export function createScriptCommissionUI({order,bag,dialog,pause,changed,depart,
       page('Марья · канал мастерской',transmit?
         'Марья включает передатчик. «Икс, к тебе мой напарник с образцом. Подготовь стенд». Из динамика отвечает мужчина: «Принял. Встречу у матрицы».':order.finished?'«Узнаю почерк Икса. Канал в мастерскую ещё открыт».':
         '«Мастер Икс получил сообщение и ждёт тебя. Отправляемся?»');
+      playLine(transmit?'marya-transmit':order.finished?'marya-return':'marya-depart');
       button('Отправиться в мастерскую',()=>{dialog.close();depart()});
       button('Остаться на поляне',()=>dialog.close());
     }
