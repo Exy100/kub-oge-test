@@ -80,7 +80,7 @@ export function createCapturedPlayer(parent,center,part,repaired){
       field.add(part(-4+side*1.44,y,2,.018,.018,2.88,amber));
     }
   }
-  let elapsed=0,transition=0;
+  let elapsed=0,transition=0,disabled=false;
   const duration=1.15, reduced=matchMedia('(prefers-reduced-motion: reduce)');
   bug.visible=field.visible=!repaired;speaker.visible=!!repaired;
   function reveal(){
@@ -89,6 +89,7 @@ export function createCapturedPlayer(parent,center,part,repaired){
   }
   return {
     home,
+    disable(){disabled=true;body.pose(1,0,true)},
     repair(){
       if(reduced.matches){reveal();return}
       transition=duration;
@@ -105,7 +106,7 @@ export function createCapturedPlayer(parent,center,part,repaired){
           field.visible=false;speaker.visible=true;
           speaker.scale.setScalar(T.MathUtils.smoothstep(phase,.5,1));
         }
-      }else if(bug.visible && !reduced.matches){
+      }else if(bug.visible && !disabled && !reduced.matches){
         body.pose(.18+.12*Math.sin(elapsed*2),0,false);
       }
       if(speaker.visible && !reduced.matches){

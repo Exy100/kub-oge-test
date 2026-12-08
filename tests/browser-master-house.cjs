@@ -65,6 +65,16 @@ const {chromium}=require('playwright');
                 bounds.min.z>=.56 && bounds.max.z<=3.44,bug:bug.visible,speaker:speaker.visible,
               field:island.getObjectByName('capture-perimeter').visible,angle:speaker.getObjectByName('speaker-light-ring').rotation.z};
           },
+          wallet:()=>[playerAccount.coins,bag.items().find(item=>item.id==='rgb-block')?.quantity??0],
+          pickup(id,tool){
+            const mesh=island.getObjectByName('player-reward-'+id);
+            if(!mesh?.visible)return false;
+            player.position.copy(mesh.position);player.position.z+=1.5;player.position.y=0;
+            camera.position.copy(player.position);camera.position.y+=1.5;
+            camera.lookAt(mesh.position);camera.updateMatrixWorld();island.updateMatrixWorld();
+            const r=new THREE.Raycaster();r.setFromCamera(new THREE.Vector2(),camera);
+            return masterStation.collect(r,tool,solids);
+          },
           samples(){order.received=true},
           advance(seconds){for(let i=0;i<60*seconds;i++)masterStation.tick(true,1/60)},
           reward(){return {work:order.work,owned:!!order.finished,visible:island.getObjectByName('resonance-pickup').visible}},
@@ -161,6 +171,37 @@ const {chromium}=require('playwright');
     await page.evaluate(()=>{houseTest.padHit(false,false);houseTest.padHit(true,true);houseTest.advance(3)});
     assert.equal((await page.evaluate(()=>houseTest.captive())).bug,true,'sample and edge hits leave the bug captured');
     await page.evaluate(()=>{houseTest.padHit(true,false);houseTest.advance(2)});
+    const panel=page.locator('#workshop-dialog'),slot=id=>panel.locator('[data-slot="'+id+'"]'),token=id=>panel.locator('[data-token="'+id+'"]');
+    assert.equal((await page.evaluate(()=>houseTest.captive())).speaker,false);
+    await token('input').dragTo(slot('assign'));
+    assert.match(await panel.locator('[role=status]').innerText(),/Попробуй/);
+    await token('input').dragTo(slot('input'));
+    assert.ok(await slot('input').isDisabled());
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>{houseTest.leave();houseTest.enter();houseTest.at(-4,0,4)});
+    await page.keyboard.press('KeyE');
+    assert.ok(await slot('input').isDisabled(),'correct answers survive closing and re-entry');
+    for(const id of ['names','assign','int']){
+      await token(id).press('Enter');await slot(id).press('Enter');
+    }
+    await panel.locator('.py-next').click();
+    if(process.env.PYTHON_SHOT)await panel.screenshot({path:process.env.PYTHON_SHOT});
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    for(const id of ['if','gt','or','colon','print']){
+      await token(id).click();await slot(id).click();
+    }
+    const before=await page.evaluate(()=>houseTest.wallet());
+    await panel.locator('.py-next').click();
+    await page.evaluate(()=>houseTest.advance(2));
+    assert.deepEqual(await page.evaluate(()=>houseTest.wallet()),before);
+    await page.evaluate(()=>houseTest.pickup('gold',null));
+    assert.deepEqual(await page.evaluate(()=>houseTest.wallet()),before);
+    await page.evaluate(()=>{houseTest.pickup('gold','wand');houseTest.pickup('rgb1','wand');houseTest.leave();houseTest.enter()});
+    assert.deepEqual(await page.evaluate(()=>houseTest.wallet()),[before[0]+15,1]);
+    assert.equal(await page.evaluate(()=>houseTest.pickup('gold','wand')),false);
+    await page.evaluate(()=>houseTest.pickup('rgb2','wand'));
+    assert.deepEqual(await page.evaluate(()=>houseTest.wallet()),[before[0]+15,2]);
     const restored=await page.evaluate(()=>houseTest.captive());
     assert.ok(restored.speaker && !restored.bug && !restored.field);
     await page.evaluate(()=>{houseTest.padHit(true,false);houseTest.advance(1)});

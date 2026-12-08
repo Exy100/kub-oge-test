@@ -1,7 +1,7 @@
 import { orangeBug, greenBug } from './bugs.js';
 import { pcParts } from './pc-parts.js';
 import { keys } from './keys.js';
-import { resources } from './resources.js?v=3';
+import { resources } from './resources.js?v=4';
 import { tools } from './tools.js?v=3';
 import { trees } from './trees.js?v=2';
 import { createCatalog } from './registry.js?v=3';

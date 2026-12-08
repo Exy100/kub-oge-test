@@ -675,6 +675,17 @@ const {chromium} = require('playwright');
       assert.equal(await page.evaluate(()=>mistLandings.length),0);
       await page.evaluate(()=>advance(8,false));
       assert.equal(await page.evaluate(()=>litPads()),cells,'every target in the field responds on landing');
+      if(cells===9){
+        await work.locator('.python-repair').waitFor();
+        assert.equal(await page.evaluate(()=>playerRestored()),false);
+        for(const ids of [['names','assign','input','int'],['if','gt','or','colon','print']]){
+          for(const id of ids){
+            await work.locator('[data-token="'+id+'"]').click();
+            await work.locator('[data-slot="'+id+'"]').click();
+          }
+          await work.locator('.py-next').click();
+        }
+      }
       await page.evaluate(()=>advance(1));
       assert.equal(await page.evaluate(()=>fogState().visible),cells===9);
       assert.equal(await page.evaluate(()=>mistLandings.length),cells===9?1:0);
