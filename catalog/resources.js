@@ -10,6 +10,8 @@ export const resources = [
 ].map(resource => ({ type: 'resource', kind: 'resource', category: 'Материал', glyph: '◆', ...resource }));
 
 resources.push(
+  { id: 'rgb-block', type: 'resource', kind: 'resource', name: 'RGB-блок', category: 'Материал', glyph: '▣',
+    description: 'Источник цветной подсветки. Найден при восстановлении музыкального плеера.' },
   { id: 'plastic', type: 'resource', kind: 'resource', name: 'Пластик', category: 'Материал', glyph: '⊔',
     description: `Светлый литой блок из корпуса ${TK501_NAME}. Два ребра жёсткости образуют глубокую продольную выемку.` },
   { id: 'bit', type: 'resource', kind: 'resource', name: 'Бит', category: 'Ресурс', glyph: '01',

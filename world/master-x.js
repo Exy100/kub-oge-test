@@ -1,4 +1,4 @@
-import {createCapturedPlayer} from './captured-player.js';
+import {createCapturedPlayer} from './captured-player.js?v=2';
 import {buildFabricator} from './master-fabricator.js';
 import * as T from '../vendor/three.module.js';
 import {createCharacter} from '../character.js?v=20';
