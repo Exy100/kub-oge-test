@@ -1,7 +1,9 @@
+import {Vector3} from '../vendor/three.module.js';
+import {callMaryaShuttle} from '../world/marya-shuttle.js?v=4';
 import {openPlayerPuzzle} from './python-player-panel.js';
-import {spawnPlayerLoot} from '../world/player-repair-loot.js?v=2';
+import {spawnPlayerLoot} from '../world/player-repair-loot.js?v=3';
 import {acceptSamples,beginAssembly,takeResonance} from './script-commission.js?v=3';
-import {buildMasterBench} from '../world/master-x.js?v=8';
+import {buildMasterBench} from '../world/master-x.js?v=9';
 
 export function createScriptCommissionUI({order,bag,dialog,playLine,pause,changed,depart,notify}){
   const title=dialog.querySelector('h2'),body=dialog.querySelector('.field-body');
@@ -49,9 +51,31 @@ export function createScriptCommissionUI({order,bag,dialog,playLine,pause,change
         'Марья включает передатчик. «Икс, к тебе мой напарник с образцом. Подготовь стенд». Из динамика отвечает мужчина: «Принял. Встречу у матрицы». Марья поворачивается к тебе: «Я останусь у кристалла. Мой корабль отвезёт тебя к Иксу. Поднимайся на платформу!»':order.finished?'«Снова к Иксу? Мой корабль доставит тебя в мастерскую».':
         '«Я останусь у кристалла. Мой корабль отвезёт тебя к Иксу. Поднимайся на платформу!»');
       playLine(transmit?'marya-transmit':order.finished?'marya-return':'marya-depart');
+      if(order.returnTrip==='welcomed')button('Напомни про камень эффекта',()=>home(2));
       button('Сесть на корабль',()=>{dialog.close();depart()});
       button('Остаться на поляне',()=>dialog.close());
     }
+  }
+  const homeLines=[
+    ['hello','И снова привет! Рада, что у тебя всё получилось! Как теперь плеер звучит?'],
+    ['board','А знаешь, куда ведут вон те врата? На Поле платы. Забавное название, да? Там у тебя под ногами будет настоящая компьютерная плата!'],
+    ['stone','На плате живёт Антивирус. Она защищает плату от зловредов. Так мы называем вредные программы. У неё остались камни эффектов. Попроси у неё именно камень эффекта. В дороге пригодится!'],
+    ['gate','Я уже починила врата. Счастливого пути!'],
+  ];
+  function home(index=order.homePage??0){
+    const [clip,text]=homeLines[index];
+    page('Марья · у метеорита',text);
+    const last=index===homeLines.length-1;
+    if(last){order.returnTrip='welcomed';delete order.homePage;changed()}
+    else if(order.returnTrip==='landed')order.homePage=index;
+    let advanced=false;
+    function next(){
+      if(advanced || !dialog.open)return;
+      advanced=true;
+      if(last)dialog.close();else home(index+1);
+    }
+    playLine('marya-home-'+clip,{ended:next});
+    button(last?'В путь':'Дальше',next);
   }
   function bench(){
     if(order.finished){
@@ -74,7 +98,7 @@ export function createScriptCommissionUI({order,bag,dialog,playLine,pause,change
       dialog.close();changed();notify('Мастер Икс принял образцы и настраивает станок.');
     });
   }
-  return {marya,bench};
+  return {marya,bench,home};
 }
 
 const houseVisitKey='kub.master-x.house-visit.v1';
@@ -85,12 +109,38 @@ export function resetHouseVisit(){
   try{localStorage.removeItem(houseVisitKey)}catch{}
 }
 
-export function createMasterStation({island,box,stage,order,player,open,dialog,pause,onHouseVisit,bag,onCollect,changed,notify}){
+export function createMasterStation({island,box,stage,order,player,camera,flyBack,open,dialog,pause,onHouseVisit,bag,onCollect,changed,notify}){
   try{houseVisited=localStorage.getItem(houseVisitKey)==='1' || houseVisited}catch{}
   const bench=buildMasterBench(island,box,stage.center,order.playerRepaired);
   const prompt=document.querySelector('#field-action');
   const near=()=>player.position.y>=bench.position.y-.02 && player.position.distanceTo(bench.position)<3;
   if(order.playerPuzzle && !order.playerRepaired)bench.captive.disable();
+  const pad=new Vector3(stage.center,0,4.1),anchor=new Vector3();
+  const bubble=document.createElement('div');bubble.className='marya-call';
+  bubble.hidden=true;bubble.setAttribute('role','status');bubble.setAttribute('aria-label','Мастер Икс');
+  bubble.textContent='Спасибо! Удачного пути!';
+  let dock=null,farewellTime=0;
+  const onPlatform=()=>dock?.ready() && player.position.distanceTo(pad)<=1;
+  function farewell(active,dt){
+    bubble.hidden=true;
+    if(order.returnTrip!=='waiting')return;
+    if(active){
+      farewellTime+=dt;bench.farewell(farewellTime,dt);
+      if(farewellTime>=1.65 && !dock){
+        dock=callMaryaShuttle(island,pad);
+        document.body.append(bubble);
+      }
+      if(dock && farewellTime<7.65){
+        camera.updateMatrixWorld();
+        anchor.copy(bench.position);anchor.y+=2.05;anchor.project(camera);
+        bubble.hidden=Math.abs(anchor.x)>1 || Math.abs(anchor.y)>1 || Math.abs(anchor.z)>1;
+        bubble.style.setProperty('--anchor-x',(1+anchor.x)*50+'vw');
+        bubble.style.top=(1-anchor.y)*50+'vh';
+        bubble.classList.toggle('below',(1-anchor.y)*innerHeight/2<bubble.offsetHeight+12);
+      }
+    }
+    dock?.tick(dt,active);
+  }
   let loot;
   function spawnLoot(animate){
     order.playerLoot??=[];
@@ -106,10 +156,15 @@ export function createMasterStation({island,box,stage,order,player,open,dialog,p
     });
   }
   const nearBug=()=>order.playerPuzzle && !order.playerRepaired && player.position.distanceTo(bench.captive.home)<4;
-  function interact(){if(nearBug()){puzzle();return true}if(!near())return false;open();return true}
+  function interact(){
+    if(onPlatform()){const boarding=dock;dock=null;flyBack(boarding);return true}
+    if(nearBug()){puzzle();return true}if(!near())return false;open();return true}
   prompt.onclick=interact;
   return {interact,collect(ray,tool,solids){
-    if(loot?.collect(ray,player.position,tool,solids,bag.canStore,onCollect,notify)){changed();return true}
+    if(loot?.collect(ray,player.position,tool,solids,bag.canStore,onCollect,notify)){
+      if(order.playerRepaired && loot.empty() && !order.returnTrip)order.returnTrip='waiting';
+      changed();return true;
+    }
     if(order.work!=='ready' || !bench.aimedAtCube(ray,player.position,solids))return false;
     if(tool!=='wand'){notify('Экипируй жезл сбора и нажми ЛКМ по кубу.');return true}
     if(!takeResonance(order,bag)){notify('Освободи ячейку в инвентаре. Куб останется на столе.');return true}
@@ -144,7 +199,8 @@ export function createMasterStation({island,box,stage,order,player,open,dialog,p
         }
       }
     }
-    bench.mark.visible=!order.finished;prompt.hidden=!active || !(nearBug() || near());
-    if(!prompt.hidden)prompt.textContent=nearBug()?'E · Восстановить код плеера':'E · Мастер Икс';
-  },dispose(){prompt.hidden=true;prompt.onclick=null}};
+    farewell(active,dt);
+    bench.mark.visible=!order.finished;prompt.hidden=!active || !(onPlatform() || nearBug() || near());
+    if(!prompt.hidden)prompt.textContent=onPlatform()?'E · На Метеоритную поляну':nearBug()?'E · Восстановить код плеера':'E · Мастер Икс';
+  },dispose(){dock?.dispose();bubble.remove();prompt.hidden=true;prompt.onclick=null}};
 }
