@@ -1,6 +1,6 @@
 import {createWorldAtlas} from './world-atlas.js?v=2';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=2';
-import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=7';
+import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=8';
 import {commissionItems} from './quests/script-commission.js?v=3';
 import {isScript,RESONANT} from './catalog/script-weapon.js?v=3';
 import {createPlayerScript} from './world/player-script.js?v=5';

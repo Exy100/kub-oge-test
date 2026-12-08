@@ -2,7 +2,7 @@ import {buildFabricator} from './master-fabricator.js';
 import * as T from '../vendor/three.module.js';
 import {createCharacter} from '../character.js?v=20';
 import {DEFAULT_APPEARANCE} from '../appearance.js?v=12';
-import {buildMasterHouse,DECK_HEIGHT} from './master-house.js';
+import {buildMasterHouse,DECK_HEIGHT} from './master-house.js?v=2';
 import {createQuestMark} from './quest-mark.js';
 
 function fitGlasses(head,brass){

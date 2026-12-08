@@ -108,8 +108,12 @@ export function buildMasterHouse(island,box,center){
     if(i%3===0)part(stairX+.73,top+.40,z,.065,.8,.065,frame);
   }
   const bottom=landingFront+(count-.5)*tread;
-  for(const side of [-1,1])
-    beam(stairX+side*.59,.06,bottom,stairX+side*.59,DECK_HEIGHT-.20,landingFront,.12,frame);
+  // Follow the line through the inside corners, with room for the full beam section.
+  const rise=DECK_HEIGHT/count, stringerDrop=.13;
+  for(const side of [-1,1]){
+    const x=stairX+side*.59;
+    beam(x,rise/2-stringerDrop,bottom,x,DECK_HEIGHT-stringerDrop,landingFront,.12,frame);
+  }
   part(stairX+.59,1.09,-3.68,.14,2.18,.14,frame,true);
   beam(stairX+.73,1,bottom,stairX+.73,3.2,landingFront,.075,frame);
   part(stairX+.73,2.8,-3,.08,.8,1.9,frame,true);
