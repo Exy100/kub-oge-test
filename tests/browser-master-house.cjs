@@ -28,6 +28,7 @@ const {chromium}=require('playwright');
       body:readFileSync(path.join(root,'game.js'),'utf8')+`
         window.houseTest={
           enter:()=>goToIsland(masterIndex,''),
+          leave:()=>goToIsland(0,''),
           forest(){
             const treeParts=island.children.filter(mesh=>mesh.userData.treeKey);
             const clearing=new THREE.Box3(new THREE.Vector3(stage.center-4,0,-7.8),new THREE.Vector3(stage.center+4.8,8,3));
@@ -164,7 +165,7 @@ const {chromium}=require('playwright');
     assert.ok(restored.speaker && !restored.bug && !restored.field);
     await page.evaluate(()=>{houseTest.padHit(true,false);houseTest.advance(1)});
     assert.notEqual((await page.evaluate(()=>houseTest.captive())).angle,restored.angle);
-    await page.evaluate(()=>houseTest.enter());
+    await page.evaluate(()=>{houseTest.leave();houseTest.enter()});
     assert.equal((await page.evaluate(()=>houseTest.captive())).speaker,true,'repair survives rebuilding the island');
     await page.reload();await enter();
     await page.evaluate(()=>houseTest.at(0,0,0));
