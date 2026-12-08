@@ -1,4 +1,4 @@
-import {createMaryaShuttle} from './world/marya-shuttle.js';
+import {createMaryaShuttle} from './world/marya-shuttle.js?v=2';
 import {createWorldAtlas} from './world-atlas.js?v=2';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=2';
 import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=8';
@@ -8,7 +8,7 @@ import {createPlayerScript} from './world/player-script.js?v=5';
 import { TK501_NAME } from './catalog/tk-501.js';
 import { createPlayerReturn } from './world/player-return.js';
 import { hoverPickup } from './world/pickup-hover.js';
-import { createMeadowDefense } from './quests/meadow-defense.js?v=24';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=25';
 import { createMeteorJournal } from './quests/meteor-journal.js?v=20';
 import {buildMeteorFracture} from './world/meteor-fracture.js?v=2';
 import { buildFieldCamp } from './world/field-camp.js?v=3';
@@ -652,7 +652,7 @@ function flyToMaster(){
   pauseForScanMenu();maryaDialogue.stop();meadowDefense.pause();
   const location=LOCATIONS[masterIndex],arrival=location.arrival;
   shuttle=createMaryaShuttle({scene,player,character,camera,pad:new THREE.Vector3(stage.center+9,0,4.7),
-    destination:new THREE.Vector3(location.center+arrival.x,0,arrival.z),audio:loadSound('marya-gravity-pulse.mp3'),
+    destination:new THREE.Vector3(location.center+arrival.x,0,arrival.z),
     land:()=>goToIsland(masterIndex),
     release(){
       shuttle=null;player.rotation.y=yaw;followState=createFollowState();
@@ -932,9 +932,10 @@ function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWi
 let followState = createFollowState();
 function frame(now){
 requestAnimationFrame(frame);
-const dt=Math.min((now-last)/1000,.04);last=now;
+const elapsed=Math.max(0,(now-last)/1000);last=now;
+const dt=Math.min(elapsed,.04);
 if(shuttle){
-  shuttle.tick(dt);
+  shuttle.tick(elapsed);
   if(shuttle){renderer.render(scene,shuttle.view);return}
 }
 const ready=$('#welcome').classList.contains('hidden')&&!modalOpen(false);

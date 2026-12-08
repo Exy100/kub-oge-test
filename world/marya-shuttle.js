@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.js';
-import {buildMaryaGlider} from './marya-glider.js?v=5';
+import {buildMaryaGlider} from './marya-glider.js?v=6';
 import {createRescueBaker} from './rescue-baker.js';
 
 const ease=T.MathUtils.smoothstep, mix=T.MathUtils.lerp;
@@ -18,8 +18,36 @@ function cloudBanks(){
   return cloud;
 }
 
+// Decode the short score once per trip so resuming at the current scene time works
+// even on static hosts without HTTP range support.
+function flightEngine(speed){
+  let context;
+  try{context=new AudioContext()}catch{return null}
+  const gain=context.createGain(),request=new AbortController();
+  gain.gain.value=.7;gain.connect(context.destination);
+  let clip=null,source=null;
+  context.resume().catch(()=>{});
+  fetch(new URL('../assets/audio/marya-shuttle-flight.mp3',import.meta.url),{signal:request.signal})
+    .then(response=>{if(!response.ok)throw Error(response.statusText);return response.arrayBuffer()})
+    .then(bytes=>context.decodeAudioData(bytes))
+    .then(buffer=>{if(!request.signal.aborted)clip=buffer})
+    .catch(()=>{}); // Silent travel remains available when audio is unavailable.
+  function pause(){
+    if(source){source.stop();source.disconnect();source=null}
+  }
+  context.onstatechange=()=>{if(context.state!=='running')pause()};
+  function sync(time){
+    if(source || !clip || context.state!=='running' || time>=clip.duration)return;
+    source=context.createBufferSource();source.buffer=clip;source.playbackRate.value=speed;
+    source.connect(gain);source.start(0,time);
+  }
+  return {sync,pause,dispose(){
+    request.abort();context.onstatechange=null;pause();clip=null;gain.disconnect();context.close().catch(()=>{});
+  }};
+}
+
 // The craft and the actual player live outside the island being unloaded at cloud cover.
-export function createMaryaShuttle({scene,player,character,camera,pad,destination,land,release,audio}){
+export function createMaryaShuttle({scene,player,character,camera,pad,destination,land,release}){
   const baker=createRescueBaker();
   const {plane,transportLift}=buildMaryaGlider(baker.baked);
   baker.dispose();
@@ -31,14 +59,13 @@ export function createMaryaShuttle({scene,player,character,camera,pad,destinatio
   const skip=overlay.querySelector('button');
   const view=camera.clone(),target=new T.Vector3(),offset=new T.Vector3();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let time=0,crossed=false,done=false,audible=false;
-  function sound(on){
-    if(on===audible)return;
-    audible=on;
-    if(on)audio.play().catch(()=>{});else audio.pause();
+  const speed=reduced?2:1;
+  const engine=flightEngine(speed);
+  let time=0,crossed=false,done=false,firstFrame=true;
+  function visibility(){
+    firstFrame=true;
+    if(document.hidden)engine?.pause();
   }
-  audio.loop=true;audio.volume=.1;
-  function visibility(){sound(!document.hidden && !done)}
   function arrive(){
     if(crossed)return;
     crossed=true;land();
@@ -46,7 +73,7 @@ export function createMaryaShuttle({scene,player,character,camera,pad,destinatio
   function finish(){
     if(done)return;
     done=true;arrive();
-    sound(false);audio.removeAttribute('src');audio.load();
+    engine?.dispose();
     document.removeEventListener('visibilitychange',visibility);
     skip.onclick=null;overlay.oncancel=null;overlay.close();document.body.classList.remove('shuttle-flying');
     scene.remove(plane,banks);banks.dispose();banks.geometry.dispose();banks.material.dispose();
@@ -63,7 +90,8 @@ export function createMaryaShuttle({scene,player,character,camera,pad,destinatio
   function phase(text){if(caption.textContent!==text)caption.textContent=text}
   function tick(dt){
     if(done || document.hidden)return;
-    time+=dt*(reduced?2:1);
+    time+=(firstFrame?Math.min(dt,.04):dt)*speed;
+    firstFrame=false;
     if(time>=duration){finish();return}
     if(time>=crossing)arrive();
     const t=time;
@@ -108,7 +136,7 @@ export function createMaryaShuttle({scene,player,character,camera,pad,destinatio
       .multiplyScalar(Math.max(1,.99/camera.aspect));
     view.aspect=camera.aspect;view.updateProjectionMatrix();view.position.copy(target).add(offset);view.lookAt(target);
     cloud.style.opacity=String(ease(t,crossing-.70,crossing-.08)*(1-ease(t,crossing+.08,crossing+.84)));
-    audio.volume=.14+.35*(1-ease(plane.position.y,hover,14))*(1-ease(t,15,duration));
+    engine?.sync(t);
   }
   overlay.showModal();document.body.classList.add('shuttle-flying');
   skip.onclick=finish;overlay.oncancel=e=>{e.preventDefault();finish()};skip.focus({preventScroll:true});
