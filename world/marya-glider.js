@@ -78,6 +78,13 @@ export function buildMaryaGlider(baked){
       plate([[side*.045,1.29],[side*.51,1.29],[side*.34,1.71],[side*.045,1.83]],2.29,2.37,0x568dac,.018,-.47);
       piece(side*.56,.75,1.05,.13,.92,.18,pearl,side*.18,-.24);
     }
+    // The fairing sits forward of the lift ring, leaving its full travel clear underneath.
+    const nose=[[-.57,1.18],[.57,1.18],[.71,.85],[.64,.20],[.39,-.15],
+      [0,-.23],[-.39,-.15],[-.64,.20],[-.71,.85]];
+    plate(nose,.92,1.29,ivory,.045,.29);
+    plate([[-.61,.51],[.61,.51],[.56,.21],[.36,-.08],[0,-.16],[-.36,-.08],[-.56,.21]],
+      1.32,1.36,teal,.015,.29);
+    plate([[-.25,.34],[.25,.34],[.19,.26],[-.19,.26]],1.36,1.40,gold,.008,.29);
     piece(0,1.18,1.69,1.18,.12,.26,ivory);
     piece(0,.60,-.65,1.40,1.42,.18,navy);
     for(let i=0;i<3;i++)piece(0,.12+i*.26,-.53,1.10,.055,.07,teal);
@@ -128,6 +135,13 @@ export function buildMaryaGlider(baked){
   // outside of the expedition desk and hold the near edge of the eastern sector.
   const stepX=9.54,stepZ=-1.30,bendX=8.22,bendZ=-1.05,guardX=7.98405,guardZ=6.32070;
   const guardHeading=Math.atan2(7.53-guardX,4.72-guardZ);
+  function setLift(age,height,glow,reduced){
+    platform.position.y=height;
+    upper.rotation.y=reduced?0:age*1.2;lower.rotation.y=reduced?0:-age*1.65;
+    column.visible=glow>.001;column.position.y=height;
+    column.scale.y=upper.position.y-height;
+    field.uniforms.strength.value=glow;field.uniforms.time.value=reduced?0:age*.90;
+  }
   function update(age,x,z,reduced,pilot){
     const approach=1-smooth(age,0,1),depart=smooth(age,5.18,7.7);
     const down=smooth(age,.95,3.36),up=smooth(age,4.55,5.55);
@@ -142,12 +156,8 @@ export function buildMaryaGlider(baked){
     wave.material.opacity=.72*Math.sin(Math.PI*stepPulse);
     plane.position.set(x+11.4+13*approach+35*depart,4.85+2.4*approach+12*depart,z-1.65-7*approach-16*depart);
     plane.rotation.y=-.80-.48*approach+.80*depart;
-    platform.position.y=mix(-.76,.09-4.85,down*(1-up));
     const glow=smooth(age,.80,1.25)*(1-smooth(age,4.24,4.62));
-    upper.rotation.y=reduced?0:age*1.2;lower.rotation.y=reduced?0:-age*1.65;
-    column.visible=glow>.001;column.position.y=platform.position.y;
-    column.scale.y=upper.position.y-platform.position.y;
-    field.uniforms.strength.value=glow;field.uniforms.time.value=reduced?0:age*.90;
+    setLift(age,mix(-.76,.09-4.85,down*(1-up)),glow,reduced);
     const clear=smooth(age,3.36,4.48),walk=smooth(age,4.48,8.28);
     const deckX=mix(11.4,stepX,clear)+13*approach,deckZ=mix(-1.65,stepZ,clear)-7*approach;
     const ax=mix(deckX,bendX,walk),az=mix(deckZ,bendZ,walk);
@@ -160,5 +170,5 @@ export function buildMaryaGlider(baked){
       :mix(walkingHeading,guardHeading,smooth(age,7.98,8.55));
     return {stride:(reduced?.35:1)*Math.sin((age-3.36)*10)*smooth(age,3.36,3.65)*(1-walk*walk*walk),heading};
   }
-  return {plane,update};
+  return {plane,update,transportLift(age,height,active,reduced){wave.visible=false;setLift(age,height,active ? .75 : 0,reduced)}};
 }

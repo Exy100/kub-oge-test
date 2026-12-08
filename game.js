@@ -1,14 +1,15 @@
+import {createMaryaShuttle} from './world/marya-shuttle.js?v=3';
 import {createWorldAtlas} from './world-atlas.js?v=2';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=2';
-import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=12';
+import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=13';
 import {commissionItems} from './quests/script-commission.js?v=3';
 import {isScript,RESONANT} from './catalog/script-weapon.js?v=3';
 import {createPlayerScript} from './world/player-script.js?v=5';
 import { TK501_NAME } from './catalog/tk-501.js';
 import { createPlayerReturn } from './world/player-return.js';
 import { hoverPickup } from './world/pickup-hover.js';
-import { createMeadowDefense } from './quests/meadow-defense.js?v=23';
-import { createMeteorJournal } from './quests/meteor-journal.js?v=19';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=25';
+import { createMeteorJournal } from './quests/meteor-journal.js?v=20';
 import {buildMeteorFracture} from './world/meteor-fracture.js?v=2';
 import { buildFieldCamp } from './world/field-camp.js?v=3';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
@@ -194,6 +195,7 @@ skillList.addEventListener('keydown',e=>{
     }
   }
 });
+let shuttle=null;
 let order={},masterStation,playerScript,playerScriptSound,playResonanceLanding;
 const masterIndex=LOCATIONS.findIndex(l=>l.id==='island.master-x');
 const meadowIndex=LOCATIONS.findIndex(l=>l.id==='island.meteor-meadow');
@@ -289,7 +291,7 @@ const maryaDialogue=createMaryaDialogue(fieldDialog);
 fieldDialog.querySelector('.paths-heading button').onclick=()=>fieldDialog.close();
 const restartDialog=$('#restart-dialog');
 let restartStage=null, extraDialog=null;
-function modalOpen(includeReturn=true){return (includeReturn && playerReturn?.active)||atlasDialog.open||journalDialog.open||fieldDialog.open||skillList.open||scanDialog.open||extraDialog?.open||restartDialog.open||customizer.isOpen()||panel.isOpen()}
+function modalOpen(includeReturn=true){return !!shuttle || (includeReturn && playerReturn?.active)||atlasDialog.open||journalDialog.open||fieldDialog.open||skillList.open||scanDialog.open||extraDialog?.open||restartDialog.open||customizer.isOpen()||panel.isOpen()}
 
 const messageBox=$('#message');
 let messageTimer;
@@ -404,7 +406,7 @@ function enterIsland(next) {
   let commission;
   if(site || stage.index===masterIndex){
     commission=createScriptCommissionUI({order,bag,dialog:fieldDialog,playLine:(name,cue)=>maryaDialogue.play(name,true,cue),pause:pauseForScanMenu,changed:()=>{refreshStrike();update()},notify,
-      depart:()=>goToIsland(masterIndex,'Мастер Икс ждёт у испытательного стенда.')});
+      depart:flyToMaster});
     if(stage.index===masterIndex)masterStation=createMasterStation({island,box,stage,order,player,open:commission.bench,dialog:fieldDialog,pause:pauseForScanMenu,onHouseVisit:panel.houseRemark,bag,onCollect,changed:()=>{refreshStrike();update()},notify});
   }
   if(site){
@@ -649,13 +651,26 @@ function positionPlayerAtArrival(defaultZ){
   yaw=arrival?.yaw ?? 0;
   if (arrival?.pitch !== undefined) pitch=arrival.pitch;
 }
+function flyToMaster(){
+  if(shuttle || stage.index!==meadowIndex || stage.defense?.phase!=='won' || !order.received)return;
+  pauseForScanMenu();maryaDialogue.stop();meadowDefense.pause();
+  const location=LOCATIONS[masterIndex],arrival=location.arrival;
+  shuttle=createMaryaShuttle({scene,player,character,camera,pad:new THREE.Vector3(stage.center+9,0,4.7),
+    destination:new THREE.Vector3(location.center+arrival.x,0,arrival.z),
+    land:()=>goToIsland(masterIndex),
+    release(){
+      shuttle=null;player.rotation.y=yaw;followState=createFollowState();
+      announceLocation('Корабль Марьи возвращается на поляну. Мастер Икс ждёт у верстака.');
+    }
+  });
+}
 function goToIsland(index, message){
   playerReturn.reset();
   enterIsland(stages[index]);followState=createFollowState();
   positionPlayerAtArrival(index===0?2:3);
   Object.assign(physics,createPhysicsState());Object.keys(keys).forEach(k=>keys[k]=false);jumpRequested=false;selected=stage.repair?.axe?2:0;
   sun.position.set(stage.center-10,25,10);sun.target.position.set(stage.center,0,0);sun.target.updateMatrixWorld();
-  refreshMission();announceLocation(message);
+  refreshMission();if(!shuttle)announceLocation(message);
 }
 $('#portal-go').onclick=()=>{if(!modalOpen())travel()};
 document.querySelectorAll('.slot').forEach((s,i)=>{s.setAttribute('role','button');s.tabIndex=0;s.setAttribute('aria-label',MATERIAL_NAMES[i]);s.title=MATERIAL_NAMES[i]+' · '+BUILD_MATERIALS[i].description;s.onclick=()=>select(i);s.onkeydown=e=>{if(e.code==='Enter'||e.code==='Space'){e.preventDefault();e.stopPropagation();select(i)}}});function toggle(){third=!third;followState=createFollowState()}
@@ -921,7 +936,12 @@ function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWi
 let followState = createFollowState();
 function frame(now){
 requestAnimationFrame(frame);
-const dt=Math.min((now-last)/1000,.04);last=now;
+const elapsed=Math.max(0,(now-last)/1000);last=now;
+const dt=Math.min(elapsed,.04);
+if(shuttle){
+  shuttle.tick(elapsed);
+  if(shuttle){renderer.render(scene,shuttle.view);return}
+}
 const ready=$('#welcome').classList.contains('hidden')&&!modalOpen(false);
 if(ready && !document.hidden)playerReturn.tick(dt,reducedHandMotion.matches);
 const active=ready && !playerReturn.active;
