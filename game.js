@@ -1,7 +1,7 @@
 import {createMaryaShuttle} from './world/marya-shuttle.js?v=3';
 import {createWorldAtlas} from './world-atlas.js?v=2';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=2';
-import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=8';
+import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=13';
 import {commissionItems} from './quests/script-commission.js?v=3';
 import {isScript,RESONANT} from './catalog/script-weapon.js?v=3';
 import {createPlayerScript} from './world/player-script.js?v=5';
@@ -28,9 +28,9 @@ import { createSimpleArchEffect } from './world/simple-arch.js';
 import { buildIslandTerrain } from './world/island-terrain.js?v=14';
 import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=10';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
-import { createPlayerInventory } from './player-inventory.js?v=12';
+import { createPlayerInventory } from './player-inventory.js?v=13';
 import { equipGatheringWand } from './gathering-wand.js?v=38';
-import { createPlayerPanel } from './player-panel.js?v=50';
+import { createPlayerPanel } from './player-panel.js?v=51';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=6';
@@ -80,7 +80,7 @@ const scanStore = createScanStore(save => scanner?.sync(save));
 let sessionCoins = 0;
 const labRewardEarned = () => stages.some(s=>s.locationId==='island.processor-lab' && s.unlocked);
 // The staff and lab gold follow the same completion flag across travel and island resets.
-const earnedCoins = () => scanStore.state.coins + (forgeState.rewardEarned ? FORGE_GOLD : 0) + (labRewardEarned() ? LAB_REWARD_COINS : 0);
+const earnedCoins = () => scanStore.state.coins + (order.playerLoot?.includes('gold') ? 15 : 0) + (forgeState.rewardEarned ? FORGE_GOLD : 0) + (labRewardEarned() ? LAB_REWARD_COINS : 0);
 const playerAccount = {
   get coins(){return earnedCoins() + sessionCoins},
   set coins(value){sessionCoins = value - earnedCoins()},
@@ -202,6 +202,7 @@ const meadowIndex=LOCATIONS.findIndex(l=>l.id==='island.meteor-meadow');
 const testerWeapons=new Set();
 const bag=createPlayerInventory(()=>[
   ...commissionItems(order),
+  {id:'rgb-block',quantity:order.playerLoot?.filter(id=>id.startsWith('rgb')).length??0},
   {id:BLOCKER_ID,quantity:(forgeState.rewardEarned || testerWeapons.has(BLOCKER_ID))?1:0},
   {id:STAFF_ID,quantity:(labRewardEarned() || testerWeapons.has(STAFF_ID))?1:0},
   {id:'wood-axe',quantity:stages.some(s=>s.repair?.axe)?1:0},
@@ -406,7 +407,7 @@ function enterIsland(next) {
   if(site || stage.index===masterIndex){
     commission=createScriptCommissionUI({order,bag,dialog:fieldDialog,playLine:(name,cue)=>maryaDialogue.play(name,true,cue),pause:pauseForScanMenu,changed:()=>{refreshStrike();update()},notify,
       depart:flyToMaster});
-    if(stage.index===masterIndex)masterStation=createMasterStation({island,box,stage,order,player,open:commission.bench,onHouseVisit:panel.houseRemark,bag,onCollect,changed:()=>{refreshStrike();update()},notify});
+    if(stage.index===masterIndex)masterStation=createMasterStation({island,box,stage,order,player,open:commission.bench,dialog:fieldDialog,pause:pauseForScanMenu,onHouseVisit:panel.houseRemark,bag,onCollect,changed:()=>{refreshStrike();update()},notify});
   }
   if(site){
     runeSealVoice??=loadSound('marya-rune-seal.wav');
@@ -524,7 +525,10 @@ function releaseStaffPulse(){
 }
 function currentQuestBrief() {
   if(masterStation){
-    if(order.finished)return 'Скрипт «Резонанс» собран. Испытай его в режиме боя.';
+    if(order.playerRepaired && order.playerLoot?.length<3)return 'В режиме сборки подбери жезлом мешочек с золотом и два RGB-блока рядом с плеером.';
+    if(order.playerPuzzle && !order.playerRepaired)return 'Подойди к багу и нажми E, чтобы восстановить Python-код.';
+    if(order.playerRepaired)return 'Музыкальный плеер восстановлен. Арка справа ведёт на Метеоритную поляну.';
+    if(order.finished)return 'В режиме боя накрой оранжевого бага на площадке полем «Резонанса».';
     if(order.work==='machining')return 'Мастер настраивает станок. Подожди у стола.';
     if(order.work==='ready')return 'Наведи жезл сбора на куб на столе и нажми ЛКМ.';
     if(!order.received)return 'Марья ждёт на Метеоритной поляне. Вернись к ней за образцами.';
@@ -600,8 +604,8 @@ function update(){
   diagram.style.display=meadow || masterStation?'none':'';
   if(masterStation){
     $('#quest-action').textContent=currentQuestBrief();
-    $('#count').textContent=order.finished?'Готово':order.work==='ready'?'Куб на столе':order.work?'Настройка':'Ожидает образцы';
-    $('.progress-label > span').textContent='Сборка резонатора';
+    $('#count').textContent=order.playerRepaired?'Исправен':order.playerPuzzle?'Ремонт кода':order.finished?'Баг на площадке':order.work==='ready'?'Куб на столе':order.work?'Настройка':'Ожидает образцы';
+    $('.progress-label > span').textContent=order.finished?'Ремонт плеера':'Сборка резонатора';
   }
   if(meadow){
     $('#count').textContent=['fight','won'].includes(stage.defense.phase)?meadowDefense.defeated()+' / 5':'';

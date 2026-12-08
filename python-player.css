@@ -1,0 +1,25 @@
+#workshop-dialog:has(.python-repair){width:min(910px,95vw);max-height:92dvh;box-sizing:border-box;background:#142737;color:#eff4f8;border:1px solid #56747d;border-radius:16px;padding:18px 22px;overflow:auto}
+#workshop-dialog:has(.python-repair) .paths-heading h2{color:#e9f3ed}
+.python-repair{display:grid;grid-template-columns:minmax(205px,.66fr) minmax(0,1.35fr);gap:20px;align-items:start}
+.py-source{background:#101c29;border:1px solid #42606c;border-radius:10px;overflow:hidden}
+.py-file{padding:9px 14px;background:#213545;color:#bad5d0;font:600 13px monospace}
+.py-source pre{margin:0;padding:12px 0;font:clamp(11px,1.25vw,15px)/1.8 monospace;color:#b4c4cb}
+.py-source pre span{display:inline-block;box-sizing:border-box;min-width:100%;padding:0 8px;border-left:3px solid transparent}
+.py-source .active{background:#1a303d;border-color:#62d6bd}.py-source b{color:#a5d9fa}.py-source code{color:#86e3cf;font-style:normal}.py-source em{color:#e8b3eb;font-style:normal}.py-source strong{color:#e7c38e}
+.py-heading small{color:#90cfc4}.py-board h3{font-size:21px;margin:4px 0}.field-body .py-board p{color:#ccdae3;margin:7px 0 10px;font-size:14px}
+.py-row{display:grid;grid-template-columns:92px 1fr;gap:12px;align-items:center;border-top:1px solid #38505f;padding:7px 0;font:14px/1.35 system-ui}
+.field-body .py-row button{color:#b6cfda;background:#172a39;border:1px dashed #78949e;font:600 14px monospace;min-height:39px}
+.field-body .py-row .filled,.field-body .py-row .over{background:#20473f;color:#aeefcd;border:1px solid #68a998;opacity:1}
+.py-bank{display:flex;flex-wrap:wrap;gap:7px;padding:12px 0;border-top:1px solid #38505f;min-height:38px}
+.field-body .py-token{touch-action:none;cursor:grab;position:relative;background:#c5e8eb;color:#15383a;font:700 15px monospace;box-shadow:0 3px 0 #547685}
+.field-body .py-token:nth-child(3n+2){background:#ead1a8}.field-body .py-token:nth-child(3n){background:#d8c9e9}
+.field-body .py-token[aria-pressed=true]{outline:2px solid white;outline-offset:2px;color:#182832;z-index:2}
+.py-board footer{display:flex;gap:10px;justify-content:flex-end}.field-body .py-next{background:#8fe2c3;color:#142f29}.py-next:disabled{opacity:.45}.py-board .py-feedback{min-height:1.4em}
+@media(max-width:650px){.python-repair{grid-template-columns:1fr;gap:10px}.py-source pre{font-size:12px;line-height:1.35}.py-row{grid-template-columns:76px 1fr}.py-board h3{font-size:18px}#workshop-dialog:has(.python-repair){padding:12px}.py-source{max-width:100%}}
+
+#workshop-dialog:has(.python-repair) .paths-heading{align-items:center;margin-bottom:16px}
+#workshop-dialog:has(.python-repair) .paths-heading h2{margin:0}
+#workshop-dialog:has(.python-repair) .paths-heading button{color:#cfe4df;background:#283f4d}
+.py-run{border-top:1px solid #37535f;padding:13px;color:#bdcfd5}.py-run small,.py-heading small{font:600 12px system-ui;color:#9cd6cb}
+.py-run dl{margin:9px 0 0}.py-run dt{font:12px system-ui;color:#a7bac5}.py-run dd{margin:3px 0 9px;font:14px/1.5 monospace;color:#e5d3a5}.py-run dd:last-child{margin-bottom:0}
+@media(max-width:650px){.py-run{padding:7px 10px}.py-run dl{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 8px}.py-run dd{margin:0}.py-run dd br{display:none}}
