@@ -39,6 +39,20 @@ const {chromium}=require('playwright');
               shrubs:brush.isInstancedMesh && brush.count>0 && !solids.includes(brush),
             };
           },
+          exposedTreads(){
+            island.updateMatrixWorld(true);
+            const steps=solids.filter(mesh=>mesh.userData.stair);
+            const direction=new THREE.Vector3(0,-1,0);
+            const ray=new THREE.Raycaster();
+            return steps.map(step=>{
+              const rearEdge=step.position.z-step.scale.z/2;
+              const top=step.position.y+step.scale.y/2;
+              return [-.59,.59].every(offset=>{
+                ray.set(new THREE.Vector3(step.position.x+offset,top+.10,rearEdge+.002),direction);
+                return ray.intersectObjects(island.children,false)[0]?.object===step;
+              });
+            });
+          },
           location:()=>stage.locationId,
           samples(){order.received=true},
           advance(seconds){for(let i=0;i<60*seconds;i++)masterStation.tick(true,1/60)},
@@ -71,6 +85,8 @@ const {chromium}=require('playwright');
       await page.evaluate(()=>houseTest.enter());
     }
     await page.goto('http://127.0.0.1:'+port+'/game.html');await enter();
+    assert.deepEqual(await page.evaluate(()=>houseTest.exposedTreads()),Array(12).fill(true),
+      'at both stringers the wood must be the top surface up to the rear edge of each tread');
     assert.deepEqual(await page.evaluate(()=>houseTest.forest()),{trunks:8,oaks:2,clear:true,shrubs:true});
     await page.evaluate(()=>houseTest.at(0,0,1));
     assert.equal(await page.evaluate(()=>remarks.length),0,'exactly three cells');
