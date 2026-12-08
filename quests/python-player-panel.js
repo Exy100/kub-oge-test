@@ -22,7 +22,7 @@ const code=[
 
 export function openPlayerPuzzle(dialog,state,pause,complete){
   const body=dialog.querySelector('.field-body');
-  dialog.querySelector('h2').textContent='Восстановление плеера';
+  dialog.querySelector('h2').textContent='Починка бага';
   function draw(){
     const index=state.page,page=pages[index];
     let selected=null;
