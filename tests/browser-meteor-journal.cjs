@@ -58,6 +58,7 @@ const {chromium} = require('playwright');
           const fog=field?.getObjectByName('resonance-boiling-fog');
           return {visible:!!fog?.visible && field.visible,texture:fog?.material.uniforms.billows.value.image?.width??0};
         };
+        window.playerRestored=()=>!!order.playerRepaired && island.getObjectByName('restored-music-player').visible;
         window.litPads=()=>island.getObjectsByProperty('name','script-test-pad').filter(p=>p.material.color.getHex()===0xa9e7cd).length;
         window.approachContact=name=>{
           const p=island.getObjectByName(name).position;
@@ -689,6 +690,7 @@ const {chromium} = require('playwright');
       await page.keyboard.press('KeyL');
     }
     await practice(5,6);
+    assert.equal(await page.evaluate(()=>playerRestored()),false);
     await page.evaluate(()=>approachContact('master-x'));
     await page.keyboard.press('KeyE');
     await work.getByRole('button',{name:'Передать образцы мастеру'}).click();
@@ -699,6 +701,7 @@ const {chromium} = require('playwright');
     await page.evaluate(()=>tryPickup());
     assert.deepEqual(await page.evaluate(()=>commissionBag()),['weapon.resonant-script']);
     await practice(7,9);
+    assert.equal(await page.evaluate(()=>playerRestored()),true);
     assert.equal(await page.evaluate(()=>mistLandings.length),1,'one cue throughout the seven-second field');
     await page.evaluate(()=>advance(260,false));
     await page.keyboard.press('KeyL');

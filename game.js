@@ -1,6 +1,6 @@
 import {createWorldAtlas} from './world-atlas.js?v=2';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=2';
-import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=9';
+import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=10';
 import {commissionItems} from './quests/script-commission.js?v=3';
 import {isScript,RESONANT} from './catalog/script-weapon.js?v=3';
 import {createPlayerScript} from './world/player-script.js?v=5';
@@ -522,7 +522,8 @@ function releaseStaffPulse(){
 }
 function currentQuestBrief() {
   if(masterStation){
-    if(order.finished)return 'Скрипт «Резонанс» собран. Испытай его в режиме боя.';
+    if(order.playerRepaired)return 'Музыкальный плеер восстановлен. Арка справа ведёт на Метеоритную поляну.';
+    if(order.finished)return 'В режиме боя накрой оранжевого бага на площадке полем «Резонанса».';
     if(order.work==='machining')return 'Мастер настраивает станок. Подожди у стола.';
     if(order.work==='ready')return 'Наведи жезл сбора на куб на столе и нажми ЛКМ.';
     if(!order.received)return 'Марья ждёт на Метеоритной поляне. Вернись к ней за образцами.';
@@ -598,8 +599,8 @@ function update(){
   diagram.style.display=meadow || masterStation?'none':'';
   if(masterStation){
     $('#quest-action').textContent=currentQuestBrief();
-    $('#count').textContent=order.finished?'Готово':order.work==='ready'?'Куб на столе':order.work?'Настройка':'Ожидает образцы';
-    $('.progress-label > span').textContent='Сборка резонатора';
+    $('#count').textContent=order.playerRepaired?'Исправен':order.finished?'Баг на площадке':order.work==='ready'?'Куб на столе':order.work?'Настройка':'Ожидает образцы';
+    $('.progress-label > span').textContent=order.finished?'Ремонт плеера':'Сборка резонатора';
   }
   if(meadow){
     $('#count').textContent=['fight','won'].includes(stage.defense.phase)?meadowDefense.defeated()+' / 5':'';
