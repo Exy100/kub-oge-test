@@ -63,7 +63,13 @@ const {chromium}=require('playwright');
     await page.evaluate(()=>{
       for(const id of ['processor-lab','data-forge','three-arches','discovery-garden','meteor-meadow'])atlasTest.go('island.'+id);
     });
-    await open();assert.equal(await pins.count(),8);assert.equal(await dialog.locator('.atlas-exits button').count(),3);
+    await open();assert.equal(await pins.count(),8);
+    const exits=dialog.locator('.atlas-exits button');
+    assert.equal(await exits.count(),2);
+    assert.ok(!(await exits.allTextContents()).includes('Остров трёх арок'));
+    await pin('three-arches').click();
+    assert.ok((await exits.allTextContents()).includes('Метеоритная поляна'));
+    await pin('meteor-meadow').click();
     assert.equal((await dialog.locator('.atlas-routes').getAttribute('d')).split('M').length-1,7);
     const terrain=await islands.evaluateAll(async nodes=>Promise.all(nodes.map(async node=>{
       const src=node.getAttribute('href'),image=new Image();

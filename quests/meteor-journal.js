@@ -152,7 +152,7 @@ export function createMeteorJournal({stage,fracture,journal,player,pause,changed
     if(order.returnTrip==='welcomed')return 'У большого дуба светится медный контакт на вратах.';
     if(order.returnTrip==='landed')return 'Подойди к Марье у метеорита.';
     if(stage.defense?.plasticDrops?.some(drop=>!drop.collected))return 'Чтобы собрать пластик, экипируй жезл сбора в режиме сборки, наведи прицел на блок и нажми ЛКМ.';
-    if(stage.defense?.phase==='won')return order.finished?'За метеоритом слева — проход на Остров трёх арок.':'Подойди к Марье и нажми E. Из мастерской можно вернуться за пластиком.';
+    if(stage.defense?.phase==='won')return order.finished?'У большого дуба стоят каменные врата с медным контактом.':'Подойди к Марье и нажми E. Из мастерской можно вернуться за пластиком.';
     if(state.read){
       const {weaponType,name,description,hold}=MEMORY_PULSE;
       return `Тип оружия Марьи — ${weaponType.name}. ${weaponType.description} Эффект «${name}». ${description} ${TK501_NAME} скованы ${hold} секунд. L — бой, ЛКМ или 1 — удар.`;

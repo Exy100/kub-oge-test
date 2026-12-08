@@ -35,6 +35,12 @@ const {chromium}=require('playwright');
           Object.assign(order,{finished:true,received:true,playerRepaired:true,playerLoot:[]});
           goToIsland(masterIndex);return oakGate;
         },
+        indicator(){
+          const glass=island.getObjectByName('oak-gate-contact').material;
+          const sample=(t,reduced)=>{boardGate.animate(t,reduced);return glass.emissiveIntensity};
+          return {low:sample(0,false),high:sample(1.6,false),loop:sample(3.2,false),
+            still:[sample(0,true),sample(1.6,true)]};
+        },
         take(id,tool){
           const mesh=island.getObjectByName('player-reward-'+id);
           player.position.copy(mesh.position);player.position.y=0;player.position.z+=1;
@@ -91,6 +97,10 @@ const {chromium}=require('playwright');
     await page.evaluate(()=>trip.routeGate());await page.keyboard.press('KeyE');
     assert.equal((await page.evaluate(()=>trip.state())).stage,'island.meteor-meadow');
     assert.equal((await page.evaluate(()=>trip.state())).story,'welcomed');
+    const light=await page.evaluate(()=>trip.indicator());
+    assert.ok(light.low>0 && light.high>light.low);
+    assert.equal(light.loop,light.low);
+    assert.equal(light.still[0],light.still[1]);
     assert.deepEqual(errors,[]);
     console.log('PASS: collect all prizes, master farewell, manual boarding, return flight, proximity greeting, four voiced lines and repaired gate');
   } finally {await browser?.close();server.kill()}

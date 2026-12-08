@@ -12,7 +12,7 @@ const places = {
 const routes = [
   ['island.dreamers','island.turtle'], ['island.turtle','island.processor-lab'],
   ['island.processor-lab','island.data-forge'], ['island.data-forge','island.meteor-meadow'],
-  ['island.meteor-meadow','island.three-arches'], ['island.three-arches','island.discovery-garden'],
+  ['island.three-arches','island.meteor-meadow','one-way'], ['island.three-arches','island.discovery-garden'],
   ['island.meteor-meadow','island.master-x'],
 ];
 const width=1200, height=675, storageKey='kub.world-atlas.visits.v1';
@@ -58,8 +58,8 @@ export function createWorldAtlas(dialog,locations){
     name.textContent=names.get(id);
     find('.atlas-status').textContent=id===current?'Вы здесь':'Посещённая локация';
     exits.replaceChildren();
-    for(const [a,b] of routes){
-      const dest=a===id?b:b===id?a:null;
+    for(const [a,b,direction] of routes){
+      const dest=a===id?b:b===id && direction!=='one-way'?a:null;
       if(!dest || !visited.has(dest))continue;
       const button=document.createElement('button');button.type='button';button.textContent=names.get(dest);
       button.onclick=()=>{select(dest);centerOn(dest);markers.querySelector('[aria-pressed="true"]').focus({preventScroll:true})};
