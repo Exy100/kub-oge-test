@@ -1,6 +1,6 @@
 import {createWorldAtlas} from './world-atlas.js?v=2';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=2';
-import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=11';
+import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=12';
 import {commissionItems} from './quests/script-commission.js?v=3';
 import {isScript,RESONANT} from './catalog/script-weapon.js?v=3';
 import {createPlayerScript} from './world/player-script.js?v=5';
@@ -29,7 +29,7 @@ import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=1
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=13';
 import { equipGatheringWand } from './gathering-wand.js?v=38';
-import { createPlayerPanel } from './player-panel.js?v=50';
+import { createPlayerPanel } from './player-panel.js?v=51';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=6';

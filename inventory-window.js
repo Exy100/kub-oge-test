@@ -3,6 +3,7 @@ import { equipmentSlots, fitsEquipment } from './player-inventory.js?v=7';
 const bagIcons = {
   wand: './assets/inventory-wand.webp',
   'wood-axe': './assets/inventory-axe.webp',
+  'rgb-block': './assets/inventory-rgb-block.webp',
   plastic: './assets/inventory-plastic.webp',
   'meteor-shard': './assets/inventory-meteor-shard.webp',
 };

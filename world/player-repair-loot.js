@@ -1,4 +1,4 @@
-import * as T from '../vendor/three.module.js';
+import {createRgbMineral,RGB_CYCLE_SECONDS} from './rgb-mineral.js';
 import {createAcornPouch} from './acorn-pouch.js';
 
 const drops=[
@@ -7,21 +7,13 @@ const drops=[
   {id:'rgb2',x:1.45,z:1.29},
 ];
 
-// A material-sized luminous cube until the dedicated RGB block artwork is ready.
-function lightBlock(){
-  const mesh=new T.Mesh(new T.BoxGeometry(.36,.36,.36),new T.MeshStandardMaterial({color:0x34495e}));
-  const band=new T.Mesh(new T.BoxGeometry(.374,.095,.374),
-    new T.MeshBasicMaterial({color:0x87f4e3}));
-  mesh.add(band);mesh.userData.objectId='rgb-block';
-  return mesh;
-}
-
 export function spawnPlayerLoot(parent,home,taken,animate){
   const remaining=new Map();
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let age=animate?0:1;
   for(const {id,x,z} of drops){
     if(taken.includes(id))continue;
-    const mesh=id==='gold'?createAcornPouch():lightBlock();
+    const mesh=id==='gold'?createAcornPouch():createRgbMineral(id==='rgb2');
     mesh.name='player-reward-'+id;parent.add(mesh);
     remaining.set(mesh,{id,x,z});
   }
@@ -31,6 +23,11 @@ export function spawnPlayerLoot(parent,home,taken,animate){
     for(const [mesh,drop] of remaining){
       mesh.position.set(home.x+t*drop.x,.42+(1-t)*.62+2.8*t*(1-t),home.z+t*drop.z);
       mesh.rotation.y=t*2+drop.x;
+      if(drop.id!=='gold'){
+        const motion=reduced.matches?0:age;
+        mesh.material.uniforms.phase.value=(motion/RGB_CYCLE_SECONDS)%1;
+        mesh.rotation.y+=motion*.23;
+      }
     }
   }
   tick(0);

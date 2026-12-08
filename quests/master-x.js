@@ -1,5 +1,5 @@
 import {openPlayerPuzzle} from './python-player-panel.js';
-import {spawnPlayerLoot} from '../world/player-repair-loot.js';
+import {spawnPlayerLoot} from '../world/player-repair-loot.js?v=2';
 import {acceptSamples,beginAssembly,takeResonance} from './script-commission.js?v=3';
 import {buildMasterBench} from '../world/master-x.js?v=8';
 
