@@ -42,17 +42,44 @@ function flightEngine(reduced){
     source=context.createBufferSource();source.buffer=clip;
     source.connect(gain);source.start(0,time);
   }
-  return {sync,pause,dispose(){
+  return {sync,pause,volume(value){gain.gain.value=value},dispose(){
     request.abort();context.onstatechange=null;pause();clip=null;gain.disconnect();context.close().catch(()=>{});
   }};
 }
 
-// The craft and the actual player live outside the island being unloaded at cloud cover.
-export function createMaryaShuttle({scene,player,character,camera,pad,destination,land,release}){
+function passengerCraft(parent){
   const baker=createRescueBaker();
-  const {plane,transportLift}=buildMaryaGlider(baker.baked);
-  baker.dispose();
-  plane.name='marya-passenger-shuttle';scene.add(plane);
+  const craft=buildMaryaGlider(baker.baked);baker.dispose();
+  craft.plane.name='marya-passenger-shuttle';parent.add(craft.plane);
+  return craft;
+}
+
+// Leave the lowered platform in the world until the player boards it.
+export function callMaryaShuttle(parent,pad){
+  const craft=passengerCraft(parent),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let age=0;
+  let engine=flightEngine(false);
+  function tick(dt,active){
+    if(!active){engine?.pause();return}
+    age+=dt;
+    const approach=1-ease(age,0,2.1);
+    craft.plane.position.set(pad.x-8*approach,hover+5*approach,pad.z-6*approach);
+    craft.plane.rotation.y=.68+.24*approach;
+    const deck=mix(-.76,.09-hover,ease(age,1.2,2.8));
+    craft.transportLift(age,deck,deck<-1.1,reduced);
+    if(age<2.8){
+      engine?.sync(age);engine?.volume(.7*(1-ease(age,2,2.8)));
+    }else if(engine){engine.dispose();engine=null}
+  }
+  tick(0,true);
+  return {craft,pad,tick,ready:()=>age>=2.8,dispose:()=>engine?.dispose()};
+}
+
+// Carry the occupied craft across the island change under cloud cover.
+export function createMaryaShuttle({scene,player,character,camera,pad,destination,land,release,docked}){
+  const homeward=!!docked;
+  const {plane,transportLift}=docked??passengerCraft(scene);
+  if(homeward)scene.add(plane);
   const banks=cloudBanks();scene.add(banks);banks.position.copy(pad);
   const first=player.position.clone();
   const overlay=document.querySelector('#shuttle-flight');
@@ -62,7 +89,8 @@ export function createMaryaShuttle({scene,player,character,camera,pad,destinatio
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const speed=reduced?2:1;
   const engine=flightEngine(reduced);
-  let time=0,crossed=false,done=false,firstFrame=true;
+  let time=homeward?2.65:0,crossed=false,done=false,firstFrame=true;
+  const rotorOffset=homeward?plane.getObjectByName('marya-upper-ring').rotation.y/1.2-time:0;
   function visibility(){
     firstFrame=true;
     if(document.hidden)engine?.pause();
@@ -106,12 +134,12 @@ export function createMaryaShuttle({scene,player,character,camera,pad,destinatio
       plane.rotation.y=.68+.24*approach+1.9*ascent;
       plane.rotation.z=reduced?0:.13*Math.sin(Math.PI*ascent);
       deck=mix(-.76,.09-hover,ease(t,1.20,2.65)*(1-ease(t,3.72,4.94)));
-      walk=ease(t,2.4,3.64);
+      walk=ease(t,homeward?2.65:2.4,3.64);
       player.position.lerpVectors(first,pad,walk);
       player.rotation.y=Math.atan2(first.x-pad.x,first.z-pad.z);
       if(walk===1)player.position.set(plane.position.x,plane.position.y+deck+.06,plane.position.z);
       player.visible=t<4.62;
-      phase(t<2.4?'Корабль Марьи заходит на посадку':t<4.95?'Посадка на подъёмную платформу':'Курс на мастерскую Икса');
+      phase(t<2.4?'Корабль Марьи заходит на посадку':t<4.95?'Посадка на подъёмную платформу':homeward?'Курс на Метеоритную поляну':'Курс на мастерскую Икса');
       focus=pad;
     }else{
       const approach=1-ease(t,crossing,12.0),depart=ease(t,14.65,duration);
@@ -124,11 +152,11 @@ export function createMaryaShuttle({scene,player,character,camera,pad,destinatio
       player.position.set(plane.position.x,plane.position.y+deck+.06,plane.position.z).lerp(destination,walk);
       player.rotation.y=Math.PI*(1-walk);
       player.visible=t>=11.95;
-      phase(t<12?'Подлетаем к лесной мастерской':t<14.65?'Высадка у мастерской':'Корабль возвращается к Марье');
+      phase(t<12?(homeward?'Подлетаем к Метеоритной поляне':'Подлетаем к лесной мастерской'):t<14.65?(homeward?'Высадка на поляне':'Высадка у мастерской'):'Корабль покидает площадку');
       focus=destination;
     }
     character.animate(dt,{dx:walk>0 && walk<1?player.position.x-prevX:0,dz:walk>0 && walk<1?player.position.z-prevZ:0,yaw:player.rotation.y,time:t,grounded:true});
-    transportLift(t,deck,deck<-1.1,reduced);
+    transportLift(t+rotorOffset,deck,deck<-1.1,reduced);
     // The camera stays outside, above and behind the craft; the cabin never fills the frame.
     const airborne=ease(plane.position.y,hover,hover+6);
     const follow=reduced ? .12 : mix(crossed ? .18 : .42,.97,airborne);

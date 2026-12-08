@@ -7,13 +7,14 @@ const places = {
   'island.meteor-meadow': {x:783,y:457,width:168,height:134,icon:'M4 18l4-9 2 5 8-12-2 14 5-4-3 7-9 2z M10 17l5-8'},
   'island.three-arches': {x:948,y:566,width:144,height:102,icon:'M2 20v-9q3-6 6 0v9-11q4-9 8 0v11-9q3-6 6 0v9'},
   'island.discovery-garden': {x:1102,y:421,width:150,height:126,icon:'M12 21V9m0 7Q3 17 3 9q7 0 9 7zm0-3q0-8 9-9 0 8-9 9z'},
+  'island.board-field': {x:901,y:297,width:124,height:92,icon:'M4 4h16v16H4z M8 8h8v8H8z M5 12h3m8 0h3M12 5v3m0 8v3'},
   'island.master-x': {x:624,y:343,width:129,height:94,icon:'M4 4l16 16m-2-17-4 4 3 3 4-4q1 8-6 7L6 22l-3-3 9-9q-2-6 6-7z'},
 };
 const routes = [
   ['island.dreamers','island.turtle'], ['island.turtle','island.processor-lab'],
   ['island.processor-lab','island.data-forge'], ['island.data-forge','island.meteor-meadow'],
   ['island.meteor-meadow','island.three-arches'], ['island.three-arches','island.discovery-garden'],
-  ['island.meteor-meadow','island.master-x'],
+  ['island.meteor-meadow','island.master-x'], ['island.meteor-meadow','island.board-field'],
 ];
 const width=1200, height=675, storageKey='kub.world-atlas.visits.v1';
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
