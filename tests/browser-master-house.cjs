@@ -28,6 +28,7 @@ const {chromium}=require('playwright');
       body:readFileSync(path.join(root,'game.js'),'utf8')+`
         window.houseTest={
           enter:()=>goToIsland(masterIndex,''),
+          leave:()=>goToIsland(0,''),
           forest(){
             const treeParts=island.children.filter(mesh=>mesh.userData.treeKey);
             const clearing=new THREE.Box3(new THREE.Vector3(stage.center-4,0,-7.8),new THREE.Vector3(stage.center+4.8,8,3));
@@ -54,6 +55,16 @@ const {chromium}=require('playwright');
             });
           },
           location:()=>stage.locationId,
+          padHit(resonant,edgeOnly){
+            return masterStation.scriptHit(p=>!edgeOnly || p.x===stage.center-5,7,1,resonant);
+          },
+          captive(){
+            const bug=island.getObjectByName('captive-orange-bug'),speaker=island.getObjectByName('restored-music-player');
+            const bounds=new THREE.Box3().setFromObject(bug,true);
+            return {inside:bounds.min.x>=stage.center-5.44 && bounds.max.x<=stage.center-2.56 &&
+                bounds.min.z>=.56 && bounds.max.z<=3.44,bug:bug.visible,speaker:speaker.visible,
+              field:island.getObjectByName('capture-perimeter').visible,angle:speaker.getObjectByName('speaker-light-ring').rotation.z};
+          },
           samples(){order.received=true},
           advance(seconds){for(let i=0;i<60*seconds;i++)masterStation.tick(true,1/60)},
           reward(){return {work:order.work,owned:!!order.finished,visible:island.getObjectByName('resonance-pickup').visible}},
@@ -118,6 +129,9 @@ const {chromium}=require('playwright');
     assert.deepEqual(await page.evaluate(()=>houseTest.exposedTreads()),Array(12).fill(true),
       'at both stringers the wood must be the top surface up to the rear edge of each tread');
     assert.deepEqual(await page.evaluate(()=>houseTest.forest()),{trunks:8,oaks:2,clear:true,shrubs:true});
+    await page.evaluate(()=>{houseTest.advance(12);houseTest.padHit(true,false)});
+    const captured=await page.evaluate(()=>houseTest.captive());
+    assert.ok(captured.inside && captured.bug && captured.field && !captured.speaker);
     await page.evaluate(()=>houseTest.at(0,0,1));
     assert.equal(await page.evaluate(()=>remarks.length),0,'exactly three cells');
     await page.evaluate(()=>houseTest.at(0,0,.99));
@@ -144,6 +158,15 @@ const {chromium}=require('playwright');
     await page.evaluate(()=>houseTest.collectWith('wand'));
     assert.equal(await page.evaluate(()=>houseTest.reward().owned),true);
     assert.equal(await page.evaluate(()=>houseTest.reward().visible),false);
+    await page.evaluate(()=>{houseTest.padHit(false,false);houseTest.padHit(true,true);houseTest.advance(3)});
+    assert.equal((await page.evaluate(()=>houseTest.captive())).bug,true,'sample and edge hits leave the bug captured');
+    await page.evaluate(()=>{houseTest.padHit(true,false);houseTest.advance(2)});
+    const restored=await page.evaluate(()=>houseTest.captive());
+    assert.ok(restored.speaker && !restored.bug && !restored.field);
+    await page.evaluate(()=>{houseTest.padHit(true,false);houseTest.advance(1)});
+    assert.notEqual((await page.evaluate(()=>houseTest.captive())).angle,restored.angle);
+    await page.evaluate(()=>{houseTest.leave();houseTest.enter()});
+    assert.equal((await page.evaluate(()=>houseTest.captive())).speaker,true,'repair survives rebuilding the island');
     await page.reload();await enter();
     await page.evaluate(()=>houseTest.at(0,0,0));
     assert.equal(await page.evaluate(()=>remarks.length),0,'visit survives reload');

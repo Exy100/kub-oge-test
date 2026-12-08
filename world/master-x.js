@@ -1,3 +1,4 @@
+import {createCapturedPlayer} from './captured-player.js';
 import {buildFabricator} from './master-fabricator.js';
 import * as T from '../vendor/three.module.js';
 import {createCharacter} from '../character.js?v=20';
@@ -99,7 +100,7 @@ function dressMaster(body){
   }
 }
 
-export function buildMasterBench(island,box,center){
+export function buildMasterBench(island,box,center,repaired){
   const master=createCharacter({...DEFAULT_APPEARANCE,hair:2,palette:2,eyes:3});
   const npc=master.root;
   npc.name='master-x';npc.position.set(center-.95,DECK_HEIGHT,-4.16);npc.rotation.y=Math.PI+.54;
@@ -132,8 +133,10 @@ export function buildMasterBench(island,box,center){
     pads.push(part(x,.062,z,.83,.03,.83,0x518180));
   }
   pads.forEach(pad=>{pad.name='script-test-pad'});
+  const captive=createCapturedPlayer(island,center,part,repaired);
   let remaining=0;
   return {position:npc.position,floor:house.floor,mark,cube:machine.cube,aimedAtCube:machine.aimedAtCube,
+    captive,
     hit(contains,hold){
       let hits=0;
       for(const pad of pads){
@@ -144,6 +147,7 @@ export function buildMasterBench(island,box,center){
       remaining=hold;return hits;
     },
     tick(dt,player,order){
+      captive.tick(dt);
       machine.update(order);
       house.track(player,dt);
       if(remaining<=0)return;

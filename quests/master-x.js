@@ -1,5 +1,5 @@
 import {acceptSamples,beginAssembly,takeResonance} from './script-commission.js?v=3';
-import {buildMasterBench} from '../world/master-x.js?v=6';
+import {buildMasterBench} from '../world/master-x.js?v=7';
 
 export function createScriptCommissionUI({order,bag,dialog,playLine,pause,changed,depart,notify}){
   const title=dialog.querySelector('h2'),body=dialog.querySelector('.field-body');
@@ -52,9 +52,14 @@ export function createScriptCommissionUI({order,bag,dialog,playLine,pause,change
     }
   }
   function bench(){
-    if(!order.received || order.finished){
-      page('Мастер Икс',order.finished?'«Резонанс держит девять ячеек семь секунд. Испытай бросок здесь или возвращайся через арку справа».':
-        '«Стенд свободен. Марья собиралась прислать образец с Метеоритной поляны».');
+    if(order.finished){
+      page('Мастер Икс',order.playerRepaired?
+        '«Ты восстановил программу плеера. Видишь, на динамиках снова переливаются огни».':
+        '«На площадке заперт оранжевый баг. Раньше он был музыкальным плеером. Возьми Резонанс в боевом режиме и накрой бага полем, чтобы восстановить программу».');
+      return;
+    }
+    if(!order.received){
+      page('Мастер Икс','«Стенд свободен. Марья собиралась прислать образец с Метеоритной поляны».');
       return;
     }
     if(order.work){
@@ -80,7 +85,7 @@ export function resetHouseVisit(){
 
 export function createMasterStation({island,box,stage,order,player,open,onHouseVisit,bag,onCollect,changed,notify}){
   try{houseVisited=localStorage.getItem(houseVisitKey)==='1' || houseVisited}catch{}
-  const bench=buildMasterBench(island,box,stage.center);
+  const bench=buildMasterBench(island,box,stage.center,order.playerRepaired);
   const prompt=document.querySelector('#field-action');
   const near=()=>player.position.y>=bench.position.y-.02 && player.position.distanceTo(bench.position)<3;
   function interact(){if(!near())return false;open();return true}
@@ -90,9 +95,17 @@ export function createMasterStation({island,box,stage,order,player,open,onHouseV
     if(tool!=='wand'){notify('Экипируй жезл сбора и нажми ЛКМ по кубу.');return true}
     if(!takeResonance(order,bag)){notify('Освободи ячейку в инвентаре. Куб останется на столе.');return true}
     onCollect(bench.cube.clone());bench.cube.visible=false;changed();
-    notify('Скрипт «Резонанс» получен. Испытай бросок на площадке у дома.');
+    notify('Скрипт «Резонанс» получен. Накрой полем оранжевого бага на площадке у дома.');
     return true;
-  },scriptHit:bench.hit,tick(active,dt){
+  },scriptHit(contains,hold,damage,resonant){
+    const hits=bench.hit(contains,hold);
+    if(resonant && order.finished && !order.playerRepaired && contains(bench.captive.home)){
+      order.playerRepaired=true;
+      bench.captive.repair();changed();
+      notify('Программа восстановлена · Музыкальный плеер');
+    }
+    return hits;
+  },tick(active,dt){
     if(active){
       if(order.work==='machining'){
         order.workTime=Math.min(4,order.workTime+dt);
