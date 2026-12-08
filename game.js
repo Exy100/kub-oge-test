@@ -1,4 +1,4 @@
-import {createMaryaShuttle} from './world/marya-shuttle.js?v=2';
+import {createMaryaShuttle} from './world/marya-shuttle.js?v=3';
 import {createWorldAtlas} from './world-atlas.js?v=2';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=2';
 import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=8';

@@ -20,14 +20,15 @@ function cloudBanks(){
 
 // Decode the short score once per trip so resuming at the current scene time works
 // even on static hosts without HTTP range support.
-function flightEngine(speed){
+function flightEngine(reduced){
   let context;
   try{context=new AudioContext()}catch{return null}
   const gain=context.createGain(),request=new AbortController();
   gain.gain.value=.7;gain.connect(context.destination);
   let clip=null,source=null;
   context.resume().catch(()=>{});
-  fetch(new URL('../assets/audio/marya-shuttle-flight.mp3',import.meta.url),{signal:request.signal})
+  const filename=reduced?'marya-gravity-pulse-transit-short.mp3':'marya-gravity-pulse-transit.mp3';
+  fetch(new URL('../assets/audio/'+filename,import.meta.url),{signal:request.signal})
     .then(response=>{if(!response.ok)throw Error(response.statusText);return response.arrayBuffer()})
     .then(bytes=>context.decodeAudioData(bytes))
     .then(buffer=>{if(!request.signal.aborted)clip=buffer})
@@ -38,7 +39,7 @@ function flightEngine(speed){
   context.onstatechange=()=>{if(context.state!=='running')pause()};
   function sync(time){
     if(source || !clip || context.state!=='running' || time>=clip.duration)return;
-    source=context.createBufferSource();source.buffer=clip;source.playbackRate.value=speed;
+    source=context.createBufferSource();source.buffer=clip;
     source.connect(gain);source.start(0,time);
   }
   return {sync,pause,dispose(){
@@ -60,7 +61,7 @@ export function createMaryaShuttle({scene,player,character,camera,pad,destinatio
   const view=camera.clone(),target=new T.Vector3(),offset=new T.Vector3();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const speed=reduced?2:1;
-  const engine=flightEngine(speed);
+  const engine=flightEngine(reduced);
   let time=0,crossed=false,done=false,firstFrame=true;
   function visibility(){
     firstFrame=true;
@@ -136,7 +137,7 @@ export function createMaryaShuttle({scene,player,character,camera,pad,destinatio
       .multiplyScalar(Math.max(1,.99/camera.aspect));
     view.aspect=camera.aspect;view.updateProjectionMatrix();view.position.copy(target).add(offset);view.lookAt(target);
     cloud.style.opacity=String(ease(t,crossing-.70,crossing-.08)*(1-ease(t,crossing+.08,crossing+.84)));
-    engine?.sync(t);
+    engine?.sync(t/speed);
   }
   overlay.showModal();document.body.classList.add('shuttle-flying');
   skip.onclick=finish;overlay.oncancel=e=>{e.preventDefault();finish()};skip.focus({preventScroll:true});

@@ -77,7 +77,8 @@ const {chromium}=require('playwright');
     await board();
     assert.ok(await page.evaluate(()=>flightTest.noseClosed()));
     await page.waitForFunction(()=>{flightTest.advance(1);return window.engineActive},null,{polling:50});
-    assert.deepEqual(await page.evaluate(()=>{const {node}=engineStarts.at(-1);return [node.loop,node.playbackRate.value,node.buffer.duration.toFixed(1)]}),[false,2,'16.6']);
+    assert.deepEqual(await page.evaluate(()=>{const {node}=engineStarts.at(-1);return [node.loop,node.playbackRate.value,node.buffer.duration.toFixed(1)]}),[false,1,'8.3']);
+    const firstOffset=await page.evaluate(()=>engineStarts.at(-1).offset);
     await page.evaluate(()=>flightTest.advance(40));
     const before=await page.evaluate(()=>flightTest.state());
     await page.evaluate(()=>{
@@ -87,6 +88,8 @@ const {chromium}=require('playwright');
     assert.deepEqual(await page.evaluate(()=>flightTest.state()),before);
     assert.ok(await page.evaluate(()=>!engineActive));
     await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))});
+    const resumedAt=await page.evaluate(()=>{flightTest.sync();return engineStarts.at(-1).offset});
+    assert.ok(Math.abs(resumedAt-firstOffset-1.6)<.001,'short track resumes at its real-time offset');
     await page.keyboard.press('Escape');await verifyLanding();
     await board();await page.evaluate(()=>flightTest.advance(145));
     assert.equal((await page.evaluate(()=>flightTest.state()))[0],'island.master-x');
@@ -94,7 +97,9 @@ const {chromium}=require('playwright');
     await page.emulateMedia({reducedMotion:'no-preference'});
     await board();
     await page.waitForFunction(()=>{flightTest.sync();return window.engineActive},null,{polling:50});
-    assert.equal(await page.evaluate(()=>engineStarts.at(-1).node.playbackRate.value),1);
+    assert.deepEqual(await page.evaluate(()=>{
+      const {node}=engineStarts.at(-1);return [node.playbackRate.value,node.buffer.duration.toFixed(1)];
+    }),[1,'16.6']);
     const midpoint=await page.evaluate(async()=>{
       const starts=engineStarts.length,voice=engineStarts.at(-1);
       await flightTest.realtime(8.6);
