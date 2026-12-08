@@ -8,7 +8,7 @@ import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {inWandArc} from './workshop.js?v=25';
 import {createResonanceLock} from '../world/resonance-lock.js';
 import {poseClamp} from '../world/memory-pulse.js?v=3';
-import {buildRescueModels} from '../world/meadow-rescue-models.js?v=14';
+import {buildRescueModels} from '../world/meadow-rescue-models.js?v=15';
 
 import { MEMORY_PULSE as program, insideMemoryField } from '../catalog/memory-pulse.js?v=2';
 

@@ -40,7 +40,7 @@ export function createMeteorJournal({stage,fracture,journal,player,pause,changed
     clip.play().catch(()=>{});
   }
   function brief(){
-    if(stage.defense?.phase==='won')return order.finished?'Метеорит под защитой. Марья остаётся на поляне.':order.received?'Марья открыла канал к Мастеру Икс. Поговори с ней, чтобы отправиться.':'Поговори с Марьей у метеорита и забери образцы.';
+    if(stage.defense?.phase==='won')return order.finished?'Метеорит под защитой. Марья остаётся на поляне.':order.received?'Корабль Марьи доставит тебя к Мастеру Икс. Поговори с ней о вылете.':'Поговори с Марьей у метеорита и забери образцы.';
     if(stage.defense?.phase==='fight')return `Помоги Марье отключить пять роботов ${TK501_NAME}.`;
     if(stage.defense?.phase==='arrival')return 'Прикрой высадку инженера у метеорита.';
     if(state.read)return 'Закрой дневник и вернись на поляну.';
