@@ -13,19 +13,22 @@ function stoneGeometry(w,h,d,cut){
 }
 
 export function buildOakGate(island,box,x,z){
-  const granite=document.createElement('canvas');granite.width=granite.height=96;
-  const ctx=granite.getContext('2d');ctx.fillStyle='#f4f2e9';ctx.fillRect(0,0,96,96);
-  for(let i=0;i<190;i++){
-    ctx.fillStyle=i%3?'#d8d5c4':'#fffcf0';
-    ctx.fillRect((i*67+i*i*11)%96,(i*41+Math.floor(i/3)*17)%96,1+i%3,1);
+  const loader=new T.TextureLoader();
+  function surface(file,colorSpace){
+    const map=loader.load(new URL('../assets/oak-gate/'+file,import.meta.url).href);
+    map.colorSpace=colorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=4;
+    return map;
   }
-  const texture=new T.CanvasTexture(granite);
-  texture.colorSpace=T.SRGBColorSpace;texture.wrapS=texture.wrapT=T.RepeatWrapping;
-  const stones=[0x9b9b79,0xa6a584,0xa4a280,0xafac8a].map(color=>
-    new T.MeshStandardMaterial({color,map:texture,roughness:.96,flatShading:true}));
+  const limestone=surface('limestone.webp',T.SRGBColorSpace);
+  const relief=surface('limestone-relief.webp',T.NoColorSpace);
+  const stones=[0xa4a187,0xb1ae93,0xacaa90,0xb9b598].map(color=>
+    new T.MeshStandardMaterial({color,map:limestone,bumpMap:relief,bumpScale:.012,roughness:.91,flatShading:true}));
   function block(dx,y,w,h,d,cut,material){
     const mesh=box(x+dx,y,z,w,h,d,material,true);
     mesh.geometry=stoneGeometry(w,h,d,cut);mesh.name='oak-gate-masonry';
+    // Consistent mineral grain size; cut each block from a different part of the slab.
+    const uv=mesh.geometry.attributes.uv;
+    for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*.42+dx*.28+y*.63,uv.getY(i)*.42+y*.37);
   }
   for(const side of [-1,1]){
     const dx=side*1.23;
@@ -37,19 +40,71 @@ export function buildOakGate(island,box,x,z){
     block(dx,2.83,.80,.31,.81,.07,stones[0]);
   }
   block(0,3.28,3.30,.62,.84,.13,stones[2]);
-  const copper=new T.MeshStandardMaterial({color:0xc78754,metalness:.48,roughness:.43});
+  const copper=new T.MeshStandardMaterial({color:0xebbe99,map:surface('brushed-copper.webp',T.SRGBColorSpace),metalness:.43,roughness:.39});
   const points=[[-1.35,3.15],[-.16,3.15],[-.01,3.30],[1.24,3.30]];
   for(let i=1;i<points.length;i++){
     const [ax,ay]=points[i-1],[bx,by]=points[i];
     const strip=box(x+(ax+bx)/2,(ay+by)/2,z+.435,Math.hypot(bx-ax,by-ay)+.017,.062,.035,copper);
     strip.rotation.z=Math.atan2(by-ay,bx-ax);
   }
-  const ring=new T.Mesh(new T.TorusGeometry(.096,.034,8,24),copper);
-  ring.position.set(x+1.26,3.30,z+.462);island.add(ring);
-  const lens=new T.Mesh(new T.CircleGeometry(.068,24),new T.MeshStandardMaterial({color:0x514435,roughness:.48}));
-  lens.name='oak-gate-contact';lens.position.copy(ring.position);island.add(lens);
+  const contact=new T.Group();
+  contact.position.set(x+1.26,3.30,z+.466);
+  island.add(contact);
+  function layer(geometry,material,depth){
+    const mesh=new T.Mesh(geometry,material);
+    mesh.position.z=depth;
+    contact.add(mesh);
+    return mesh;
+  }
+  const bezel=new T.MeshStandardMaterial({color:0x493d31,metalness:.55,roughness:.47});
+  layer(new T.CircleGeometry(.147,72),bezel,0);
+  layer(new T.TorusGeometry(.128,.015,8,72),copper,.009);
+  // The three retaining clips leave a narrow, dark groove around the amber glass.
+  for(let i=0;i<3;i++){
+    const clip=layer(new T.RingGeometry(.101,.117,24,1,i*2*Math.PI/3+.1,1.82),copper,.012);
+    clip.name='oak-gate-retainer';
+  }
+  // The lens UV runs from its dark rim at v=0 to the lamp at v=1.
+  const lensCanvas=document.createElement('canvas');
+  lensCanvas.width=4;lensCanvas.height=128;
+  const lensCtx=lensCanvas.getContext('2d');
+  const amber=lensCtx.createLinearGradient(0,0,0,128);
+  for(const [stop,color] of [[0,'#fff5bc'],[.33,'#ffe19b'],[.39,'#c88946'],[.42,'#ffdb85'],
+    [.63,'#ffbb61'],[.69,'#ad6937'],[.72,'#ffd58e'],[1,'#986135']]){
+    amber.addColorStop(stop,color);
+  }
+  lensCtx.fillStyle=amber;lensCtx.fillRect(0,0,4,128);
+  const optics=new T.CanvasTexture(lensCanvas);
+  optics.colorSpace=T.SRGBColorSpace;
+  const glass=new T.MeshStandardMaterial({color:0x74522b,map:optics,emissiveMap:optics,roughness:.24,metalness:.12});
+  const lens=layer(new T.SphereGeometry(.094,72,18,0,Math.PI*2,0,Math.PI/2),glass,.014);
+  lens.rotation.x=Math.PI/2;
+  lens.scale.y=.35;
+  lens.name='oak-gate-contact';
+  const emitter=new T.MeshBasicMaterial({color:0xffe29b});
+  const core=layer(new T.CircleGeometry(.034,48),emitter,.047);
+  const haloCanvas=document.createElement('canvas');
+  haloCanvas.width=haloCanvas.height=64;
+  const ctx=haloCanvas.getContext('2d');
+  const glow=ctx.createRadialGradient(32,32,0,32,32,32);
+  glow.addColorStop(0,'rgba(255,192,81,.68)');
+  glow.addColorStop(.4,'rgba(255,169,57,.28)');
+  glow.addColorStop(1,'rgba(255,150,42,0)');
+  ctx.fillStyle=glow;ctx.fillRect(0,0,64,64);
+  const haloMap=new T.CanvasTexture(haloCanvas);
+  haloMap.colorSpace=T.SRGBColorSpace;
+  const haloMaterial=new T.MeshBasicMaterial({map:haloMap,transparent:true,depthWrite:false,blending:T.AdditiveBlending});
+  const halo=layer(new T.PlaneGeometry(.53,.53),haloMaterial,.05);
+  core.visible=halo.visible=false;
   return {x,z,setRepaired(repaired){
-    lens.material.color.setHex(repaired?0xffcc79:0x514435);
-    lens.material.emissive.setHex(repaired?0xb46a25:0);
+    if(core.visible===repaired)return;
+    core.visible=halo.visible=repaired;
+    glass.color.setHex(repaired?0xf5c386:0x74522b);
+    glass.emissive.setHex(repaired?0xffa126:0);
+  },animate(seconds,reducedMotion){
+    if(!core.visible)return;
+    const pulse=reducedMotion ? .5 : .5-.5*Math.cos(seconds*2*Math.PI/3.2);
+    glass.emissiveIntensity=.28+.50*pulse;
+    haloMaterial.opacity=.24+.48*pulse;
   }};
 }
