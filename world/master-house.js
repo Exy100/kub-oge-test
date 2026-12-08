@@ -1,3 +1,4 @@
+import {createWatchHeadFactory} from './watch-head.js';
 import * as T from '../vendor/three.module.js';
 
 export const DECK_HEIGHT=2.4;
@@ -120,35 +121,21 @@ export function buildMasterHouse(island,box,center){
   part(stairX,2.8,-3.92,1.5,.8,.08,frame,true);
 
   const towerHeads=[];
-  const shell=new T.BoxGeometry(.79,.56,.86);
-  const lensGeometry=new T.CylinderGeometry(.21,.23,.18,16);
-  const lensMaterial=new T.MeshStandardMaterial({color:0x367875,emissive:0x285655});
+  const buildWatchHead=createWatchHeadFactory(loader,frame,bronze,lamp);
   for(const [x,z] of [[-6.1,.4],[6.1,.4],[-5.25,-7.45],[5.25,-7.45]]){
     part(x,.15,z,.94,.30,.94,frame,true);
     part(x,1.20,z,.50,1.95,.50,wood,true);
     for(const sign of [-1,1])part(x+sign*.26,1.18,z,.055,1.93,.52,frame);
     part(x,2.25,z,.69,.20,.69,frame);
-    part(x,2.40,z,.27,.22,.27,bronze);
-    const pivot=new T.Group();pivot.name='watch-camera';pivot.position.set(center+x,2.71,z);
-    island.add(pivot);
-    const body=new T.Mesh(shell,wood);body.castShadow=true;pivot.add(body);
-    const hood=new T.Mesh(shell,frame);hood.scale.set(1.12,.18,1.2);hood.position.y=.27;pivot.add(hood);
-    const ring=new T.Mesh(lensGeometry,bronze);ring.rotation.x=Math.PI/2;ring.position.z=.50;pivot.add(ring);
-    const lens=new T.Mesh(lensGeometry,lensMaterial);lens.scale.set(.76,1,.76);
-    lens.rotation.x=Math.PI/2;lens.position.z=.53;pivot.add(lens);
-    const pupil=new T.Mesh(lensGeometry,frame);pupil.scale.set(.42,1,.42);
-    pupil.rotation.x=Math.PI/2;pupil.position.z=.55;pivot.add(pupil);
-    const signal=new T.Mesh(lensGeometry,lamp);signal.scale.set(.12,.24,.12);
-    signal.rotation.x=Math.PI/2;signal.position.set(-.045,.045,.635);pivot.add(signal);
-    pivot.rotation.order='YXZ';
-    towerHeads.push(pivot);
+    towerHeads.push(buildWatchHead(island,center+x,z));
   }
   return {floor,worktop:wood,track(player,dt){
     const blend=1-Math.exp(-5*dt);
-    for(const head of towerHeads){
+    for(const {head,swivel} of towerHeads){
       const dx=player.x-head.position.x,dz=player.z-head.position.z;
       const yaw=Math.atan2(dx,dz),delta=yaw-head.rotation.y;
       head.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*blend;
+      swivel.rotation.y=head.rotation.y;
       const pitch=-Math.atan2(player.y+1.45-head.position.y,Math.hypot(dx,dz));
       head.rotation.x+=(T.MathUtils.clamp(pitch,-.8,.95)-head.rotation.x)*blend;
     }
