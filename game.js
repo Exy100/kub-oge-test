@@ -30,7 +30,7 @@ import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=1
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=13';
 import { equipGatheringWand } from './gathering-wand.js?v=38';
-import { createPlayerPanel } from './player-panel.js?v=51';
+import { createPlayerPanel } from './player-panel.js?v=52';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=6';

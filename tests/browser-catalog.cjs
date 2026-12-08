@@ -22,11 +22,11 @@ const repo = path.resolve(__dirname, '..');
     async function replaceModule(url, file, transform) {
       await page.route(url, route => route.fulfill({contentType:'text/javascript',body:transform(fs.readFileSync(path.join(repo,file),'utf8'))}));
     }
-    await replaceModule('**/catalog/resources.js', 'catalog/resources.js', source => source
+    await replaceModule('**/catalog/resources.js*', 'catalog/resources.js', source => source
       .replace("name: 'Песчаник'", "name: 'Тестовый песчаник'")
       .replace('Золотистый строительный куб для арок и других построек.', 'Описание из каталога ресурсов.')
       .replace('0xd8bb7b', '0xaa00ff'));
-    await replaceModule('**/catalog/tools.js', 'catalog/tools.js', source => source
+    await replaceModule('**/catalog/tools.js*', 'catalog/tools.js', source => source
       .replace('Жезл сбора', 'Тестовый жезл'));
     await replaceModule('**/locations/dreamers.js', 'locations/dreamers.js', source => source
       .replace('Остров мечтателей', 'Остров проверки'));

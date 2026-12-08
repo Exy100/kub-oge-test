@@ -657,7 +657,7 @@ const {chromium} = require('playwright');
     const shardCell=page.locator('#inventory-dialog [data-item="meteor-shard"]');
     assert.ok(await shardCell.locator('img').evaluate(async img=>{await img.decode();return img.naturalHeight>=128}));
     await shardCell.click();
-    assert.equal(await page.locator('.bag-shard-preview').evaluate(img=>img.src),await shardCell.locator('img').evaluate(img=>img.src));
+    assert.equal(await page.locator('.bag-item-preview').evaluate(img=>img.src),await shardCell.locator('img').evaluate(img=>img.src));
     await page.keyboard.press('Escape');
     await page.evaluate(()=>equipSample());
     await page.keyboard.press('KeyE');

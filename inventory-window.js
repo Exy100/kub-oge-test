@@ -1,10 +1,11 @@
 import { equipmentSlots, fitsEquipment } from './player-inventory.js?v=7';
 
-const bagIcons = {
+const sharedItemArt = {
   wand: './assets/inventory-wand.webp',
   'wood-axe': './assets/inventory-axe.webp',
   'rgb-block': './assets/inventory-rgb-block.webp',
   plastic: './assets/inventory-plastic.webp',
+  'weapon.marya-script': './assets/meteor/script-sample-core.webp',
   'meteor-shard': './assets/inventory-meteor-shard.webp',
 };
 
@@ -13,6 +14,14 @@ function element(tag, className, value) {
   if (className) node.className = className;
   if (value !== undefined) node.textContent = value;
   return node;
+}
+
+function itemIcon(id, className) {
+  const icon = element('img', className);
+  icon.src = new URL(sharedItemArt[id] ?? `./assets/inventory/${id}.webp`, import.meta.url).href;
+  icon.alt = '';
+  icon.draggable = false;
+  return icon;
 }
 
 export function createInventoryWindows({ bag, playerAccount, open, mode, setMode, onEquipmentChange }) {
@@ -67,15 +76,7 @@ export function createInventoryWindows({ bag, playerAccount, open, mode, setMode
         cell.dataset.item = entry.id;
         cell.classList.add('occupied');
         cell.setAttribute('aria-pressed', String(entry.id === selected));
-        const asset = bagIcons[entry.id];
-        if (asset) {
-          const icon = element('img', 'wand-icon');
-          icon.src = asset;
-          icon.alt = '';
-          icon.draggable = false;
-          cell.append(icon);
-        } else cell.append(element('span', 'item-glyph', entry.glyph));
-        cell.append(element('span', 'item-name', entry.name), element('small', 'item-count', '×' + entry.quantity));
+        cell.append(itemIcon(entry.id, 'bag-item-icon'), element('span', 'item-name', entry.name), element('small', 'item-count', '×' + entry.quantity));
         if (entry.kind === 'tool' && equippedTool === entry.id) {
           cell.append(element('small', 'bag-equipped', exploring ? 'В руке' : 'Исследование'));
         }
@@ -88,13 +89,7 @@ export function createInventoryWindows({ bag, playerAccount, open, mode, setMode
     details.replaceChildren();
     details.hidden = !item;
     if (!item) return;
-    if (item.id === 'meteor-shard') {
-      const preview = element('img', 'bag-shard-preview');
-      preview.src = bagIcons[item.id];
-      preview.alt = '';
-      details.append(preview);
-    }
-    details.append(element('strong', '', item.name), element('p', '', item.description || item.category));
+    details.append(itemIcon(item.id, 'bag-item-preview'), element('strong', '', item.name), element('p', '', item.description || item.category));
     const actions = element('div', 'bag-actions');
     if (item.kind === 'tool' && !choosingCell) {
       const equipped = equippedTool === item.id;
