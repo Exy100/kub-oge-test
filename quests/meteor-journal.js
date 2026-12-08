@@ -42,7 +42,7 @@ export function createMeteorJournal({stage,fracture,journal,player,pause,changed
   let greetedNearby=false;
   function brief(){
     if(stage.defense?.phase==='won' && order.returnTrip==='landed')return 'Марья ждёт у метеорита. Подойди к ней на одну клетку.';
-    if(stage.defense?.phase==='won' && order.returnTrip==='welcomed')return 'Найди врата на Поле платы. Антивирус знает, где взять камень эффекта.';
+    if(stage.defense?.phase==='won' && order.returnTrip==='welcomed')return 'Марья починила врата у дуба. Следующий путь ведёт на Поле платы.';
     if(stage.defense?.phase==='won')return order.finished?'Метеорит под защитой. Марья остаётся на поляне.':order.received?'Корабль Марьи доставит тебя к Мастеру Икс. Поговори с ней о вылете.':'Поговори с Марьей у метеорита и забери образцы.';
     if(stage.defense?.phase==='fight')return `Помоги Марье отключить пять роботов ${TK501_NAME}.`;
     if(stage.defense?.phase==='arrival')return 'Прикрой высадку инженера у метеорита.';
@@ -149,7 +149,7 @@ export function createMeteorJournal({stage,fracture,journal,player,pause,changed
   };
   prompt.onclick=interact;
   return {brief,interact,tip(){
-    if(order.returnTrip==='welcomed')return 'Новые врата на Поле платы стоят за метеоритом. Подойди и нажми E.';
+    if(order.returnTrip==='welcomed')return 'У большого дуба светится медный контакт на вратах.';
     if(order.returnTrip==='landed')return 'Подойди к Марье у метеорита.';
     if(stage.defense?.plasticDrops?.some(drop=>!drop.collected))return 'Чтобы собрать пластик, экипируй жезл сбора в режиме сборки, наведи прицел на блок и нажми ЛКМ.';
     if(stage.defense?.phase==='won')return order.finished?'За метеоритом слева — проход на Остров трёх арок.':'Подойди к Марье и нажми E. Из мастерской можно вернуться за пластиком.';

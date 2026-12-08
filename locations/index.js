@@ -1,4 +1,3 @@
-import boardField from './board-field.js';
 import masterX from './master-x.js?v=3';
 import processorLab from './processor-lab.js';
 import turtle from './turtle.js';
@@ -12,5 +11,5 @@ import { deepFreeze } from '../catalog/registry.js';
 import { validateLocations } from './validate.js?v=2';
 
 // Preserve route order; runtime progress is created separately in progression.js.
-export const LOCATIONS = deepFreeze([dreamers, turtle, processorLab, dataForge, meteorMeadow, threeArches, discoveryGarden, masterX, boardField]);
+export const LOCATIONS = deepFreeze([dreamers, turtle, processorLab, dataForge, meteorMeadow, threeArches, discoveryGarden, masterX]);
 validateLocations(LOCATIONS, catalog);

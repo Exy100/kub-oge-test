@@ -21,10 +21,19 @@ const {chromium}=require('playwright');
     await page.route('**/game.js*',r=>r.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
       window.trip={
         start(){
-          goToIsland(meadowIndex);stage.defense.phase='won';stage.defense.time=60;
+          goToIsland(meadowIndex);
+          const masonry=island.getObjectsByProperty('name','oak-gate-masonry');
+          island.updateMatrixWorld(true);
+          const hitStone=(dx,y)=>new THREE.Raycaster(
+            new THREE.Vector3(boardGate.x+dx,y,boardGate.z+1),new THREE.Vector3(0,0,-1),0,2
+          ).intersectObjects(masonry,false).length>0;
+          const oakGate={position:[boardGate.x-stage.center,boardGate.z],solid:masonry.every(m=>solids.includes(m)),
+            profile:[hitStone(-1.23,1.5),hitStone(0,1.5),hitStone(1.23,1.5),hitStone(0,3.28)],
+            lit:island.getObjectByName('oak-gate-contact').material.emissive.getHex()!==0};
+          stage.defense.phase='won';stage.defense.time=60;
           stage.defense.robots.forEach(robot=>robot.hp=0);
           Object.assign(order,{finished:true,received:true,playerRepaired:true,playerLoot:[]});
-          goToIsland(masterIndex);
+          goToIsland(masterIndex);return oakGate;
         },
         take(id,tool){
           const mesh=island.getObjectByName('player-reward-'+id);
@@ -37,12 +46,16 @@ const {chromium}=require('playwright');
         advance(n){const render=renderer.render;renderer.render=()=>{};try{while(n--)frame(last+40)}finally{renderer.render=render}},
         pad(){player.position.set(stage.center,0,4.1)},
         nearPilot(d){player.position.copy(meadowDefense.pilotPosition());player.position.z+=d},
-        routeGate(){const gate=boardGate??returnGlow;player.position.set(gate.position.x,0,gate.position.z+.5)},
+        routeGate(){
+          if(stage.index===meadowIndex)player.position.set(stage.center-7,0,-7.5);
+          else player.position.set(returnGlow.position.x,0,returnGlow.position.z+.5);
+        },
         state(){return {stage:stage.locationId,story:order.returnTrip,ship:!!island.getObjectByName('marya-passenger-shuttle'),
-          master:island.getObjectByName('master-x')?.position.z,flying:!!shuttle,gate:!!boardGate?.visible}}
+          master:island.getObjectByName('master-x')?.position.z,flying:!!shuttle,gate:!!island.getObjectByName('oak-gate-contact')?.material.emissive.getHex()}}
       };`}));
     await page.goto('http://127.0.0.1:8868/game.html');await page.locator('#play').click();
-    await page.evaluate(()=>{trip.start();trip.advance(25)});
+    assert.deepEqual(await page.evaluate(()=>trip.start()),{position:[-7,-8],solid:true,profile:[true,false,true,true],lit:false});
+    await page.evaluate(()=>trip.advance(25));
     assert.deepEqual(await page.evaluate(()=>trip.take('gold','axe')),[]);
     assert.deepEqual(await page.evaluate(()=>{trip.take('rgb2','wand');return trip.take('gold','wand')}),['rgb2','gold']);
     await page.evaluate(()=>trip.advance(150));
@@ -64,6 +77,8 @@ const {chromium}=require('playwright');
     await page.evaluate(()=>{trip.nearPilot(1.5);trip.advance(2)});
     assert.ok(!await dialog.isVisible());
     assert.equal((await page.evaluate(()=>trip.state())).gate,false);
+    await page.evaluate(()=>trip.routeGate());await page.keyboard.press('KeyE');
+    assert.equal((await page.evaluate(()=>trip.state())).stage,'island.meteor-meadow');
     await page.evaluate(()=>{trip.nearPilot(.95);trip.advance(1)});
     for(const id of ['hello','board','stone','gate']){
       await page.waitForFunction(id=>window.line?.src.endsWith('marya-home-'+id+'.mp3') && line.currentTime>0,id,{polling:50});
@@ -73,8 +88,6 @@ const {chromium}=require('playwright');
     await dialog.waitFor({state:'hidden'});
     await page.evaluate(()=>trip.advance(2));assert.ok(!await dialog.isVisible());
     assert.ok((await page.evaluate(()=>trip.state())).gate);
-    await page.evaluate(()=>trip.routeGate());await page.keyboard.press('KeyE');
-    assert.equal((await page.evaluate(()=>trip.state())).stage,'island.board-field');
     await page.evaluate(()=>trip.routeGate());await page.keyboard.press('KeyE');
     assert.equal((await page.evaluate(()=>trip.state())).stage,'island.meteor-meadow');
     assert.equal((await page.evaluate(()=>trip.state())).story,'welcomed');

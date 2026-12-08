@@ -1,5 +1,6 @@
+import {buildOakGate} from './world/oak-gate.js';
 import {createMaryaShuttle} from './world/marya-shuttle.js?v=4';
-import {createWorldAtlas} from './world-atlas.js?v=3';
+import {createWorldAtlas} from './world-atlas.js?v=2';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=3';
 import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=14';
 import {commissionItems} from './quests/script-commission.js?v=3';
@@ -9,7 +10,7 @@ import { TK501_NAME } from './catalog/tk-501.js';
 import { createPlayerReturn } from './world/player-return.js';
 import { hoverPickup } from './world/pickup-hover.js';
 import { createMeadowDefense } from './quests/meadow-defense.js?v=25';
-import { createMeteorJournal } from './quests/meteor-journal.js?v=21';
+import { createMeteorJournal } from './quests/meteor-journal.js?v=22';
 import {buildMeteorFracture} from './world/meteor-fracture.js?v=2';
 import { buildFieldCamp } from './world/field-camp.js?v=3';
 import { BLOCKER_ID, BLOCKER_DAMAGE, FORGE_GOLD } from './catalog/blocker.js';
@@ -23,14 +24,14 @@ import { createScanStore, resetDailyFindings } from './skills/explorer-scan.js?v
 import { createScanInteraction } from './skills/scan-interaction.js?v=3';
 import { installCheatMenu } from './dev/cheat-menu.js?v=2';
 import { BUILD_MATERIALS } from './catalog/index.js';
-import { LOCATIONS } from './locations/index.js?v=17';
+import { LOCATIONS } from './locations/index.js?v=16';
 import { createSimpleArchEffect } from './world/simple-arch.js';
 import { buildIslandTerrain } from './world/island-terrain.js?v=14';
 import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=10';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=13';
 import { equipGatheringWand } from './gathering-wand.js?v=38';
-import { createPlayerPanel } from './player-panel.js?v=52';
+import { createPlayerPanel } from './player-panel.js?v=53';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=6';
@@ -38,7 +39,7 @@ import { createForge } from './forge.js?v=45';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
 import { createFollowState, followCamera } from './follow-camera.js?v=2';
-import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=19';
+import { createStage, placeTarget, removeTarget, isLimited, MATERIAL_NAMES } from './progression.js?v=18';
 const $=s=>document.querySelector(s), scene=new THREE.Scene();scene.background=new THREE.Color('#c9dfda');scene.fog=new THREE.Fog('#c9dfda',35,85);
 const renderer=new THREE.WebGLRenderer({canvas:$('#world'),antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
 const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,140);scene.add(new THREE.HemisphereLight(0xf6ffe6,0x788974,2.5));const sun=new THREE.DirectionalLight(0xffeed0,3);sun.position.set(-10,25,10);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22});sun.shadow.normalBias=.03;scene.add(sun);
@@ -454,7 +455,10 @@ function enterIsland(next) {
     signalStation=createSignalStation({stage,box,player,pause:pauseForScanMenu,changed:update});
   }
   if (stage.index > 0) returnGlow = travelArch(stage.center+6,lab ? 8 : 6);
-  if (stage.locationId === 'island.meteor-meadow') exitGlow = travelArch(stage.center-7,-8);
+  if (stage.locationId === 'island.meteor-meadow') {
+    boardGate=buildOakGate(island,box,stage.center-7,-8);
+    exitGlow=travelArch(stage.center-2,-9);
+  }
   if (stage.locationId === 'island.data-forge') {
     forge = createForge({scene:island, player,camera,unitGeometry:geo,onHit:()=>character.react(), box, solids, state:forgeState, dialog:fieldDialog, pause:pauseForScanMenu, remainingBits:stage.remainingBits,
       canStore:hasBagRoom, onCollect, onPlace:playPlacement, notify, onChange:update});
@@ -537,7 +541,6 @@ function currentQuestBrief() {
     return 'Передай Мастеру Икс Скрипт и осколок для сборки.';
   }
   if(meteorJournal)return meteorJournal.brief();
-  if(stage.locationId==='island.board-field')return LOCATIONS[stage.index].quest.brief;
   const complete = stage.locationId === 'island.data-forge' ? forgeState.unlocked : stage.unlocked;
   if (complete) return 'Пройди через открытый портал на следующий остров.';
   if(stage.locationId==='island.data-forge')return forgeBrief(forgeState);
@@ -604,8 +607,7 @@ function update(){
   else $('#count').textContent=`${n} / ${total}`;
   const meadow=stage.locationId==='island.meteor-meadow';
   const diagram=$('#quest-diagram');
-  const boardField=stage.locationId==='island.board-field';
-  diagram.style.display=meadow || masterStation || boardField?'none':'';
+  diagram.style.display=meadow || masterStation?'none':'';
   if(masterStation){
     if(returnGlow)returnGlow.visible=order.returnTrip!=='waiting';
     if(order.returnTrip==='waiting')$('.tip').textContent='Площадка находится перед большим окном дома. Для посадки нажми E.';
@@ -614,14 +616,12 @@ function update(){
     $('.progress-label > span').textContent=order.finished?'Ремонт плеера':'Сборка резонатора';
   }
   if(meadow){
-    if((order.returnTrip==='landed' || order.returnTrip==='welcomed') && !boardGate)boardGate=travelArch(stage.center-2,-9);
-    if(boardGate)boardGate.visible=order.returnTrip==='welcomed';
+    boardGate?.setRepaired(order.returnTrip==='welcomed');
     $('#count').textContent=['fight','won'].includes(stage.defense.phase)?meadowDefense.defeated()+' / 5':'';
     $('#quest-action').textContent=currentQuestBrief();
     $('.progress-label > span').textContent=stage.defense.phase==='won'?'Поляна защищена':stage.defense.phase==='fight'?`Отключено ${TK501_NAME}`:stage.meteorJournal.read?'Высадка инженера':'Записи экспедиции';
     $('.tip').textContent=meteorJournal.tip();
   }
-  else if(boardField)$('#count').textContent='Врата открыты';
   else if(!masterStation)drawQuestDiagram(diagram,stage,forgeState.cells);
   document.querySelectorAll('.slot b').forEach((el,i)=>el.textContent=isLimited(stage,i)?stage.inventory[i]:'∞');
   if (exitGlow) exitGlow.visible = stage.unlocked || meadow;
@@ -637,8 +637,10 @@ function select(i){
 function nearbyRoute(){
   if(player.position.y>=1)return null;
   const routes=[];
-  const back=masterStation || stage.locationId==='island.board-field'?meadowIndex:stage.index-1;
-  if(boardGate && order.returnTrip==='welcomed')routes.push({x:boardGate.position.x,z:boardGate.position.z,to:LOCATIONS.findIndex(l=>l.id==='island.board-field'),ready:true,label:'Пройти на Поле платы'});
+  const back=masterStation?meadowIndex:stage.index-1;
+  if(boardGate)routes.push({x:boardGate.x,z:boardGate.z,ready:false,label:'Поле платы',
+    title:order.returnTrip==='welcomed'?'Врата отремонтированы':'Врата у дуба',
+    locked:order.returnTrip==='welcomed'?'Путь на Поле платы появится в продолжении.':'Медный контакт погас.'});
   if(returnGlow && !(masterStation && order.returnTrip==='waiting'))routes.push({x:returnGlow.position.x,z:returnGlow.position.z,to:back,ready:true,label:'Вернуться в локацию «'+LOCATIONS[back].name+'»'});
   if(stage.locationId==='island.meteor-meadow')routes.push({x:exitGlow.position.x,z:exitGlow.position.z,to:stage.index+1,ready:true,label:'Перейти на Остров трёх арок'});
   if(stage.index===0)routes.push({x:0,z:-1,to:stage.index+1,ready:stage.unlocked,label:'Перейти в мастерскую черепахи',locked:'Дострой арку, чтобы открыть проход.'});
@@ -652,7 +654,7 @@ function travel(){
   const route=nearbyRoute();if(!route)return false;
   if(!route.ready)return true;
   const labReady=stages[route.to].locationId==='island.processor-lab' && stages[route.to].unlocked;
-  goToIsland(route.to, stages[route.to].locationId==='island.board-field'?'Ты на Поле платы. Врата ведут обратно к Марье.':labReady?'Процессор работает. Северный портал открыт.':['Ты вернулся на первый остров.','Черепаха ждёт у разобранного компьютера.','Процессор остановлен. Поговори с Ремонтиком.',forgeBrief(forgeState),'Ты на Метеоритной поляне.','Станция кодирования и три арки ждут тебя.','✦ Дверь открыта. Добро пожаловать в Сад открытий!'][route.to]);
+  goToIsland(route.to, labReady?'Процессор работает. Северный портал открыт.':['Ты вернулся на первый остров.','Черепаха ждёт у разобранного компьютера.','Процессор остановлен. Поговори с Ремонтиком.',forgeBrief(forgeState),'Ты на Метеоритной поляне.','Станция кодирования и три арки ждут тебя.','✦ Дверь открыта. Добро пожаловать в Сад открытий!'][route.to]);
   return true;
 }
 function positionPlayerAtArrival(defaultZ){

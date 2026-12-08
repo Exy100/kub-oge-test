@@ -162,7 +162,7 @@ export function createPlayerPanel({ onOpen, mission, notify, camera, blocked, ba
       return;
     }
     if(!portal.hidden && !changed)return;
-    const title=route.ready?'Портал открыт':'Портал спит';
+    const title=route.title??(route.ready?'Портал открыт':'Портал спит');
     portalTitle.textContent=title;
     portalLine.hidden=route.ready;
     portalLine.textContent=route.ready?'':line;
