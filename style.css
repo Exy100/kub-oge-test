@@ -67,7 +67,6 @@
 }
 .bag-cell { position: relative; min-height: 74px; display: grid; align-content: center; justify-items: center; padding: 12px 3px 3px; }
 .bag-cell.occupied, .kit-slot { background: linear-gradient(140deg,#fffdf3,#e1ead8); }
-.item-glyph { font-size: 22px; font-weight: bold; color: #577452; }
 .item-name { font-size: 11px; overflow-wrap: anywhere; text-align: center; }
 .item-count { position: absolute; top: 3px; right: 5px; font-size: 10px; }
 .kit-modes button, .kit-choices button { background: #e0e8da; color: #365548; padding: 8px 12px; border-radius: 7px; }
@@ -396,7 +395,7 @@ body > header .brand { pointer-events:auto; }
 
 .bag-cell { color: #365448; font: inherit; cursor: default; min-width: 0; }
 .bag-cell.occupied { cursor: grab; touch-action: none; user-select: none; }
-.bag-cell .wand-icon { width: 36px; height: 32px; object-fit: contain; pointer-events: none; }
+.bag-item-icon { width: min(100%, 50px); height: 38px; margin-bottom: 2px; object-fit: contain; pointer-events: none; }
 .bag-cell[aria-pressed="true"], .bag-cell:focus-visible { outline: 2px solid #64846b; outline-offset: -2px; }
 .bag-equipped { color: #3c6347; font-size: 9px; line-height: 1.25; max-width: 100%; overflow-wrap: anywhere; }
 .bag-cell.bag-dragging { opacity: .55; }
@@ -603,7 +602,7 @@ body:has(#wall-sample:not([hidden])) .bottom > :not(#wall-sample):not(#message) 
 
 .commission-action{border-radius:8px;background:#dce9df;color:#234e45;padding:.65em .95em;margin:.24em;font-weight:650}
 .commission-action:first-of-type{background:#245c50;color:#fff}
-.bag-details .bag-shard-preview { float: right; width: 54px; height: 58px; object-fit: contain; margin: 0 0 5px 10px; }
+.bag-item-preview { float: right; width: 64px; height: 60px; object-fit: contain; margin: 0 0 5px 10px; }
 .commission-samples { overflow: hidden; max-width: 400px; margin: .7em auto; border: 1px solid #9cbcae; border-radius: 10px; background: #e4e9db; }
 .commission-handoff { display: block; width: 100%; height: auto; aspect-ratio: 370 / 142; background: radial-gradient(ellipse at 62% 47%, #f4efdc, #cfdccf); }
 .commission-captions { display: grid; grid-template-columns: 57% 43%; text-align: center; padding: .4em; color: #294b43; font-size: .88em; }

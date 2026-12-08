@@ -19,7 +19,10 @@ const { chromium } = require('playwright');
     });
     await page.route('**/game.js*', route => route.fulfill({
       contentType:'text/javascript',
-      body:fs.readFileSync(path.join(repo,'game.js'),'utf8') + '\nstages[0].inventory[0]=2;',
+      body:fs.readFileSync(path.join(repo,'game.js'),'utf8') + `
+        stages[0].inventory[0]=2;
+        window.stockBag = ids => ids.every(id => bag.add({id, quantity:1}));
+      `,
     }));
     const enter = async () => {
       await page.goto('http://127.0.0.1:8176/game.html');
@@ -86,8 +89,40 @@ const { chromium } = require('playwright');
     });
     await wand.dragTo(slot(9));
     assert.equal(await wand.getAttribute('data-index'),'9', 'drag still works when storage is blocked');
+    // Exercise every catalog item through the real bag. Two batches fit the starting capacity.
+    const {catalog} = await import('../catalog/index.js');
+    const items = catalog.list().filter(item => item.kind);
+    const extra = items.filter(item => !['wand','material-0'].includes(item.id));
+    const sources = new Map();
+    for (let offset = 0; offset < extra.length; offset += 18) {
+      await enter();
+      await page.keyboard.press('b');
+      const ids = extra.slice(offset, offset + 18).map(item => item.id);
+      assert.ok(await page.evaluate(ids => stockBag(ids), ids));
+      await page.keyboard.press('b');
+      for (const width of [320, 1100]) {
+        await page.setViewportSize({width, height:800});
+        assert.ok(await bag.evaluate(d => d.scrollWidth <= d.clientWidth + 1));
+        for (const id of ['wand','material-0', ...ids]) {
+          const cell = bag.locator(`[data-item="${id}"]`);
+          const icon = cell.locator('img');
+          const src = await icon.evaluate(async img => {
+            await img.decode();
+            return img.naturalWidth && img.naturalHeight ? img.currentSrc : '';
+          });
+          assert.ok(src, id);
+          assert.equal(await cell.locator('.item-name').textContent(), catalog.get(id).name);
+          await cell.click();
+          assert.equal(await bag.locator('.bag-item-preview').evaluate(img => img.src), src);
+          sources.set(id, src);
+        }
+        assert.equal(await bag.locator('.bag-cell:not(.occupied) img').count(), 0);
+      }
+    }
+    assert.equal(sources.size, items.length);
+    assert.equal(new Set(sources.values()).size, items.length, 'each item has its own illustration');
     assert.deepEqual(errors,[]);
-    console.log('PASS: inventory item actions, drag, swap, cancelled drop, saved layout and loadouts');
+    console.log('PASS: inventory item actions, drag, swap, cancelled drop, saved layout, loadouts and all catalog icons on desktop and mobile');
   } finally {
     await browser?.close();
     server.kill();
