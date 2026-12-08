@@ -1,7 +1,7 @@
 import {createMaryaShuttle} from './world/marya-shuttle.js?v=3';
 import {createWorldAtlas} from './world-atlas.js?v=2';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=2';
-import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=13';
+import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=14';
 import {commissionItems} from './quests/script-commission.js?v=3';
 import {isScript,RESONANT} from './catalog/script-weapon.js?v=3';
 import {createPlayerScript} from './world/player-script.js?v=5';
@@ -407,7 +407,7 @@ function enterIsland(next) {
   if(site || stage.index===masterIndex){
     commission=createScriptCommissionUI({order,bag,dialog:fieldDialog,playLine:(name,cue)=>maryaDialogue.play(name,true,cue),pause:pauseForScanMenu,changed:()=>{refreshStrike();update()},notify,
       depart:flyToMaster});
-    if(stage.index===masterIndex)masterStation=createMasterStation({island,box,stage,order,player,open:commission.bench,dialog:fieldDialog,pause:pauseForScanMenu,onHouseVisit:panel.houseRemark,bag,onCollect,changed:()=>{refreshStrike();update()},notify});
+    if(stage.index===masterIndex)masterStation=createMasterStation({island,box,stage,order,player,camera,open:commission.bench,dialog:fieldDialog,pause:pauseForScanMenu,onHouseVisit:panel.houseRemark,bag,onCollect,changed:()=>{refreshStrike();update()},notify});
   }
   if(site){
     runeSealVoice??=loadSound('marya-rune-seal.wav');
@@ -975,7 +975,7 @@ if(showingGift){workshop.frameGift();player.visible=false}
 signalStation?.tick(dt,active,reducedHandMotion.matches);
 meadowDefense?.tick(dt,active && !document.hidden,reducedHandMotion.matches);
 if(playerReturn.active)player.visible=false;
-masterStation?.tick(active && !document.hidden,dt);
+masterStation?.tick(active && !document.hidden,dt,Math.min(elapsed,.25));
 if(active)playerScript?.tick(dt,reducedHandMotion.matches);
 meteorJournal?.tick(active && !document.hidden,dt,reducedHandMotion.matches,previousX!==player.position.x || previousZ!==player.position.z);
 processorLab?.tick(active,dt,reducedHandMotion.matches);

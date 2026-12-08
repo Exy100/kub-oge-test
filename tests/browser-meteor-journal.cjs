@@ -717,7 +717,7 @@ const {chromium} = require('playwright');
     await work.getByRole('button',{name:'Передать образцы мастеру'}).click();
     assert.ok(!await work.isVisible());
     assert.deepEqual(await page.evaluate(()=>commissionBag()),[]);
-    await page.evaluate(()=>advance(105,false));
+    await page.evaluate(()=>advance(805,false));
     assert.ok(await page.evaluate(()=>aimAtReward()));
     await page.evaluate(()=>tryPickup());
     assert.deepEqual(await page.evaluate(()=>commissionBag()),['weapon.resonant-script']);

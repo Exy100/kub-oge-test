@@ -1,7 +1,9 @@
+import {createMasterConversation} from '../audio/master-conversation.js';
+import {ASSEMBLY_SECONDS} from './master-assembly-lines.js';
 import {openPlayerPuzzle} from './python-player-panel.js';
 import {spawnPlayerLoot} from '../world/player-repair-loot.js?v=2';
 import {acceptSamples,beginAssembly,takeResonance} from './script-commission.js?v=3';
-import {buildMasterBench} from '../world/master-x.js?v=8';
+import {buildMasterBench} from '../world/master-x.js?v=9';
 
 export function createScriptCommissionUI({order,bag,dialog,playLine,pause,changed,depart,notify}){
   const title=dialog.querySelector('h2'),body=dialog.querySelector('.field-body');
@@ -71,7 +73,7 @@ export function createScriptCommissionUI({order,bag,dialog,playLine,pause,change
     page('Мастер Икс · резонатор','«Марья предупредила. Дай мне ядро и осколок. Я встрою кристалл в Скрипт и настрою его на девять адресов».');
     button('Передать образцы мастеру',()=>{
       if(!beginAssembly(order,bag))return;
-      dialog.close();changed();notify('Мастер Икс принял образцы и настраивает станок.');
+      dialog.close();changed();
     });
   }
   return {marya,bench};
@@ -85,9 +87,10 @@ export function resetHouseVisit(){
   try{localStorage.removeItem(houseVisitKey)}catch{}
 }
 
-export function createMasterStation({island,box,stage,order,player,open,dialog,pause,onHouseVisit,bag,onCollect,changed,notify}){
+export function createMasterStation({island,box,stage,order,player,camera,open,dialog,pause,onHouseVisit,bag,onCollect,changed,notify}){
   try{houseVisited=localStorage.getItem(houseVisitKey)==='1' || houseVisited}catch{}
   const bench=buildMasterBench(island,box,stage.center,order.playerRepaired);
+  const talk=createMasterConversation(camera);
   const prompt=document.querySelector('#field-action');
   const near=()=>player.position.y>=bench.position.y-.02 && player.position.distanceTo(bench.position)<3;
   if(order.playerPuzzle && !order.playerRepaired)bench.captive.disable();
@@ -123,11 +126,11 @@ export function createMasterStation({island,box,stage,order,player,open,dialog,p
       bench.captive.disable();changed();puzzle();
     }
     return hits;
-  },tick(active,dt){
+  },tick(active,dt,elapsed=dt){
     if(active){
       if(order.work==='machining'){
-        order.workTime=Math.min(4,order.workTime+dt);
-        if(order.workTime>=4){
+        order.workTime=Math.min(ASSEMBLY_SECONDS,order.workTime+elapsed);
+        if(order.workTime>=ASSEMBLY_SECONDS){
           order.work='ready';changed();
           notify('Наведи жезл сбора на куб на столе и нажми ЛКМ.');
         }
@@ -144,7 +147,8 @@ export function createMasterStation({island,box,stage,order,player,open,dialog,p
         }
       }
     }
+    talk.update(order,active,bench.position,player.position);
     bench.mark.visible=!order.finished;prompt.hidden=!active || !(nearBug() || near());
     if(!prompt.hidden)prompt.textContent=nearBug()?'E · Восстановить код плеера':'E · Мастер Икс';
-  },dispose(){prompt.hidden=true;prompt.onclick=null}};
+  },dispose(){talk.dispose();prompt.hidden=true;prompt.onclick=null}};
 }

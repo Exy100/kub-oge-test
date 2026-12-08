@@ -1,0 +1,4 @@
+.assembly-speech{position:fixed;z-index:6;transform:translate(-50%,-100%);width:max-content;max-width:min(320px,calc(100vw - 20px));padding:9px 14px 10px;border:1px solid #879e9c;border-left:3px solid #d9b374;border-radius:12px;background:#162c34f5;color:#fff8e9;box-shadow:0 3px 14px #102a3440;pointer-events:none;font:500 14px/1.4 system-ui}
+.assembly-speech strong,.assembly-speech span{display:block}.assembly-speech strong{margin-bottom:2px;color:#efd298;font-size:11px;letter-spacing:.025em}
+.assembly-speech.anchored::after{content:'';position:absolute;left:50%;bottom:-5px;width:8px;height:8px;background:#162c34;border-right:1px solid #879e9c;border-bottom:1px solid #879e9c;transform:rotate(45deg)}
+.assembly-speech.player-line{border-left-color:#8edcc5}.assembly-speech.player-line strong{color:#9ee9d3}

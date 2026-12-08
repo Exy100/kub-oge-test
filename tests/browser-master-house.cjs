@@ -17,9 +17,10 @@ const {chromium}=require('playwright');
     await page.addInitScript(()=>{
       requestAnimationFrame=()=>0;
       localStorage.setItem('kub.navigator.v1','27');
-      window.remarks=[];
+      window.remarks=[];window.masterClips=[];
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
+        if(this.src.endsWith('/master-assembly.mp3'))masterClips.push(this);
         if(this.src.endsWith('/navigator-house.mp3'))remarks.push(this);
         return play.call(this);
       };
@@ -80,6 +81,9 @@ const {chromium}=require('playwright');
             return masterStation.collect(r,tool,solids);
           },
           samples(){order.received=true},
+          sceneTime:()=>order.workTime,
+          pause:()=>masterStation.tick(false,1),
+          timer:()=>island.getObjectByName('assembly-countdown').visible,
           advance(seconds){for(let i=0;i<60*seconds;i++)masterStation.tick(true,1/60)},
           reward(){return {work:order.work,owned:!!order.finished,visible:island.getObjectByName('resonance-pickup').visible}},
           collectWith(tool){
@@ -165,7 +169,27 @@ const {chromium}=require('playwright');
     assert.equal(await page.evaluate(()=>remarks.length),1);
     await page.getByRole('button',{name:'Передать образцы мастеру'}).click();
     assert.deepEqual(await page.evaluate(()=>houseTest.reward()),{work:'machining',owned:false,visible:false});
-    await page.evaluate(()=>{houseTest.advance(2);houseTest.enter();houseTest.advance(3)});
+    const speech=page.locator('.assembly-speech');
+    await page.evaluate(()=>houseTest.advance(.25));
+    await page.waitForFunction(()=>masterClips.at(-1)?.currentTime>0,null,{polling:50});
+    assert.match(await speech.innerText(),/Люблю свою работу/);
+    assert.ok(await page.evaluate(()=>houseTest.timer()));
+    const pausedAt=await page.evaluate(()=>{houseTest.pause();return houseTest.sceneTime()});
+    assert.ok(await speech.isHidden());
+    assert.ok(await page.evaluate(()=>masterClips.at(-1).paused));
+    await page.evaluate(()=>{houseTest.leave();houseTest.enter();houseTest.at(0,2.4,-3)});
+    assert.ok(Math.abs(await page.evaluate(()=>houseTest.sceneTime())-pausedAt)<.02);
+    await page.evaluate(()=>houseTest.advance(10));
+    assert.match(await speech.innerText(),/Ты.*почему/s);
+    assert.equal(await page.evaluate(()=>houseTest.reward().visible),false);
+    await page.evaluate(()=>houseTest.advance(4));
+    assert.match(await speech.innerText(),/программа/);
+    await page.evaluate(()=>houseTest.advance(6));
+    assert.match(await speech.innerText(),/устойчивость/);
+    await page.evaluate(()=>houseTest.advance(6));
+    assert.match(await speech.innerText(),/Марье/);
+    await page.evaluate(()=>houseTest.advance(6));
+    assert.ok(await speech.isHidden());
     assert.deepEqual(await page.evaluate(()=>houseTest.reward()),{work:'ready',owned:false,visible:true});
     await page.evaluate(()=>{houseTest.enter();houseTest.advance(1);houseTest.collectWith(null)});
     assert.deepEqual(await page.evaluate(()=>houseTest.reward()),{work:'ready',owned:false,visible:true});
