@@ -1,5 +1,5 @@
 import {acceptSamples,beginAssembly,takeResonance} from './script-commission.js?v=3';
-import {buildMasterBench} from '../world/master-x.js?v=5';
+import {buildMasterBench} from '../world/master-x.js?v=6';
 
 export function createScriptCommissionUI({order,bag,dialog,playLine,pause,changed,depart,notify}){
   const title=dialog.querySelector('h2'),body=dialog.querySelector('.field-body');

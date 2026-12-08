@@ -71,6 +71,36 @@ const {chromium}=require('playwright');
               limits:{x:[stage.center-10,stage.center+10],z:[-9,9]}},solids);
             return player.position.y;
           },
+          swivelClearance(){
+            const heads=island.getObjectsByProperty('name','watch-camera');
+            const bridges=island.getObjectsByProperty('name','watch-yoke-bridge');
+            const bounds=new THREE.Box3();
+            let gap=Infinity,sideGap=Infinity,down=Infinity,up=Infinity,yawError=0;
+            for(const head of heads){
+              const bridge=bridges.find(mesh=>mesh.parent.position.equals(head.position));
+              const bridgeTop=bounds.setFromObject(bridge,true).max.y;
+              for(const [height,distance] of [[0,.65],[1,2],[2.4,1],[4,.9]]){
+                for(const angle of [0,1.5,3.1,-1.5]){
+                  player.position.set(head.position.x+distance*Math.sin(angle),height,
+                    head.position.z+distance*Math.cos(angle));
+                  masterStation.tick(true,2);
+                  bridge.parent.updateWorldMatrix(true,true);
+                  const shell=bounds.setFromObject(head,true);
+                  gap=Math.min(gap,shell.min.y-bridgeTop);
+                  if(angle===0){
+                    const arms=bridge.parent.getObjectsByProperty('name','watch-yoke-arm');
+                    const left=new THREE.Box3().setFromObject(arms[0],true);
+                    const right=new THREE.Box3().setFromObject(arms[1],true);
+                    sideGap=Math.min(sideGap,shell.min.x-left.max.x,right.min.x-shell.max.x);
+                  }
+                  yawError=Math.max(yawError,Math.abs(bridge.parent.rotation.y-head.rotation.y));
+                }
+                if(height===0)down=Math.min(down,head.rotation.x);
+                if(height===4)up=Math.min(up,-head.rotation.x);
+              }
+            }
+            return {count:heads.length,gap,sideGap,down,up,yawError};
+          },
           alignment(){
             for(let i=0;i<150;i++)masterStation.tick(true,1/60);
             return island.getObjectsByProperty('name','watch-camera').map(head=>{
@@ -117,6 +147,12 @@ const {chromium}=require('playwright');
     await page.reload();await enter();
     await page.evaluate(()=>houseTest.at(0,0,0));
     assert.equal(await page.evaluate(()=>remarks.length),0,'visit survives reload');
+    const swivel=await page.evaluate(()=>houseTest.swivelClearance());
+    assert.equal(swivel.count,4);
+    assert.ok(swivel.down>.94 && swivel.up>.79,'reaches both pitch limits');
+    assert.ok(swivel.gap>.08,'moving shell and optics clear the yoke and broad post cap');
+    assert.ok(swivel.sideGap>.015,'the tilted hood fits between both fork arms');
+    assert.ok(swivel.yawError<1e-6,'the fork follows the horizontal turn');
     await page.evaluate(()=>{
       houseTest.at(0,0,5);
       houseTest.walk(0,4,30);
