@@ -65,6 +65,10 @@ const {chromium}=require('playwright');
                 bounds.min.z>=.56 && bounds.max.z<=3.44,bug:bug.visible,speaker:speaker.visible,
               field:island.getObjectByName('capture-perimeter').visible,angle:speaker.getObjectByName('speaker-light-ring').rotation.z};
           },
+          minerals:()=>['rgb1','rgb2'].map(id=>{
+            const material=island.getObjectByName('player-reward-'+id).material;
+            return [material.defines.COBALT===1,material.uniforms.phase.value];
+          }),
           wallet:()=>[playerAccount.coins,bag.items().find(item=>item.id==='rgb-block')?.quantity??0],
           pickup(id,tool){
             const mesh=island.getObjectByName('player-reward-'+id);
@@ -195,6 +199,14 @@ const {chromium}=require('playwright');
     await panel.locator('.py-next').click();
     await page.evaluate(()=>houseTest.advance(2));
     assert.deepEqual(await page.evaluate(()=>houseTest.wallet()),before);
+    const start=await page.evaluate(()=>houseTest.minerals());
+    assert.deepEqual(start.map(([cobalt])=>cobalt),[false,true]);
+    const next=await page.evaluate(()=>{houseTest.advance(1);return houseTest.minerals()});
+    next.forEach(([,phase],i)=>assert.ok(Math.abs((phase-start[i][1]+1)%1-.2)<1e-6));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.evaluate(()=>houseTest.advance(1));
+    assert.deepEqual(await page.evaluate(()=>houseTest.minerals()),[[false,0],[true,0]]);
+    await page.emulateMedia({reducedMotion:'no-preference'});
     await page.evaluate(()=>houseTest.pickup('gold',null));
     assert.deepEqual(await page.evaluate(()=>houseTest.wallet()),before);
     await page.evaluate(()=>{houseTest.pickup('gold','wand');houseTest.pickup('rgb1','wand');houseTest.leave();houseTest.enter()});
