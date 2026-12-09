@@ -1,11 +1,12 @@
+import {gpuCoolers} from '../audio/gpu-coolers.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=4';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=5';
 import {boardCreatures} from '../world/board-creatures.js?v=6';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=5';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
-import {cardRoof} from '../world/miner-card.js?v=3';
+import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
@@ -14,6 +15,7 @@ import {BOARD_KEY,nodes,threats,createBoardState,stepBoard,track,diagnose,damage
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
   const state=stage.board??=createBoardState(),cx=stage.center;
+  const coolingSound=gpuCoolers();
   const snailFinish=minerFinish();
   const art=buildDangerBoard({island,box,center:cx}),creature=boardCreatures(island,snailFinish);
   const actors=threats.map(([id,, ,color])=>creature(id,color));
@@ -275,7 +277,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     const phase=loadPhase(miner.clock);
     cable.visible=miner.hp>0 && !state.broken;
     const working=cable.visible && !miner.hold;
-    art.poseCard(t,state.broken,reduced,phase,working,state.temperature);
+    const fanSpeed=art.poseCard(t,state.broken,reduced,phase,working,state.temperature);
     cable.userData.setLoad(phase,working && !reduced);
     const sparkAge=(phase-.604)*3.6;
     sparks.visible=working && !reduced && sparkAge>=0 && sparkAge<.46;
@@ -293,14 +295,17 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     }
     updateMeter();
     marker.position.y=3.9+(reduced?0:Math.sin(t*2)*.15);marker.rotation.y=reduced?0:t*.9;
+    return fanSpeed;
   }
   syncGoal();pose(true);
   prompt.onclick=interact;
-  return {brief,hud,interact,attack,pulseHit,scriptHit,
+  return {brief,hud,interact,attack,pulseHit,scriptHit,pauseAudio:coolingSound.pause,
     tick(dt,active,reduced){
-      if(!active){prompt.hidden=true;return}
+      if(!active){prompt.hidden=true;coolingSound.pause();return}
       const note=stepBoard(state,dt);if(note)notify(note);
-      pose(reduced);
+      const speed=pose(reduced);
+      const distance=Math.hypot(player.position.x-cx-gpu.x,player.position.y+1.5-cardRoof(false),player.position.z-gpu.z);
+      coolingSound.update(speed,distance);
       const n=station(),atMap=near(0,35);
       prompt.hidden=!n && !atMap;
       if(!prompt.hidden)prompt.textContent=n?'E · '+n.name:'E · Схема платы';
@@ -311,6 +316,6 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
       const fraction=Math.min(dt,shove.time)/dt,result={vx:shove.vx*fraction,vz:shove.vz*fraction};
       shove.time-=dt;if(shove.time<=0)shove=null;return result;
     },
-    dispose(){prompt.hidden=true;prompt.onclick=null;body.classList.remove('board-service')}
+    dispose(){coolingSound.dispose();prompt.hidden=true;prompt.onclick=null;body.classList.remove('board-service')}
   };
 }

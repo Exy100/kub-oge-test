@@ -70,12 +70,13 @@ export function buildMinerCard(island,solid,x,z){
   return (time,broken,reduced,phase,working,temperature)=>{
     const dt=lastTime===null?0:Math.max(0,time-lastTime);lastTime=time;
     const heat=T.MathUtils.clamp((temperature-49)/71,0,1);
-    const surge=working && !reduced?envelope(phase,.59,.73,1):0;
+    const surge=working?envelope(phase,.59,.73,1):0;
     const targetSpeed=working?2.7+heat*3.1+surge*5.1:1;
     speed=T.MathUtils.damp(speed,targetSpeed,6,dt);
     if(!reduced && !broken)angle=(angle+dt*speed)%(Math.PI*2*100);
     warning.visible=!broken;
-    lamps.color.setRGB(.09+.20*heat+surge*.71,.10-.07*heat+surge*.20,.12-.10*heat+surge*.014);
+    const glow=reduced?0:surge;
+    lamps.color.setRGB(.09+.20*heat+glow*.71,.10-.07*heat+glow*.20,.12-.10*heat+glow*.014);
     collider.scale.y=broken?collapsed:height;collider.position.y=foot+collider.scale.y/2;
     trim.scale.y=collider.scale.y/height;
     treads.forEach((step,i)=>{
@@ -85,5 +86,6 @@ export function buildMinerCard(island,solid,x,z){
       rotor.position.set(x+cx,broken?foot+.36:foot+1.265,z+(broken?1.9:1.08));
       rotor.rotation.set(broken?-1:0,0,reduced || broken?i*.36:angle*(i?1.13:-1));
     });
+    return broken?0:speed;
   };
 }

@@ -1,6 +1,6 @@
 import {buildOakGate} from './world/oak-gate.js?v=2';
 import {createMaryaShuttle} from './world/marya-shuttle.js?v=4';
-import {createComputerDefense,boardExit} from './quests/computer-in-danger.js?v=6';
+import {createComputerDefense,boardExit} from './quests/computer-in-danger.js?v=7';
 import {createWorldAtlas} from './world-atlas.js?v=4';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=3';
 import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=15';
@@ -835,7 +835,7 @@ addEventListener('keyup',e=>{
   if((!modalOpen()||panel.storageOpen())&&$('#welcome').classList.contains('hidden'))panel.input.up(e);
   else panel.input.clear();
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden){scanner?.cancel();meadowDefense?.pause()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){scanner?.cancel();meadowDefense?.pause();computer?.pauseAudio()}});
 addEventListener('blur',()=>{processorLab?.wall.cancel();scanner?.cancel();resetBackPress();dragging=false;panel.input.clear();Object.keys(keys).forEach(k=>keys[k]=false);jumpRequested=false});
 function act(button){
   if(playerReturn.active)return;

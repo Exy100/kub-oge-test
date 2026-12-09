@@ -15,7 +15,18 @@ const {chromium}=require('playwright');
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     page.on('console',m=>{if(/Shader Error|VALIDATE_STATUS/.test(m.text()))errors.push(m.text())});
-    await page.addInitScript(()=>{requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27')});
+    await page.addInitScript(()=>{
+      requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27');
+      const play=HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play=function(){
+        if(this.src.endsWith('/gpu-coolers.wav')){
+          window.fanClip=this;
+          if(!window.fanAttempts++)return Promise.reject(new DOMException('Gesture required','NotAllowedError'));
+        }
+        return play.call(this);
+      };
+      window.fanAttempts=0;
+    });
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
       window.boardTest={
         full(value){const add=this.add??=bag.add;bag.add=value?item=>item.id==='key.computer-in-danger'?false:add(item):add},
@@ -60,11 +71,11 @@ const {chromium}=require('playwright');
         },
         rotorStep(hold){
           const e=stage.board.enemies.find(e=>e.id==='miner');
-          const rotor=island.getObjectByName('gpu-impeller').parent;
+          const rotors=island.getObjectsByProperty('name','gpu-impeller').map(obj=>obj.parent);
           e.clock=3.6*.71;e.hold=hold;
-          const before=rotor.rotation.z;
+          const before=rotors.map(rotor=>rotor.rotation.z);
           for(let i=0;i<8;i++)computer.tick(.04,true,false);
-          return Math.abs(rotor.rotation.z-before);
+          return rotors.map((rotor,i)=>rotor.rotation.z-before[i]);
         },
         atlasReady(){
           let ready=false;
@@ -122,6 +133,23 @@ const {chromium}=require('playwright');
     await dialog.locator('.board-schematic').evaluate(img=>img.decode());
     await dialog.getByRole('button',{name:'Видеокарта',exact:true}).click();
     assert.match(await page.locator('#quest-action').innerText(),/Видеокарта/);
+    assert.equal(await page.evaluate(()=>window.fanAttempts),0);
+    await page.evaluate(()=>boardTest.at(38,-22));
+    await page.evaluate(()=>boardTest.at(38,-22));
+    assert.equal(await page.evaluate(()=>window.fanAttempts),1,'wait for a gesture after denied autoplay');
+    await page.keyboard.press('Shift');
+    await page.waitForFunction(()=>fanClip.currentTime>0 && !fanClip.paused,null,{polling:50});
+    assert.ok(await page.evaluate(()=>fanClip.loop && fanClip.duration===8));
+    await page.evaluate(()=>{fanClip.currentTime=7.95});
+    await page.waitForFunction(()=>!fanClip.paused && fanClip.currentTime<.6,null,{polling:40});
+    const nearVolume=await page.evaluate(()=>fanClip.volume);
+    await page.evaluate(()=>boardTest.at(46,-27));
+    assert.ok(await page.evaluate(()=>fanClip.volume)<nearVolume);
+    await page.evaluate(()=>boardTest.at(0,36));
+    assert.ok(await page.evaluate(()=>fanClip.paused));
+    await page.evaluate(()=>boardTest.at(38,-22));
+    await page.evaluate(()=>boardTest.pauseTime());
+    assert.ok(await page.evaluate(()=>fanClip.paused));
     await page.evaluate(()=>boardTest.at(38,-22));
     await page.keyboard.press('KeyE');assert.match(await dialog.innerText(),/Сначала отключи угрозы/);
     await page.keyboard.press('Escape');
@@ -135,9 +163,12 @@ const {chromium}=require('playwright');
     const quiet=await page.evaluate(()=>boardTest.loadAt(3.6*.71,true));
     assert.ok(!quiet.sparks && quiet.shell===0 && quiet.heat<peak.heat);
     const fast=await page.evaluate(()=>boardTest.rotorStep(0));
+    const fastPitch=await page.evaluate(()=>fanClip.playbackRate);
     const slowing=await page.evaluate(()=>boardTest.rotorStep(2));
     const idle=await page.evaluate(()=>boardTest.rotorStep(2));
-    assert.ok(fast>slowing && slowing>idle,'fans coast back to idle during capture');
+    assert.equal(fast.length,2);assert.ok(fast[0]*fast[1]<0,'the two motors counter-rotate');
+    fast.forEach((v,i)=>assert.ok(Math.abs(v)>Math.abs(slowing[i]) && Math.abs(slowing[i])>Math.abs(idle[i]) && idle[i]!==0));
+    assert.ok(await page.evaluate(()=>fanClip.playbackRate)<fastPitch);
     const intact=await page.evaluate(()=>boardTest.thermalPose());
     assert.ok(intact.plugged && Math.abs(intact.roof-intact.feet)<.001);
     await page.evaluate(()=>boardTest.field('miner'));
@@ -150,6 +181,7 @@ const {chromium}=require('playwright');
       [-4,38],[40,-37],...nodes.map(n=>[n.x+5,n.z+6])
     ]),'every console and both portals are walkable from the entrance');
     const collapsed=await page.evaluate(()=>boardTest.overheat());
+    assert.ok(await page.evaluate(()=>fanClip.paused),'a broken card makes no fan noise');
     assert.ok(collapsed.roof<intact.roof && Math.abs(collapsed.roof-collapsed.feet)<.001 && !collapsed.plugged);
     for(const [id] of threats){
       for(let n=0;n<5;n++)await page.evaluate(id=>boardTest.bolt(id),id);
@@ -167,6 +199,8 @@ const {chromium}=require('playwright');
       await dialog.getByRole('button',{name:n.answers[n.correct],exact:true}).click();
       assert.ok(!await dialog.isVisible());
       if(n.id==='gpu'){
+        await page.evaluate(()=>boardTest.at(38,-22));
+        await page.waitForFunction(()=>!fanClip.paused && fanClip.currentTime>0,null,{polling:50});
         await page.keyboard.press('KeyE');
         assert.match(await dialog.innerText(),/Узел работает/);
         assert.doesNotMatch(await dialog.innerText(),/подключился|развалилась/);
@@ -180,6 +214,7 @@ const {chromium}=require('playwright');
     const key=(await page.evaluate(()=>boardTest.bag())).find(i=>i.kind==='key');assert.equal(key.quantity,1);
     await page.evaluate(()=>boardTest.exit());await page.keyboard.press('KeyE');
     assert.equal(await page.evaluate(()=>boardTest.id()),'island.three-arches');
+    assert.ok(await page.evaluate(()=>fanClip.paused && !fanClip.hasAttribute('src')));
     await page.evaluate(()=>boardTest.at(6,6));await page.keyboard.press('KeyE');
     assert.equal(await page.evaluate(()=>boardTest.id()),'island.computer-in-danger');
     assert.equal((await page.evaluate(()=>boardTest.state())).fixed.length,8);
