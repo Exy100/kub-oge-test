@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.js';
+import {minerFinish} from './miner-finish.js';
 import {paintedPart} from './painted-part.js';
 
 // The tail stays docked; only the optical head turns to watch a nearby player.
@@ -53,31 +54,7 @@ function buildSpiral(body){
   const mesh=new T.Mesh(geo,mat);mesh.name='miner-spiral';body.add(mesh);
   return uniforms;
 }
-export function buildMinerSnail(body){
-  const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.25,roughness:.36});
-  // A soft enamel gradient catches the light across the broad, flat shell panels.
-  // Object-space grain fades before it can shimmer at gameplay distances.
-  metal.onBeforeCompile=shader=>{
-    shader.vertexShader='varying vec3 armourPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\narmourPos=position;');
-    shader.fragmentShader='varying vec3 armourPos;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-      #include <color_fragment>
-      float stroke=dot(armourPos,vec3(3.,145.,22.));
-      float brush=sin(stroke)*sin(stroke*.37+.7)*(1.-smoothstep(.5,2.,fwidth(stroke)));
-      diffuseColor.rgb*=.86+.15*smoothstep(.08,1.65,armourPos.y)+.033*brush;
-    `).replace('#include <lights_fragment_end>',`
-      #include <lights_fragment_end>
-      // Lenses and phosphor remain legible in the shadow of the cooling shroud.
-      float lens=step(.65,vColor.g)*step(.55,vColor.b)*(1.-step(.55,vColor.r));
-      float phosphor=step(.85,vColor.r)*(1.-step(.18,vColor.g))*step(.24,vColor.b);
-      totalEmissiveRadiance+=vColor*(lens*.77+phosphor*.64);
-      float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
-      vec3 refl=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
-      float softbox=smoothstep(.15,.89,dot(refl,normalize(vec3(-.45,.85,.32))));
-      float brass=step(.32,vColor.r)*step(vColor.b*1.8,vColor.g);
-      totalEmissiveRadiance+=vColor*(.085+.13*rim);
-      totalEmissiveRadiance+=softbox*(1.-max(lens,phosphor))*mix(vec3(.056,.031,.064),vec3(.29,.16,.067),brass);
-    `);
-  };
+export function buildMinerSnail(body,metal=minerFinish()){
   paintedPart(body,'miner-armour',metal,({block,face})=>{
     block(0,.16,0,.83,.29,1.96,shadow,.085);
     block(0,.32,-.05,.95,.28,1.81,plum,.09);
@@ -174,24 +151,56 @@ export function buildMinerSnail(body){
       for(const h of [.17,.30])block(s*.455,h,.12,.021,.052,.22,0xff4eb0,.008);
       block(s*.083,.126,.54,.036,.042,.015,turquoise,.004);
       for(let i=0;i<3;i++)block(s*(.132+i*.052),.216+i*.029,.54,.056,.052+i*.014,.016,turquoise,.003);
-      block(s*.285,.64,.095,.112,.80,.135,shadow,.025,-s*.19);
-      block(s*.355,1.035,.095,.33,.35,.35,plum,.054);
-      block(s*.355,1.035,.269,.26,.248,.029,glass,.018);
-      block(s*.355,.994,.289,.109,.037,.018,turquoise,.004);
-      for(const dx of [-.055,.055])block(s*.355+dx,1.035,.289,.038,.087,.018,turquoise,.004);
     }
   });
+  const eyes=[-1,1].map(side=>{
+    const pivot=new T.Group();pivot.position.set(side*.21,.35,.095);head.add(pivot);
+    paintedPart(pivot,'miner-eye-stalk',metal,({block})=>{
+      block(side*.075,.29,0,.112,.80,.135,shadow,.025,-side*.19);
+      block(side*.145,.685,0,.33,.35,.35,plum,.054);
+      block(side*.145,.685,.174,.26,.248,.029,glass,.018);
+    });
+    const iris=new T.Group();iris.position.set(side*.145,.685,.194);pivot.add(iris);
+    paintedPart(iris,'miner-eye-pixels',metal,({block})=>{
+      block(0,-.041,0,.109,.037,.018,turquoise,.004);
+      for(const dx of [-.055,.055])block(dx,0,0,.038,.087,.018,turquoise,.004);
+    });
+    return {pivot,iris,side};
+  });
   const signal=buildSpiral(body);
-  return (time,active,reduced,bearing)=>{
+  // Slow inspection, a quick glance and a double blink have distinct timings.
+  const gesture=(t,start,end)=>{
+    if(t<=start || t>=end)return 0;
+    const wave=Math.sin(Math.PI*(t-start)/(end-start));return wave*wave;
+  };
+  let lastTime=null,lastHP=null,hitTime=-Infinity;
+  return (time,active,reduced,bearing=null,hp=null)=>{
+    const dt=lastTime===null?null:Math.max(0,time-lastTime);
+    lastTime=time;
+    if(hp!==null && lastHP!==null && hp<lastHP && active)hitTime=time;
+    lastHP=hp;
     signal.phase.value=reduced?0:(time%2.6)/2.6;
     signal.running.value=active&&!reduced?1:0;
-    head.rotation.y=T.MathUtils.clamp(bearing,-.65,.65);
-    head.rotation.x=active&&!reduced?.032*Math.sin(time*2.42):0;
+    if(!active && !reduced)return; // Hold the captured pose while the enemy clock is paused.
+    const t=reduced?0:time%11;
+    const inspect=gesture(t,1.2,4.9),glance=gesture(t,6.1,7.9);
+    const target=T.MathUtils.clamp(bearing??(.23*inspect-.31*glance),-.65,.65);
+    head.rotation.y=reduced || dt===null?target:T.MathUtils.damp(head.rotation.y,target,10,dt);
+    const recoil=reduced?0:gesture(time-hitTime,0,.42);
+    head.rotation.x=.24*recoil+.12*inspect-.07*glance+(reduced?0:.019*Math.sin(time*2.42));
+    for(const {pivot,iris,side} of eyes){
+      const local=t+(side+1)*.09;
+      pivot.rotation.x=-.28*recoil+.21*gesture(local,1.4,4.3)-.10*glance;
+      pivot.rotation.z=side*(.16*glance-.09*inspect);
+      pivot.rotation.y=side*.19*gesture(local,4.1,5.6);
+      const blink=Math.max(gesture(local,3.1,3.39),gesture(local,8.3,8.57),gesture(local,8.71,8.94));
+      iris.scale.y=1-.88*blink;
+    }
   };
 }
 
 // Both plugs and the sleeve are on the same curve as the rubber lead.
-export function buildMinerLead(island,baseX,baseY,baseZ,gpuX,gpuZ){
+export function buildMinerLead(island,baseX,baseY,baseZ,gpuX,gpuZ,plug=minerFinish()){
   const start=new T.Vector3(baseX+Math.sin(MINER_YAW)*socketZ*MINER_SCALE,baseY+.28*MINER_SCALE,baseZ+Math.cos(MINER_YAW)*socketZ*MINER_SCALE);
   const end=new T.Vector3(gpuX+1.70,baseY+.17,gpuZ+.15);
   const curve=new T.CatmullRomCurve3([start,start.clone().add(new T.Vector3(.27,.055,-.13)),
@@ -208,7 +217,6 @@ export function buildMinerLead(island,baseX,baseY,baseZ,gpuX,gpuZ){
     pose.scale.y=.085;pose.updateMatrix();collars.setMatrixAt(i,pose.matrix);
   });
   lead.add(collars);
-  const plug=new T.MeshStandardMaterial({vertexColors:true,metalness:.38,roughness:.42});
   const housing=new T.Group();housing.position.copy(end);lead.add(housing);
   paintedPart(housing,'miner-gpu-plug',plug,({block})=>{
     block(.18,-.13,0,.71,.08,.52,shadow);

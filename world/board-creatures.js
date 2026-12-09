@@ -1,9 +1,9 @@
 import * as T from '../vendor/three.module.js';
-import {buildMinerSnail} from './miner-snail.js?v=3';
+import {buildMinerSnail} from './miner-snail.js?v=4';
 import {createResonanceLock} from './resonance-lock.js';
 
 // Shared geometry and finishes across the living pieces. Feet are rigged at the hip.
-export function boardCreatures(island){
+export function boardCreatures(island,snailFinish){
   const cube=new T.BoxGeometry(1,1,1),gem=new T.IcosahedronGeometry(.5,1),ring=new T.TorusGeometry(.4,.1,7,20);
   const materials=new Map(),ink=0x293945,cream=0xe8e4c8,gold=0xe3ad52;
   function mesh(parent,shape,color,x,y,z,w,h,d){
@@ -47,7 +47,7 @@ export function boardCreatures(island){
         for(const j of [-1,1])block(gold,s*.91+j*.16,.73,.69,.17,.23,.4);
       }
     }else if(snail){
-      animateMiner=buildMinerSnail(body);
+      animateMiner=buildMinerSnail(body,snailFinish);
     }else if(worm){
       for(let j=0;j<5;j++){
         const segment=orb(j%2?cream:color,0,.43,.48-j*.37,.88,.72,.67);
