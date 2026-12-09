@@ -1,4 +1,4 @@
-import {DRIVE_CAPACITY,SECTOR_LAYERS,WEDGES} from '../catalog/board-drive.js?v=3';
+import {DRIVE_CAPACITY,SECTOR_LAYERS,WEDGES} from '../catalog/board-drive.js?v=4';
 import {serviceTasks} from './board-service-tasks.js';
 // Local coordinates mark the centres of the components. Each service pad is on its south side.
 export const nodes = [
@@ -54,6 +54,18 @@ export function restoreBoardParts(s){
   if(s.sectors+s.lostSectors.length===WEDGES){
     const old=s.lostSectors;
     s.lostSectors=Array.from({length:SECTOR_LAYERS},(_,layer)=>old.map(id=>id+layer*WEDGES)).flat();
+    s.sectors=DRIVE_CAPACITY-s.lostSectors.length;
+  }
+  if(s.sectors+s.lostSectors.length===48){
+    // Keep carried IDs valid. Distribute the additional damage among the same
+    // wedges, rounding cumulative damage so the overall fraction is preserved.
+    let processed=0;
+    for(let wedge=0;wedge<WEDGES;wedge++){
+      const count=s.lostSectors.filter(id=>id<48 && id%WEDGES===wedge).length;
+      const extra=Math.round((processed+count)/2)-Math.round(processed/2);
+      for(let i=0;i<extra;i++)s.lostSectors.push(48+i*WEDGES+wedge);
+      processed+=count;
+    }
     s.sectors=DRIVE_CAPACITY-s.lostSectors.length;
   }
   if(!s.enemies.some(e=>e.id==='cpu-virus')){

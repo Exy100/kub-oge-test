@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.js';
-import {DRIVE_CAPACITY,DRIVE_HEIGHT_SCALE,SECTOR_LAYERS,WEDGES} from '../catalog/board-drive.js?v=3';
+import {DRIVE_CAPACITY,DRIVE_HEIGHT_SCALE,SECTOR_LAYERS,WEDGES} from '../catalog/board-drive.js?v=4';
 import {paintedPart} from './painted-part.js';
 
 // The platter is divided into twelve real annular wedges. The tray and actuator

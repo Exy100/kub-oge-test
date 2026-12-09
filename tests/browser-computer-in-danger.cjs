@@ -74,7 +74,7 @@ const {chromium}=require('playwright');
           const wedges=island.getObjectsByProperty('name','hdd-platter-sector').filter(w=>w.visible);
           const base=island.getObjectByName('hdd-baseplate').scale;
           return {width:base.x,depth:base.z,baseHeight:base.y,shapes:wedges.length,
-            disk:wedges.reduce((sum,w)=>sum+w.scale.y*4,0),cpu:count('cpu-die-tile'),
+            disk:wedges.reduce((sum,w)=>sum+w.scale.y*6,0),cpu:count('cpu-die-tile'),
             crabY:island.getObjectByName('board-antivirus').position.y};
         },
         pauseTime(){const before=stage.board.clock;computer.tick(10,false,true);return stage.board.clock-before},
@@ -154,7 +154,7 @@ const {chromium}=require('playwright');
     assert.equal(await page.evaluate(()=>boardTest.pauseTime()),0);
     const drive=await page.evaluate(()=>boardTest.parts());
     assert.equal(drive.width,10);assert.equal(drive.depth,6.7);assert.equal(drive.baseHeight,.11*4);
-    assert.equal(drive.shapes,12);assert.equal(drive.disk,48);
+    assert.equal(drive.shapes,12);assert.equal(drive.disk,72);
     assert.ok(Math.abs(drive.crabY-(.64+4*(.76+.16+.135)))<.001);
     if(process.env.BOARD_OVERVIEW){
       const png=await page.evaluate(()=>boardTest.overview());
@@ -216,8 +216,8 @@ const {chromium}=require('playwright');
     assert.ok(await page.evaluate(()=>fanClip.paused),'a broken card makes no fan noise');
     assert.ok(collapsed.roof<intact.roof && Math.abs(collapsed.roof-collapsed.feet)<.001 && !collapsed.plugged);
     const bitten=await page.evaluate(()=>boardTest.parts(8));
-    assert.ok(bitten.disk>0 && bitten.disk<48);assert.equal(bitten.disk,(await page.evaluate(()=>boardTest.state())).sectors);
-    const damaged=await page.evaluate(()=>boardTest.parts(292));
+    assert.ok(bitten.disk>0 && bitten.disk<72);assert.equal(bitten.disk,(await page.evaluate(()=>boardTest.state())).sectors);
+    const damaged=await page.evaluate(()=>boardTest.parts(502));
     assert.equal(damaged.disk,0);assert.equal(damaged.cpu,0);
     for(const [id] of threats){
       for(let n=0;n<5;n++)await page.evaluate(id=>boardTest.bolt(id),id);
@@ -244,7 +244,7 @@ const {chromium}=require('playwright');
       }
     }
     const restored=await page.evaluate(()=>boardTest.parts());
-    assert.equal(restored.shapes,12);assert.equal(restored.disk,48);assert.equal(restored.crabY,drive.crabY);assert.equal(restored.cpu,8);
+    assert.equal(restored.shapes,12);assert.equal(restored.disk,72);assert.equal(restored.crabY,drive.crabY);assert.equal(restored.cpu,8);
     assert.ok(restored.crabY>damaged.crabY+.45);
     assert.equal((await page.evaluate(()=>boardTest.thermalPose())).roof,intact.roof);
     assert.ok(!await page.evaluate(()=>boardTest.unlocked()),'the key can be claimed later when a slot is free');
