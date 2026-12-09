@@ -68,7 +68,13 @@ export function boardCreatures(island,snailFinish){
         const antenna=block(ink,s*.24,1.67,0,.065,.4,.065);antenna.rotation.z=-s*.35;
         block(color,s*.31,1.89,0,.14,.14,.14);
       }
-      if(id==='locker'){
+      if(id==='cpu-cutter'){
+        for(const side of [-1,1])block(cream,side*.53,.67,.37,.12,.36,.48).rotation.z=side*.27;
+      }
+      if(id==='cpu-borer'){
+        for(let j=0;j<3;j++)block(j%2?ink:cream,.50,.65,.38+j*.16,.27-.07*j,.27-.07*j,.18);
+      }
+      if(id==='locker' || id==='cpu-guard'){
         block(cream,0,.84,.57,1.28,.32,.14);
         for(const dx of [-.48,-.06,.36])block(0xc6584c,dx,.84,.66,.19,.31,.05).rotation.z=-.28;
       }
@@ -84,7 +90,7 @@ export function boardCreatures(island,snailFinish){
     }
     if(!worm&&!snail && id!=='ghost'){
       for(const s of [-1,1])for(let j=0;j<(crab?3:1);j++){
-        const leg=new T.Group();leg.position.set(s*(crab?.59:.25),.37,(j-1)*.35);body.add(leg);
+        const leg=new T.Group();leg.position.set(s*(crab?.59:.25),.37,carriedTile?-.02:(j-1)*.35);body.add(leg);
         mesh(leg,cube,ink,s*.09,-.12,0,.19,.32,.19);
         mesh(leg,cube,color,s*.14,-.24,.07,.28,.17,.37);legs.push(leg);
       }

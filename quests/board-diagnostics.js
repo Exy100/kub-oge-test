@@ -1,4 +1,4 @@
-import {nodes,threats,bitesDisk} from './board-defense.js?v=12';
+import {nodes,threats,bitesDisk} from './board-defense.js?v=13';
 import {serviceTasks} from './board-service-tasks.js?v=2';
 import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 

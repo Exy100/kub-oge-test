@@ -25,7 +25,7 @@ export const nodes = [
     fault:'Защита сняла нагрузку. Проверь назначение блока перед запуском.',
     question:'Чем блок питания снабжает компоненты ПК?',answers:['Постоянным напряжением нужных номиналов','Сетевыми пакетами','Оперативной памятью'],correct:0},
   {id:'cpu',name:'Четырёхъядерный процессор',x:0,z:-5,code:'CPU',tint:0x89d7ff,
-    fault:'Вирус отщипывает блоки от четырёх ядер. Перехвати его, пока он несёт фрагмент.',
+    fault:'Три зловреда отщипывают блоки от четырёх ядер, а страж охраняет подход. Перехвати зловреда с фрагментом, чтобы вернуть блок на ядро.',
     question:'Что делают четыре ядра процессора?',answers:['Хранят четыре копии диска','Позволяют выполнять несколько потоков команд параллельно','Создают четыре сетевых адреса'],correct:1},
 ];
 export const threats=[
@@ -34,6 +34,8 @@ export const threats=[
   ['miner','Майнер','gpu',0x532d63],['ghost','Призрак','ram',0xb79fdc],
   ['worm','Червь','net',0x4dc2b7],['rootkit','Руткит','bios',0x796091],['logger','Кейлогер','keys',0xf4b658],
   ['cpu-virus','Вирус процессора','cpu',0x75bd67],
+  ['cpu-cutter','Резак ядра','cpu',0xdc9858],['cpu-borer','Бурильщик ядра','cpu',0x7999c1],
+  ['cpu-guard','Импульсный страж','cpu',0xb76952],
 ];
 export const DISK_CHEW_SECONDS=10;
 const diskBites={
@@ -43,10 +45,18 @@ const diskBites={
 export const bitesDisk=id=>Object.hasOwn(diskBites,id);
 export const BOARD_KEY='key.computer-in-danger';
 export const nodeFor=id=>nodes.find(n=>n.id===id);
+const cpuRoutes={
+  'cpu-virus':{x:-3,z:10,nx:0,nz:1,first:7,clock:0},
+  'cpu-cutter':{x:-9,z:-1,nx:-1,nz:0,first:0,clock:12},
+  'cpu-borer':{x:9,z:-1,nx:1,nz:0,first:3,clock:5.5},
+};
+export const eatsCpu=id=>Object.hasOwn(cpuRoutes,id);
+export const pushesPlayer=id=>id==='locker' || id==='cpu-guard';
+function spawnEnemy(id,i,hp=10){
+  return {id,hp,clock:cpuRoutes[id]?.clock??(i===1?15:i===2?11.6:i*.74),hold:0,resonant:false,carrying:false,cycles:0};
+}
 export function createBoardState(){
-  return {clock:0,crabTime:0,crabReach:null,temperature:49,broken:false,sectors:DRIVE_CAPACITY,lostSectors:[],cpuChips:8,ramBanks:3,traces:{},fixed:[],enemies:threats.map(([id],i)=>({
-    id,hp:10,clock:id==='cpu-virus'?0:i===1?15:i===2?11.6:i*.74,hold:0,resonant:false,carrying:false,cycles:0,
-  }))};
+  return {clock:0,crabTime:0,crabReach:null,temperature:49,broken:false,sectors:DRIVE_CAPACITY,lostSectors:[],cpuChips:8,ramBanks:3,traces:{},fixed:[],lostChips:[],enemies:threats.map(([id],i)=>spawnEnemy(id,i))};
 }
 // Saved boards from before the CPU encounter can already have a repaired CPU.
 export function restoreBoardParts(s){
@@ -82,8 +92,11 @@ export function restoreBoardParts(s){
       e.chewUntil=lastBite+DISK_CHEW_SECONDS;
     }
   }
-  if(!s.enemies.some(e=>e.id==='cpu-virus')){
-    s.enemies.push({id:'cpu-virus',hp:s.fixed.includes('cpu')?0:10,clock:0,hold:0,resonant:false,carrying:false,cycles:0});
+  s.lostChips??=Array.from({length:8-s.cpuChips},(_,i)=>s.cpuChips+i);
+  for(const [i,[id,,station]] of threats.entries()){
+    if(station==='cpu' && !s.enemies.some(e=>e.id===id)){
+      s.enemies.splice(i,0,spawnEnemy(id,i,s.fixed.includes('cpu')?0:10));
+    }
   }
   return s;
 }
@@ -91,17 +104,47 @@ export function chipOffset(index){
   const core=Math.floor(index/2);
   return {x:(core%2?1.8:-1.8)+(index%2?.62:-.62),z:core<2?-1.35:1.35};
 }
+// Feet reach each ledge before the body overlaps its vertical face. Dimensions
+// follow the CPU carrier (12 × 7.5), socket (8 × 6) and four core packages.
+function cpuFloor(x,z){
+  const ledge=(halfX,halfZ)=>{
+    const gap=Math.max(Math.abs(x)-halfX,Math.abs(z)-halfZ);
+    const u=Math.max(0,Math.min(1,(1.22-gap)/.86));
+    return u*u*(3-2*u);
+  };
+  return .64*ledge(6,3.75)+.76*ledge(4,3)+.62*ledge(3.4,2.53);
+}
+function cpuTrack(e,n){
+  const r=cpuRoutes[e.id],t=e.clock%18;
+  const slot=chipOffset(e.chipTarget??r.first);
+  let x,z;
+  if(t>=12 || e.chipTarget===null){
+    // A half-circle connects the outward and inward lanes without reversing
+    // in place. After the last theft, patrol the same ground outside the socket.
+    const angle=t>=12?(t-12)*Math.PI/6:(t/4-1)*Math.PI;
+    const side=2*Math.cos(angle),swing=Math.sin(angle);
+    const out=(swing<0?1.3:3.4)*swing;
+    x=r.x+out*r.nx+side*r.nz;
+    z=r.z+out*r.nz-side*r.nx;
+  }else if(t>=5.75 && t<=6.35){
+    x=slot.x;z=slot.z;
+  }else{
+    const inbound=t<5.75,side=inbound?-2:2;
+    const startX=r.x+side*r.nz,startZ=r.z-side*r.nx;
+    const u=inbound?t/5.75:(12-t)/5.65,v=1-u;
+    // Quadratic control point keeps the turn tangent to the outside loop.
+    x=v*v*startX+2*u*v*(startX-4*r.nx)+u*u*slot.x;
+    z=v*v*startZ+2*u*v*(startZ-4*r.nz)+u*u*slot.z;
+  }
+  return {x:n.x+x,z:n.z+z,y:cpuFloor(x,z)};
+}
 // A disk thief closes on a file, takes one sector, carries it out to the edge and returns empty.
 export function track(enemy){
   const i=threats.findIndex(t=>t[0]===enemy.id),n=nodeFor(threats[i][2]);
   const t=enemy.clock, phase=t%18;
   let x=n.x,z=n.z+4.6;
-  if(enemy.id==='cpu-virus'){
-    const slot=chipOffset(enemy.chipTarget??7);
-    const approach=phase<5?Math.max(0,(phase-1)/4):phase<=6.4?1:Math.max(0,1-(phase-6.4)/5);
-    return {x:n.x+slot.x*approach-2.4*(1-approach),z:n.z+slot.z*approach+10*(1-approach),
-      y:Math.max(0,Math.min(1,(approach-.50)*3))*2.0};
-  }
+  if(eatsCpu(enemy.id))return cpuTrack(enemy,n);
+  if(enemy.id==='cpu-guard')return {x:n.x+1.5,z:n.z+5.8};
   if(i<3){
     const outward=phase<3?0:phase<10?(phase-3)/7:phase<13?1:(18-phase)/5;
     x+=i-1+(i-1)*outward*5;z+=outward*11;
@@ -148,7 +191,10 @@ function stepDiskBite(s,e,old,onDiskBite){
 }
 export function returnSector(s,e){
   if(!e.carrying)return;
-  if(e.id==='cpu-virus')s.cpuChips=Math.min(8,s.cpuChips+1);
+  if(eatsCpu(e.id)){
+    const index=s.lostChips.indexOf(e.chipTarget);
+    if(index>=0){s.lostChips.splice(index,1);s.cpuChips=8-s.lostChips.length}
+  }
   else{
     const index=s.lostSectors.indexOf(e.sector);
     if(index>=0){s.lostSectors.splice(index,1);s.sectors++}
@@ -162,10 +208,18 @@ function advanceEnemies(s,dt,onDiskBite){
     const active=Math.max(0,dt-e.hold);
     e.hold=Math.max(0,e.hold-dt);
     const old=e.clock;e.clock+=active;
-    if(e.id==='cpu-virus'){
-      if(e.chipTarget===undefined || Math.floor(old/18)<Math.floor(e.clock/18))e.chipTarget=Math.max(0,s.cpuChips-1);
-      if(Math.floor((old-6)/18)<Math.floor((e.clock-6)/18) && s.cpuChips && !s.fixed.includes('cpu')){
-        e.chipTarget=--s.cpuChips;e.carrying=true;
+    if(eatsCpu(e.id)){
+      if(e.chipTarget===undefined || Math.floor(old/18)<Math.floor(e.clock/18)){
+        const first=cpuRoutes[e.id].first;
+        e.chipTarget=null;
+        for(let i=0;i<8;i++){
+          const target=(first-i+8)%8;
+          const claimed=s.enemies.some(other=>other!==e && other.hp && other.chipTarget===target);
+          if(!claimed && !s.lostChips.includes(target)){e.chipTarget=target;break}
+        }
+      }
+      if(Math.floor((old-6)/18)<Math.floor((e.clock-6)/18) && e.chipTarget!=null && !s.fixed.includes('cpu') && !s.lostChips.includes(e.chipTarget)){
+        s.lostChips.push(e.chipTarget);s.cpuChips=8-s.lostChips.length;e.carrying=true;
       }
       if(Math.floor((old-12)/18)<Math.floor((e.clock-12)/18))e.carrying=false;
     }
@@ -175,7 +229,7 @@ function advanceEnemies(s,dt,onDiskBite){
     }
     if(bitesDisk(e.id))stepDiskBite(s,e,old,onDiskBite);
     if(e.id==='ghost' && Math.floor((old-10)/15)<Math.floor((e.clock-10)/15))s.ramBanks=Math.max(0,s.ramBanks-1);
-    const period={worm:7,rootkit:10,logger:20,locker:5}[e.id];
+    const period={worm:7,rootkit:10,logger:20,locker:5,'cpu-guard':5}[e.id];
     if(period && Math.floor(old/period)<Math.floor(e.clock/period)){
       e.cycles++;
     }
@@ -243,7 +297,7 @@ export function diagnose(s,n,answer){
     s.sectors=DRIVE_CAPACITY;s.lostSectors=[];
     for(const e of s.enemies)if(bitesDisk(e.id) && e.carrying)swallow(e);
   }
-  if(n.id==='cpu')s.cpuChips=8;
+  if(n.id==='cpu'){s.cpuChips=8;s.lostChips=[]}
   if(n.id==='ram')s.ramBanks=3;
   if(n.id==='gpu'){s.broken=false;s.temperature=49}
   return 'fixed';

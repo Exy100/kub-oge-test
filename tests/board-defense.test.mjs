@@ -87,6 +87,7 @@ test('a recovered stolen sector is credited only once and a RAM diagnosis revive
 
 test('CPU theft happens on the tile, pauses under capture and returns only an intercepted block',()=>{
   const s=createBoardState(),cpu=nodes.find(n=>n.id==='cpu'),e=s.enemies.find(e=>e.id==='cpu-virus');
+  for(const other of s.enemies)if(other!==e && threats.find(t=>t[0]===other.id)[2]==='cpu')other.hp=0;
   run(s,5.8);assert.equal(s.cpuChips,8);
   e.hold=2;run(s,2);assert.equal(s.cpuChips,8);
   run(s,.4);assert.equal(s.cpuChips,7);assert.ok(e.carrying);
@@ -103,7 +104,7 @@ test('CPU theft happens on the tile, pauses under capture and returns only an in
 });
 
 test('older boards keep their disk damage and completed CPU repair when reopened',()=>{
-  const s=createBoardState();s.enemies.pop();delete s.cpuChips;delete s.lostSectors;s.sectors=3;s.fixed.push('cpu');
+  const s=createBoardState();s.enemies=s.enemies.filter(e=>!e.id.startsWith('cpu-'));delete s.lostChips;delete s.cpuChips;delete s.lostSectors;s.sectors=3;s.fixed.push('cpu');
   restoreBoardParts(s);restoreBoardParts(s);
   assert.equal(s.enemies.filter(e=>e.id==='cpu-virus').length,1);
   run(s,8);assert.equal(s.cpuChips,8);assert.equal(s.enemies.at(-1).hp,0);
@@ -231,4 +232,70 @@ test('catching a disk attacker before it bites only disables the attacker',()=>{
   assert.equal(note,'Антивирус: Вирус пойман.');
   assert.equal(s.enemies[0].hp,0);assert.equal(s.sectors,72);
   assert.equal(s.crabReach.fragment,undefined);
+});
+
+test('three CPU thieves steal distinct tiles and the guard gates the final repair',()=>{
+  const s=createBoardState(),cpu=nodes.find(n=>n.id==='cpu');
+  const thieves=s.enemies.filter(e=>['cpu-virus','cpu-cutter','cpu-borer'].includes(e.id));
+  assert.equal(thieves.length,3);
+  for(const e of thieves)e.clock=5;
+  run(s,1.1);assert.equal(s.cpuChips,5);
+  assert.equal(new Set(s.lostChips).size,3);
+  for(const e of thieves){
+    const slot=chipOffset(e.chipTarget),p=track(e);
+    assert.ok(e.carrying && s.lostChips.includes(e.chipTarget));
+    assert.equal(p.x,cpu.x+slot.x);assert.equal(p.z,cpu.z+slot.z);
+  }
+  for(const e of thieves){
+    damageEnemy(e,10);returnSector(s,e);returnSector(s,e);
+    assert.ok(!s.lostChips.includes(e.chipTarget));
+  }
+  assert.equal(s.cpuChips,8);
+  serviceTasks.cpu.cards.forEach((_,i)=>submitCard(s,'cpu',i));
+  assert.equal(diagnose(s,cpu,cpu.correct),'occupied');
+  damageEnemy(s.enemies.find(e=>e.id==='cpu-guard'),10);
+  assert.equal(diagnose(s,cpu,cpu.correct),'fixed');
+});
+
+test('loading the original CPU encounter adds the three newcomers just once',()=>{
+  const s=createBoardState();s.enemies=s.enemies.slice(0,10);delete s.lostChips;
+  s.cpuChips=6;const old=s.enemies.at(-1);
+  Object.assign(old,{hp:4,carrying:true,chipTarget:6});
+  restoreBoardParts(s);restoreBoardParts(s);
+  assert.deepEqual(s.enemies.map(e=>e.id),threats.map(t=>t[0]));
+  assert.deepEqual(s.lostChips,[6,7]);
+  returnSector(s,old);assert.equal(s.cpuChips,7);assert.deepEqual(s.lostChips,[7]);
+});
+
+test('CPU raids and empty-socket patrols keep moving between bites at different frame rates',()=>{
+  for(const hz of [15,30,60]){
+    const s=createBoardState(),cpu=nodes.find(n=>n.id==='cpu');
+    const thieves=s.enemies.filter(e=>e.id.startsWith('cpu-') && e.id!=='cpu-guard');
+    const guard=track(s.enemies.find(e=>e.id==='cpu-guard'));
+    let previous=thieves.map(track);
+    for(let i=0;i<90*hz;i++){
+      stepBoard(s,1/hz,()=>.99);
+      const current=thieves.map(track);
+      for(const [j,p] of current.entries()){
+        const e=thieves[j],phase=e.clock%18,old=previous[j];
+        const speed=Math.hypot(p.x-old.x,p.z-old.z)*hz;
+        assert.ok(speed<4,'continuous route across the cycle seam');
+        if(e.chipTarget===null || phase<5.74 || phase>6.35+1/hz){
+          assert.ok(speed>.65,e.id+' unexpectedly stopped at '+phase);
+        }
+        if(e.chipTarget!==null && phase>5.76 && phase<6.34){
+          const slot=chipOffset(e.chipTarget);
+          assert.deepEqual([p.x,p.z],[cpu.x+slot.x,cpu.z+slot.z]);
+        }
+        for(const other of [...current.slice(j+1),guard]){
+          assert.ok(Math.hypot(p.x-other.x,p.z-other.z)>1.35,'room to pass other models');
+        }
+      }
+      previous=current;
+    }
+    assert.ok(thieves.every(e=>e.chipTarget===null),'after all eight tiles are taken, patrol outside');
+    const held=thieves[0],start=track(held);
+    held.hold=1;stepBoard(s,1,()=>.99);assert.deepEqual(track(held),start);
+    stepBoard(s,1/hz,()=>.99);assert.notDeepEqual(track(held),start);
+  }
 });
