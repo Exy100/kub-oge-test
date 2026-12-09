@@ -33,6 +33,24 @@ const {chromium}=require('playwright');
         go:()=>goToIsland(dangerIndex), id:()=>stage.locationId,
         at(x,z){player.position.set(stage.center+x,0,z);island.updateMatrixWorld(true);computer?.tick(.04,true,true)},
         state:()=>stage.board,bag:()=>bag.items(), unlocked:()=>stage.unlocked,
+        worn(){
+          frame(last+40);
+          return !!player.getObjectByName('antivirus-amulet')?.visible;
+        },
+        portrait(){
+          const view=camera.clone(),position=player.position;
+          const priorVisible=player.visible,priorYaw=player.rotation.y;
+          const layers=new Map();
+          function show(obj){layers.set(obj,obj.layers.mask);obj.layers.enable(1)}
+          player.traverse(show);scene.traverse(obj=>{if(obj.isLight)show(obj)});
+          player.visible=true;player.rotation.y=0;view.layers.set(1);
+          view.position.set(position.x+.13,position.y+1.31,position.z-1.38);
+          view.lookAt(position.x,position.y+1.15,position.z);view.fov=43;view.updateProjectionMatrix();
+          renderer.render(scene,view);
+          const data=renderer.domElement.toDataURL();
+          for(const [obj,mask] of layers)obj.layers.mask=mask;
+          player.visible=priorVisible;player.rotation.y=priorYaw;return data;
+        },
         reachable(targets){
           const queue=[[0,38]],seen=new Set(['0,38']);
           const limits={x:[stage.center-stage.walkHalfWidth,stage.center+stage.walkHalfWidth],z:[-stage.walkHalfDepth,stage.walkHalfDepth]};
@@ -231,6 +249,27 @@ const {chromium}=require('playwright');
     await page.evaluate(()=>boardTest.full(false));await page.keyboard.press('KeyE');
     assert.ok(await page.evaluate(()=>boardTest.unlocked()));
     const key=(await page.evaluate(()=>boardTest.bag())).find(i=>i.kind==='key');assert.equal(key.quantity,1);
+    await page.evaluate(()=>boardTest.at(-27,25));await page.keyboard.press('KeyE');
+    await dialog.getByRole('button',{name:'Забрать амулет'}).click();
+    await page.keyboard.press('KeyE');
+    assert.equal(await dialog.getByRole('button',{name:'Забрать амулет'}).count(),0);
+    await page.keyboard.press('Escape');await page.keyboard.press('KeyB');
+    await page.locator('[data-item="talisman.antivirus"] img').evaluate(i=>i.decode());
+    if(process.env.AMULET_BAG){
+      await page.locator('[data-item="talisman.antivirus"]').click();
+      await page.locator('#inventory-dialog').screenshot({path:process.env.AMULET_BAG});
+    }
+    await page.keyboard.press('Escape');await page.keyboard.press('KeyC');
+    const talisman=page.locator('[data-slot="talisman"]');
+    await talisman.click();await page.getByRole('button',{name:'Надеть · Амулет Антивируса'}).click();
+    await talisman.locator('img').evaluate(i=>i.decode());
+    await page.keyboard.press('Escape');assert.ok(await page.evaluate(()=>boardTest.worn()));
+    if(process.env.AMULET_PORTRAIT){
+      const data=await page.evaluate(()=>boardTest.portrait());
+      fs.writeFileSync(process.env.AMULET_PORTRAIT,Buffer.from(data.split(',')[1],'base64'));
+    }
+    await page.keyboard.press('KeyL');assert.ok(!await page.evaluate(()=>boardTest.worn()));
+    await page.keyboard.press('KeyL');assert.ok(await page.evaluate(()=>boardTest.worn()));
     await page.evaluate(()=>boardTest.exit());await page.keyboard.press('KeyE');
     assert.equal(await page.evaluate(()=>boardTest.id()),'island.three-arches');
     assert.ok(await page.evaluate(()=>fanClip.paused && !fanClip.hasAttribute('src')));
