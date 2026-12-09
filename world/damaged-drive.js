@@ -43,8 +43,11 @@ export function buildDamagedDrive(island,solid,x,z,atlas){
   const rails=[-1,1].map(side=>mount(new T.BoxGeometry(.23,.22,6.55),nickel,side*4.82,.07,0));
   const arm=mount(new T.BoxGeometry(2.95,.19,.36),bronze,2,.29,.34);arm.rotation.y=-.62;
   mount(new T.CylinderGeometry(.44,.44,.31,16),nickel,3.05,.16,.98);
-  const perch=mount(new T.CylinderGeometry(1.20,1.30,.27,16),nickel,0,.16,1.9);
+  const perch=mount(new T.CylinderGeometry(1.20,1.30,.24,16).translate(0,-.015,0),nickel,0,.16,1.9);
   perch.name='hdd-antivirus-perch';
+  // The six treads rest on a single steel mounting plate carried by the retracting pedestal.
+  const footplate=solid(0,base,1.9,4.38,.16,2.30,0x677580);
+  footplate.name='hdd-guardian-footplate';
   const shape=new T.Shape(),arc=Math.PI/6-.013;
   shape.absarc(0,0,2.94,0,arc,false);shape.absarc(0,0,.54,arc,0,true);shape.closePath();
   const wedge=new T.ExtrudeGeometry(shape,{depth:.125,bevelSize:.012,bevelThickness:.012,bevelSegments:1,curveSegments:8});
@@ -133,6 +136,7 @@ export function buildDamagedDrive(island,solid,x,z,atlas){
       hit.position.y=top?deck.position.y+hit.scale.y/2:base-.02;
     }
     const perchTop=deck.position.y+(perch.position.y+.135*perch.scale.y)*height;
+    footplate.scale.y=.04*height*perch.scale.y;footplate.position.y=perchTop-footplate.scale.y/2;
     support.scale.y=perchTop-base;support.position.y=base+support.scale.y/2;
     rails.forEach((rail,i)=>{
       const side=i?1:-1;rail.position.x=side*(4.82+.35*damage);rail.rotation.z=-side*.24*damage;

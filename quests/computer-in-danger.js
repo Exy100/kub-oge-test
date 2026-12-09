@@ -1,13 +1,13 @@
 import {inspectBoard} from './board-diagnostics.js?v=2';
 import {GUARDIAN_CONTACT,GUARDIAN_RELEASE,FRAGMENT_ARRIVAL} from '../world/guardian-motion.js';
 import {guardianAudio} from '../audio/guardian-intercept.js';
-import {makeAntivirusGuardian} from '../world/antivirus-guardian.js?v=3';
+import {makeAntivirusGuardian} from '../world/antivirus-guardian.js?v=4';
 import {AMULET_ID} from '../catalog/antivirus-amulet.js';
 import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 import {gpuCoolers} from '../audio/gpu-coolers.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=13';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=14';
 import {boardCreatures} from '../world/board-creatures.js?v=10';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=5';
 import {minerFinish} from '../world/miner-finish.js?v=2';
