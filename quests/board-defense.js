@@ -1,8 +1,8 @@
-import {DRIVE_CAPACITY,DRIVE_SCALE,PLATTERS,SECTORS_PER_PLATTER,DRIVE_APPROACH} from '../catalog/board-drive.js';
+import {DRIVE_CAPACITY,DRIVE_SCALE,PLATTERS,SECTORS_PER_PLATTER,DRIVE_APPROACH,casePanels} from '../catalog/board-drive.js';
 import {serviceTasks} from './board-service-tasks.js';
 // Local coordinates mark the centres of the components. Each service pad is on its south side.
 export const nodes = [
-  {id:'disk',name:'Жёсткий диск',x:-34,z:16,code:'HDD',tint:0xffb354,
+  {id:'disk',name:'Жёсткий диск',x:-32,z:14,code:'HDD',tint:0xffb354,
     fault:'Шифровальщик запер файлы. Вайпер стирает сектора, вирус уносит программы.',
     question:'Как вернуть файлы после очистки заражённого диска?',answers:['Из проверенной резервной копии','Из кэша процессора','Повысить напряжение'],correct:0},
   {id:'gpu',name:'Видеокарта',x:33,z:-27,code:'GPU',tint:0xda8cfa,
@@ -94,8 +94,8 @@ export function damageEnemy(e,damage){
   return true;
 }
 export function sectorOffset(index){
-  const angle=(index%SECTORS_PER_PLATTER+.5)*2*Math.PI/SECTORS_PER_PLATTER;
-  return {x:(-.8+2.2*Math.cos(angle))*DRIVE_SCALE,z:-2.2*Math.sin(angle)*DRIVE_SCALE};
+  const panel=casePanels[index%SECTORS_PER_PLATTER];
+  return {x:panel.x*DRIVE_SCALE,z:panel.z*DRIVE_SCALE};
 }
 function removeSector(s,preferred){
   if(!s.sectors)return;

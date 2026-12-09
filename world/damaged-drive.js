@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.js';
-import {DRIVE_CAPACITY,DRIVE_SCALE,SECTORS_PER_PLATTER,platterHeight} from '../catalog/board-drive.js';
+import {DRIVE_CAPACITY,DRIVE_SCALE,SECTORS_PER_PLATTER,platterHeight,casePanels} from '../catalog/board-drive.js';
 import {paintedPart} from './painted-part.js';
 
 // Each platter is divided into twelve real annular wedges. The tray and actuator
@@ -7,7 +7,8 @@ import {paintedPart} from './painted-part.js';
 export function buildDamagedDrive(island,solid,x,z){
   const base=.64,scale=DRIVE_SCALE;
   const driveSolid=(dx,dy,dz,w,h,d,color)=>solid(dx*scale,base+dy*scale,dz*scale,w*scale,h*scale,d*scale,color);
-  driveSolid(0,.055,0,10,.11,6.7,0x335c54);
+  const baseplate=driveSolid(0,.055,0,10,.11,6.7,0x335c54);
+  baseplate.name='hdd-baseplate';
   const caseHalves=[-1,1].map(side=>driveSolid(side*2.50,.38,0,4.98,.76,6.7,0x343f47));
   const support=driveSolid(0,.38,1.9,2.05,.76,2.02,0x536169);
   const silver=new T.MeshStandardMaterial({color:0xbdcbd4,metalness:.48,roughness:.32});
@@ -34,7 +35,52 @@ export function buildDamagedDrive(island,solid,x,z){
     }
   });
   const spindle=mount(new T.CylinderGeometry(.49,.55,1,24),bronze,-.8,.12,0);
-  const rails=[-1,1].map(side=>mount(new T.BoxGeometry(.23,.22,6.55),nickel,side*4.82,.07,0));
+  // Each missing sector opens a matching bay through the outside of the cast chassis.
+  const finish=new T.MeshStandardMaterial({vertexColors:true,roughness:.43,metalness:.33});
+  const pattern=paintedPart(deck,'case-panel-pattern',finish,({block})=>{
+    block(0,.21,0,.99,.42,.31,0x515f69,.04);
+    block(0,.397,.016,.95,.07,.34,0xa7b4b8,.025);
+    block(0,.13,.156,.81,.035,.018,0x303d46,.008);
+    for(const dx of [-.415,.415])block(dx,.22,.164,.054,.11,.03,0xb5ada0,.012);
+  });
+  const casework=new T.InstancedMesh(pattern.geometry,finish,DRIVE_CAPACITY);
+  pattern.removeFromParent();casework.name='hdd-case-panels';
+  casework.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  casework.boundingSphere=new T.Sphere(new T.Vector3(0,1,0),7);deck.add(casework);
+  // A removable stamped cover protects the actuator end. The open side exposes the platters.
+  const covers=new Map();
+  for(const id of [0,11]){
+    const panel=casePanels[id];
+    const cover=paintedPart(deck,'hdd-actuator-cover',finish,({block})=>{
+      block(0,0,0,2.25,.13,3.06,0xa5b3bd,.06);
+      block(-.06,.077,0,1.90,.055,2.69,0x8596a0,.025);
+      if(id===11){
+        block(-.06,.112,-.04,1.50,.02,1.68,0xe2e0d2,.01);
+        block(-.06,.13,-.55,1.25,.018,.17,0x415766,.006);
+        for(let row=0;row<9;row++)
+          block(-.52+row*.11,.13,.39,row%3===0?.076:.032,.015,.34,0x47555b,.004);
+      }else{
+        for(const dx of [-.58,-.02,.54])block(dx,.12,0,.14,.085,2.05,0xbcc6c9,.04);
+      }
+      for(const dz of [-1.29,1.29])block(.91,.093,dz,.17,.07,.17,0x485660,.03);
+    });
+    const hit=driveSolid(3.8,0,panel.z,2.25,.13,3.06,0x8c9ca3);
+    hit.visible=false;covers.set(id,{cover,hit});
+  }
+  const walls=casePanels.map(({x,z,length,yaw})=>{
+    const end=Math.abs(Math.sin(yaw))>.5;
+    const hit=driveSolid(x,0,z,end?.31:length,.01,end?length:.31,0x515f69);
+    hit.visible=false;return hit;
+  });
+  // The connector bays belong to the casting and follow its opening seam.
+  const sockets=caseHalves.map((half,i)=>paintedPart(island,'hdd-sata-bay',finish,({block})=>{
+    const w=i?1.40:2.76;
+    block(0,0,0,w,.36,.15,0x222e35,.04);
+    block(-.04,-.05,.079,w-.24,.095,.07,0x40484c,.025);
+    const pins=i?7:15;
+    for(let j=0;j<pins;j++)block((j-(pins-1)/2)*(w-.4)/pins,-.003,.116,.056,.04,.05,0xdbad63,.006);
+    block(w*.5-.15,.015,.11,.09,.145,.07,0x545e62,.014);
+  }));
   const arm=mount(new T.BoxGeometry(2.95,.19,.36),bronze,2,.29,.34);arm.rotation.y=-.62;
   const pivot=mount(new T.CylinderGeometry(.44,.44,1,16),nickel,3.05,.16,.98);
   const perch=mount(new T.CylinderGeometry(1.20,1.30,.27,16),nickel,0,.16,1.9);
@@ -95,6 +141,14 @@ export function buildDamagedDrive(island,solid,x,z){
           missing[i]=gone;
         }
         const f=gone?(reduced?1:Math.min(1,(time-droppedAt[i])/.48)):0;
+        const coverPart=covers.get(i);
+        if(coverPart){
+          const {cover,hit}=coverPart;
+          cover.visible=!gone || f<1;
+          cover.position.set(3.8+f*.52,platterHeight(i)+.42-.50*f*f,casePanels[i].z);
+          cover.rotation.z=-f*.18;
+          hit.userData.attached=!gone;
+        }
         if(gone && f>=1){
           droppedAt[i]=-Infinity;
           continue;
@@ -105,9 +159,15 @@ export function buildDamagedDrive(island,solid,x,z){
         const mid=a+Math.PI/SECTORS_PER_PLATTER;
         slotPose.position.set(-.8+Math.cos(mid)*f*.58,.06+platterHeight(i)-.50*f*f,-Math.sin(mid)*f*.58);
         slotPose.rotation.set(0,a,f*.21);slotPose.updateMatrix();
-        sectors.setMatrixAt(count++,slotPose.matrix);
+        sectors.setMatrixAt(count,slotPose.matrix);
+        const panel=casePanels[i%SECTORS_PER_PLATTER];
+        slotPose.position.set(panel.x+Math.sin(panel.yaw)*f*.52,platterHeight(i)-.50*f*f,panel.z+Math.cos(panel.yaw)*f*.52);
+        slotPose.rotation.set(0,panel.yaw,f*.18);
+        slotPose.scale.set(panel.length,panel.z===3.2?.53:1,1);slotPose.updateMatrix();
+        casework.setMatrixAt(count++,slotPose.matrix);slotPose.scale.setScalar(1);
       }
-      sectors.count=count;sectors.instanceMatrix.needsUpdate=true;
+      sectors.count=casework.count=count;
+      sectors.instanceMatrix.needsUpdate=casework.instanceMatrix.needsUpdate=true;
     }
     if(top!==previousTop){
       previousHeight=initial?top:topHeight;layerChange=time;previousTop=top;
@@ -117,11 +177,14 @@ export function buildDamagedDrive(island,solid,x,z){
     spindle.scale.y=topHeight+.23;spindle.position.y=spindle.scale.y/2;
     pivot.scale.y=topHeight+.31;pivot.position.y=pivot.scale.y/2;
     const split=T.MathUtils.smoothstep(damage,.45,1);
-    const h=.76-.32*damage-.20*split;
+    const h=.96-.48*damage-.24*split;
     caseHalves.forEach((half,i)=>{
       half.position.x=x+(i?1:-1)*(2.50+split*.67)*scale;
       half.position.z=z+(i?1:-1)*split*.28*scale;
       half.scale.y=h*scale;half.position.y=base+h*scale/2;
+      const socket=sockets[i];
+      socket.position.set(half.position.x,half.position.y,half.position.z+3.36*scale);
+      socket.scale.set(scale,Math.min(1,h/.48)*scale,scale);
     });
     deck.position.y=base+h*scale;
     for(const {hit,center,index} of columns){
@@ -133,8 +196,13 @@ export function buildDamagedDrive(island,solid,x,z){
     }
     pillar.scale.y=topHeight+.16;pillar.position.y=pillar.scale.y/2;
     support.scale.y=(h+topHeight+.29)*scale;support.position.y=base+support.scale.y/2;
-    rails.forEach((rail,i)=>{
-      const side=i?1:-1;rail.position.x=side*(4.82+.35*damage);rail.rotation.z=-side*.24*damage;
+    for(const {cover,hit} of covers.values())
+      hit.position.y=hit.userData.attached?deck.position.y+(cover.position.y+.04)*scale:base-hit.scale.y;
+    walls.forEach((hit,i)=>{
+      let id=i;
+      while(id<DRIVE_CAPACITY && missing[id])id+=SECTORS_PER_PLATTER;
+      hit.scale.y=id<DRIVE_CAPACITY?(platterHeight(id)+.432*(casePanels[i].z===3.2?.53:1))*scale:.001;
+      hit.position.y=id<DRIVE_CAPACITY?deck.position.y+hit.scale.y/2:base-.02;
     });
     arm.rotation.z=-.16*damage;
     return deck.position.y+(perch.position.y+.135)*scale;

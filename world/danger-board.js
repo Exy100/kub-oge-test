@@ -1,9 +1,9 @@
 import {DRIVE_SCALE,consoleOffset} from '../catalog/board-drive.js';
 import {buildMinerCard} from './miner-card.js?v=4';
-import {buildDamagedDrive} from './damaged-drive.js?v=2';
+import {buildDamagedDrive} from './damaged-drive.js?v=3';
 import {paintedPart} from './painted-part.js';
 import * as T from '../vendor/three.module.js';
-import {nodes,chipOffset} from '../quests/board-defense.js?v=5';
+import {nodes,chipOffset} from '../quests/board-defense.js?v=6';
 
 const brass=0xd6aa58, graphite=0x35414c, steel=0x95a4ae, ivory=0xe4dec5;
 function surface(){
@@ -42,11 +42,13 @@ function surface(){
   // Silkscreen outlines, pin indices and paired copper traces stay crisp when seen close up.
   c.lineJoin='round';
   for(const [index,n] of nodes.entries()){
-    c.strokeStyle='#c1cdb5';c.lineWidth=.10;const footprint=n.id==='disk'?DRIVE_SCALE:1;c.strokeRect(n.x-6.4*footprint,n.z-4.1*footprint,12.8*footprint,8.2*footprint);
+    c.strokeStyle='#c1cdb5';c.lineWidth=.10;const footprint=n.id==='disk'?DRIVE_SCALE:1;
+    const w=n.id==='disk'?10.85:12.8,d=n.id==='disk'?7.4:8.2;
+    c.strokeRect(n.x-w*footprint/2,n.z-d*footprint/2,w*footprint,d*footprint);
     c.textAlign='left';c.fillStyle='#d5d9bb';c.font='bold 1.1px monospace';
-    c.fillText('U'+(index+1)+' / '+n.code,n.x-5.9*footprint,n.z-4.7*footprint);
+    c.fillText('U'+(index+1)+' / '+n.code,n.x-(w/2-.5)*footprint,n.z-(d/2+.6)*footprint);
     for(let k=0;k<5;k++){
-      const dx=n.x-6.5,z=n.z-2.6+k*.36,ex=dx-3-k*.4;
+      const dx=n.x-w*footprint/2-.1,z=n.z-2.6+k*.36,ex=dx-3-k*.4;
       c.strokeStyle=k%2?'#9c9b58':'#7f9f71';c.lineWidth=.13;
       c.beginPath();c.moveTo(dx,z);c.lineTo(ex,z);c.lineTo(ex-1.8,z+1.8);c.lineTo(ex-3.4,z+1.8);c.stroke();
       c.beginPath();c.arc(ex-3.4,z+1.8,.19,0,Math.PI*2);c.fillStyle='#c3a569';c.fill();
@@ -90,8 +92,9 @@ export function buildDangerBoard({island,box,center}){
     const disc=(dx,y,dz,w,h,d,color,rx=0)=>part('round',x+dx,y,z+dz,w,h,d,color,rx);
     const solid=(dx,y,dz,w,h,d,color)=>box(center+x+dx,y,z+dz,w,h,d,color,true);
     const footprint=n.id==='disk'?DRIVE_SCALE:1;
-    solid(0,.32,0,12*footprint,.64,7.5*footprint,0x386552);
-    for(const dx of [-5.6,5.6])for(const dz of [-3.3,3.3])disc(dx*footprint,.69,dz*footprint,.38,.12,.38,brass);
+    const padWidth=n.id==='disk'?10.56:12,padDepth=n.id==='disk'?7.1:7.5;
+    solid(0,.32,0,padWidth*footprint,.64,padDepth*footprint,0x386552);
+    for(const side of [-1,1])for(const end of [-1,1])disc(side*(padWidth/2-.25)*footprint,.69,end*(padDepth/2-.22)*footprint,.38,.12,.38,brass);
     if(n.id==='disk'){
       drive=buildDamagedDrive(island,solid,center+x,z);
     }else if(n.id==='cpu'){
@@ -165,6 +168,7 @@ export function buildDangerBoard({island,box,center}){
   }
   // Low banks give the board a loose maze silhouette. Leave several crossings around each bank.
   for(const x of [-25,-10,10,25])for(const z of [-13,11,31]){
+    if(x===-25 && z===11)continue; // The hard drive occupies this bank.
     box(center+x,.76,z,5,1.52,1.6,0x374e4b,true);
     for(let i=-2;i<=2;i++)part('block',x+i,.95,z,.35,1.68,1.82,steel);
   }
