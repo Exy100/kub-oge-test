@@ -31,7 +31,7 @@ export function spawnPlayerLoot(parent,home,taken,animate){
     }
   }
   tick(0);
-  return {tick,collect(ray,player,tool,solids,canStore,onCollect,notify){
+  return {tick,empty:()=>remaining.size===0,collect(ray,player,tool,solids,canStore,onCollect,notify){
     const hit=ray.intersectObjects([...remaining.keys()],true)[0];
     if(!hit || hit.point.distanceTo(player)>4)return false;
     const obstruction=ray.intersectObjects(solids,false)[0];

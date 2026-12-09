@@ -4,7 +4,7 @@ export function createMaryaDialogue(dialog){
 
   function stop(){
     if(clip){
-      clip.ontimeupdate=clip.onerror=null;
+      clip.onended=clip.ontimeupdate=clip.onerror=null;
       clip.pause();
     }
     clip=null;
@@ -19,7 +19,8 @@ export function createMaryaDialogue(dialog){
     inDialog=dialoguePage;
     clip=new Audio(new URL('../assets/audio/'+filename+'.mp3',import.meta.url).href);
     suspended=document.hidden;
-    if(cue){
+    if(cue?.ended)clip.onended=cue.ended;
+    if(cue?.run){
       const current=clip;
       const trigger=()=>{
         current.ontimeupdate=current.onerror=null;

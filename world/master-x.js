@@ -134,9 +134,19 @@ export function buildMasterBench(island,box,center,repaired){
   }
   pads.forEach(pad=>{pad.name='script-test-pad'});
   const captive=createCapturedPlayer(island,center,part,repaired);
+  const arm=body.getObjectsByProperty('name','shoulder')[1],elbow=arm.getObjectByName('elbow');
   let remaining=0;
   return {position:npc.position,floor:house.floor,mark,cube:machine.cube,aimedAtCube:machine.aimedAtCube,
     captive,
+    farewell(time,dt){
+      const walk=T.MathUtils.smoothstep(time,0,1.65),z=-4.16+1.65*walk;
+      const dz=z-npc.position.z;
+      npc.position.z=z;npc.rotation.y=Math.PI+.54*(1-walk);
+      master.animate(dt,{dx:0,dz,yaw:npc.rotation.y,grounded:true,time});
+      const wave=T.MathUtils.smoothstep(time,1.35,1.9)*(1-T.MathUtils.smoothstep(time,5.3,6));
+      arm.rotation.z+=wave*2.15;
+      elbow.rotation.z=wave*(.65+.27*Math.sin(time*7));
+    },
     hit(contains,hold){
       let hits=0;
       for(const pad of pads){

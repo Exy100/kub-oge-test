@@ -139,8 +139,12 @@ const {chromium} = require('playwright');
           }
           return moving>10;
         };
-        window.walkToMeadowGate=()=>{
-          player.position.set(exitGlow.position.x,0,exitGlow.position.z+3.2);
+        window.atFormerExit=()=>{
+          player.position.set(stage.center-2,0,-9);
+          return !exitGlow && !nearbyRoute();
+        };
+        window.walkToForgeGate=()=>{
+          player.position.set(returnGlow.position.x,0,returnGlow.position.z+3.2);
           yaw=0;keys.KeyW=true;
           for(let i=0;i<18;i++)frame(last+40);
           keys.KeyW=false;
@@ -204,9 +208,12 @@ const {chromium} = require('playwright');
     await page.waitForFunction(()=>campDetails().ready,null,{polling:50});
     assert.deepEqual(await page.evaluate(()=>campDetails()),{ready:true,left:true,covered:true});
     await page.waitForFunction(()=>loadedMineral(),null,{polling:50});
-    assert.ok(Number.isInteger(await page.evaluate(()=>walkToMeadowGate())));
+    assert.ok(await page.evaluate(()=>atFormerExit()));
     await page.keyboard.press('KeyE');
-    assert.equal(await page.evaluate(()=>activeIsland()),'island.three-arches');
+    assert.equal(await page.evaluate(()=>activeIsland()),'island.meteor-meadow');
+    assert.ok(Number.isInteger(await page.evaluate(()=>walkToForgeGate())));
+    await page.keyboard.press('KeyE');
+    assert.equal(await page.evaluate(()=>activeIsland()),'island.data-forge');
     assert.deepEqual(errors,[]);
     console.log('PASS meteor height, arrival cameras, surface textures, pulse, reduced motion and re-entry.');
   } finally { await browser?.close();server.kill(); }
