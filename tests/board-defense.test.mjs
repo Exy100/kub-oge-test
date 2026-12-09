@@ -22,9 +22,37 @@ test('disk theft carries one sector out, drops it, and a crab capture requires a
   run(s,4);assert.ok(virus.carrying);const source=track(virus);run(s,9.1);assert.ok(!virus.carrying);assert.ok(track(virus).z-source.z>8);
   function capture(cell,roll){
     const state=createBoardState();state.crabTime=9.98;
-    const seq=[cell,roll];stepBoard(state,.04,()=>seq.shift());return state.enemies[0].hp;
+    const seq=[cell,roll];const random=()=>seq.shift();
+    stepBoard(state,.04,random);assert.equal(state.enemies[0].hp,10);
+    stepBoard(state,.629,random);assert.equal(state.enemies[0].hp,10);
+    stepBoard(state,.002,random);return state.enemies[0].hp;
   }
   assert.equal(capture(0,.099),0);assert.equal(capture(0,.1),10);assert.equal(capture(.91,0),10);
+});
+test('guardian contacts the live cell once, including when the player interrupts the wind-up',()=>{
+  const s=createBoardState();s.crabTime=9.99;
+  stepBoard(s,.02,()=>0);const scan=s.crabReach;
+  assert.equal(scan.sighted,'virus');assert.equal(scan.outcome,'aim');
+  damageEnemy(s.enemies[0],10);
+  const noRoll=()=>assert.fail('empty cell must not roll capture');
+  stepBoard(s,.7,noRoll);assert.equal(scan.outcome,'miss');
+  stepBoard(s,.4,noRoll);
+  s.crabTime=9.99;s.enemies.forEach(e=>e.hp=0);
+  stepBoard(s,.02,()=>.60);stepBoard(s,1,noRoll);assert.equal(s.crabReach.outcome,'empty');
+});
+test('carried sector is credited at contact once, including a large catch-up frame',()=>{
+  function sample(frames){
+    const s=createBoardState(),e=s.enemies[0];
+    for(const other of s.enemies)if(other!==e)other.hp=0;
+    Object.assign(e,{clock:1,carrying:true,sector:8,chewUntil:11});
+    s.lostSectors=[8];s.sectors=71;s.crabTime=9.97;
+    const rolls=[0,.099];
+    for(const dt of frames)stepBoard(s,dt,()=>{assert.ok(rolls.length);return rolls.shift()});
+    return [e.hp,s.sectors,s.lostSectors,s.crabReach.outcome,s.crabReach.fragment,rolls.length];
+  }
+  const expected=[0,72,[],'caught',8,0];
+  assert.deepEqual(sample([2]),expected);
+  assert.deepEqual(sample(Array(100).fill(.02)),expected);
 });
 test('component checks support mistakes, retries, any service order and a depleted disk',()=>{
   const s=createBoardState();run(s,400);assert.equal(s.sectors,0);

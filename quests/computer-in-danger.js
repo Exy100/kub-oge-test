@@ -1,4 +1,6 @@
-import {makeAntivirusGuardian} from '../world/antivirus-guardian.js?v=2';
+import {GUARDIAN_CONTACT,GUARDIAN_RELEASE,FRAGMENT_ARRIVAL} from '../world/guardian-motion.js';
+import {guardianAudio} from '../audio/guardian-intercept.js';
+import {makeAntivirusGuardian} from '../world/antivirus-guardian.js?v=3';
 import {AMULET_ID} from '../catalog/antivirus-amulet.js';
 import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 import {gpuCoolers} from '../audio/gpu-coolers.js';
@@ -13,7 +15,7 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {DISK_CHEW_SECONDS,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=10';
+import {DISK_CHEW_SECONDS,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=11';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
@@ -23,7 +25,8 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   crack.preload='auto';
   let cracked=false;
   const markCrack=()=>{cracked=true};
-  function pauseAudio(){coolingSound.pause();crack.pause()}
+  const guardianSound=guardianAudio();
+  function pauseAudio(){coolingSound.pause();guardianSound.pause();crack.pause()}
   const snailFinish=minerFinish();
   const art=buildDangerBoard({island,box,center:cx}),creature=boardCreatures(island,snailFinish);
   const actors=threats.map(([id,, ,color])=>creature(id,color,id==='cpu-virus'?art.cpuTiles[0]:null,bitesDisk(id)));
@@ -38,7 +41,11 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   });
   const crab=makeAntivirusGuardian(island);
   const disk=nodes[0],gpu=nodes[1];
-  const tip=new T.Vector3();
+  const tip=new T.Vector3(),fragmentStart=new T.Vector3();
+  const fragment=actors[0].parcel.clone();
+  fragment.name='guardian-returned-sector';fragment.visible=false;island.add(fragment);
+  let lastFlight;
+
   const crabHome=new T.Vector3(cx+disk.x,1.6,disk.z+1.9);
   crab.root.position.copy(crabHome);crab.root.scale.setScalar(1.48);
   const crabLabel=boardLabel(island,'АНТИВИРУС',cx+disk.x,4.2,disk.z,5);
@@ -215,12 +222,39 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   }
   function pose(reduced){
     const t=state.clock;
-    crab.root.position.y=art.drive.pose(state.lostSectors,t,reduced);
+    const reach=state.crabReach,age=reach?t-reach.at:Infinity;
+    const caught=reach?.outcome==='caught';
+    const returning=caught && reach.fragment!=null && age<FRAGMENT_ARRIVAL && !reduced
+      && !state.lostSectors.includes(reach.fragment);
+    const lost=returning?[...state.lostSectors,reach.fragment]:state.lostSectors;
+    crab.root.position.y=art.drive.pose(lost,t,reduced);
+    fragment.visible=returning && age>=GUARDIAN_CONTACT;
+    if(fragment.visible){
+      if(lastFlight!==reach){
+        const carrier=actors[state.enemies.findIndex(e=>e.id===reach.enemy)];
+        if(carrier?.parcel.visible)carrier.parcel.getWorldPosition(fragmentStart);
+        else fragmentStart.set(cx+reach.point.x,.78,reach.point.z);
+        lastFlight=reach;
+      }
+      const fraction=T.MathUtils.smoothstep(age,GUARDIAN_CONTACT,FRAGMENT_ARRIVAL);
+      const slot=sectorOffset(reach.fragment);
+      tip.set(cx+disk.x+slot.x,art.drive.sectorY(reach.fragment),disk.z+slot.z);
+      fragment.position.copy(fragmentStart).lerp(tip,fraction);
+      // Rise outside the chassis first to keep the returning piece visible.
+      fragment.position.y=T.MathUtils.lerp(fragmentStart.y,tip.y,T.MathUtils.smoothstep(fraction,0,.55))+1.5*Math.sin(Math.PI*fraction);
+      fragment.scale.set(.49,.19,.39);fragment.rotation.z=.4*(1-fraction);
+    }
     crabLabel.position.y=crab.root.position.y+2.55;
     art.cpuTiles.forEach((tile,i)=>tile.visible=i<state.cpuChips);
     actors.forEach((a,i)=>{
       const e=state.enemies[i],p=track(e),id=e.id;
-      a.root.visible=targetable(e);if(!a.root.visible)return;
+      const held=caught && e.id===reach.enemy && age<GUARDIAN_RELEASE;
+      a.root.visible=targetable(e)||held;if(!a.root.visible)return;
+      if(held){
+        a.root.position.set(cx+reach.point.x,reach.point.y??0,reach.point.z);
+        a.parcel.visible=false;a.hp.visible=false;if(a.jaw)a.jaw.visible=false;
+        return;
+      }
       const phase=e.clock,old=a.root.position;
       const dx=player.position.x-cx-p.x,dz=player.position.z-p.z;
       if(id==='miner'){
@@ -231,6 +265,10 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
       }else if((id==='locker' && dx*dx+dz*dz<25) || adjacentCells(player.position,{x:cx+p.x,z:p.z}))a.root.rotation.y=Math.atan2(player.position.x-cx-p.x,player.position.z-p.z);
       else if(old.x!==cx+p.x || old.z!==p.z)a.root.rotation.y=Math.atan2(cx+p.x-old.x,p.z-old.z);
       a.root.position.set(cx+p.x,id==='miner'?cardRoof(state.broken):(p.y??0),p.z);
+      if(reach?.outcome==='miss' && reach.enemy===id && !e.hold && !reduced){
+        const dodge=T.MathUtils.smoothstep(age,GUARDIAN_CONTACT,GUARDIAN_RELEASE)*(1-T.MathUtils.smoothstep(age,GUARDIAN_RELEASE,1.20));
+        a.root.position.x-=(reach.side??1)*.42*dodge;
+      }
       const moving=!reduced && !e.hold;
       const walk=moving?Math.sin(phase*8):0;
       a.body.position.y=id==='ghost'?.42+(moving?.12*Math.sin(phase*3):0):id==='miner'?0:Math.abs(walk)*.05;
@@ -316,8 +354,17 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
       packet.position.copy(actors[8].root.position);packet.position.lerp(new T.Vector3(cx+nodes[3].x,1.7,nodes[3].z+2.4),packetT);
       packet.position.y+=1+Math.sin(packetT*Math.PI)*4;
     }
-    const reach=state.crabReach;
-    if(reach)tip.set(cx+reach.x,.73,reach.z);
+    if(reach){
+      let point=reach.point??reach;
+      if(reach.outcome==='aim' && reach.sighted){
+        const suspect=state.enemies.find(e=>e.id===reach.sighted);
+        if(suspect && targetable(suspect)){
+          const here=track(suspect);
+          if(Math.round(here.x)===reach.x && Math.abs(here.z-reach.z)<.6)point=here;
+        }
+      }
+      tip.set(cx+point.x,.73+(point.y??0),point.z);
+    }
     crab.pose(t,reach,tip,reduced);
     art.ramLamps.forEach((lamp,i)=>lamp.material.color.setHex(i<state.ramBanks?0x89d6aa:0xdb694c));
     const phase=loadPhase(miner.clock);
@@ -349,7 +396,9 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     tick(dt,active,reduced){
       if(!active){prompt.hidden=true;pauseAudio();return}
       cracked=false;
-      const note=stepBoard(state,dt,Math.random,markCrack);if(note)notify(note);
+      const before=state.clock;
+      const note=stepBoard(state,dt,Math.random,markCrack);
+      if(note){notify(note);changed()}
       if(cracked){
         const range=Math.hypot(player.position.x-cx-disk.x,player.position.z-disk.z);
         const gain=1-T.MathUtils.smoothstep(range,5,25);
@@ -357,6 +406,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
           crack.volume=.7*gain;crack.currentTime=0;crack.play().catch(()=>{});
         }
       }
+      guardianSound.advance(before,state.clock,state.crabReach,Math.hypot(player.position.x-cx-disk.x,player.position.z-disk.z));
       const speed=pose(reduced);
       const distance=Math.hypot(player.position.x-cx-gpu.x,player.position.y+1.5-cardRoof(false),player.position.z-gpu.z);
       coolingSound.update(speed,distance);
@@ -370,6 +420,6 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
       const fraction=Math.min(dt,shove.time)/dt,result={vx:shove.vx*fraction,vz:shove.vz*fraction};
       shove.time-=dt;if(shove.time<=0)shove=null;return result;
     },
-    dispose(){coolingSound.dispose();crack.pause();crack.removeAttribute('src');crack.load();prompt.hidden=true;prompt.onclick=null;body.classList.remove('board-service')}
+    dispose(){guardianSound.dispose();coolingSound.dispose();crack.pause();crack.removeAttribute('src');crack.load();prompt.hidden=true;prompt.onclick=null;body.classList.remove('board-service')}
   };
 }

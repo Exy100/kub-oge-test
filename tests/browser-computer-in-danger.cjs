@@ -44,15 +44,16 @@ const {chromium}=require('playwright');
           const palms=root.getObjectsByProperty('name','guardian-palm');
           const snapshot=()=>palms.map(p=>p.getWorldPosition(new THREE.Vector3()));
           const start=snapshot();const x=stage.center+disk.x+1,z=disk.z+4.6;
-          state.crabReach={at:state.clock-.5,x:x-stage.center,z,caught:true};
+          state.crabReach={at:state.clock-.72,x:x-stage.center,z,side:1,outcome:'caught'};
           computer.tick(0,true,false);const extended=snapshot();
-          const bright=root.getObjectByName('guardian-optics').material.emissiveIntensity;
+          const badge=root.getObjectByName('guardian-check').material;const bright=badge.emissiveIntensity;
+          const grip=palms[1].localToWorld(new THREE.Vector3(-.36,0,0));
           state.crabReach=null;computer.tick(0,true,true);
           return {legs:root.getObjectsByProperty('name','guardian-leg').length,
             moving:extended.filter((p,i)=>p.distanceTo(start[i])>.1).length,
-            onTarget:extended.some(p=>p.distanceTo(new THREE.Vector3(x,.73,z))<.001),
+            onTarget:grip.distanceTo(new THREE.Vector3(x,.73,z))<.001,
             returned:snapshot().every((p,i)=>p.distanceTo(start[i])<.001),
-            signal:bright>root.getObjectByName('guardian-optics').material.emissiveIntensity};
+            signal:bright>badge.emissiveIntensity};
         },
         worn(){
           frame(last+40);

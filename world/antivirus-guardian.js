@@ -1,3 +1,4 @@
+import {GUARDIAN_CONTACT as contact, GUARDIAN_RELEASE as release, GUARDIAN_END as end, GUARDIAN_SLIDE as slide} from './guardian-motion.js';
 import * as T from '../vendor/three.module.js';
 
 // Concept 08. Local +Z faces the service console. Each rigid assembly shares one draw call.
@@ -101,6 +102,9 @@ export function makeAntivirusGuardian(island){
       panel(.050,.19,.057,.013,brass,-Math.sin(a)*.20,1.20+Math.cos(a)*.20,.726,a);
     }
     wheel(.134,.051,ivory,0,1.20,.759);
+  });
+  const badgeLight=new T.MeshStandardMaterial({vertexColors:true,emissive:0x38e774,emissiveIntensity:.045});
+  assembly(chassis,'guardian-check',badgeLight,({panel})=>{
     panel(.047,.078,.012,.01,0x3a8753,-.034,1.185,.793,.75);
     panel(.045,.133,.012,.01,0x3a8753,.022,1.204,.794,-.65);
   });
@@ -149,34 +153,66 @@ export function makeAntivirusGuardian(island){
     });
     return {s,base,rest,hand,link,upper,elbow,piston,fingers};
   });
+  const feet=legs.map((leg,i)=>{
+    const toe=new T.Vector3((i<3?-1:1)*.61,-.55,0);
+    return {toe,anchor:toe.clone().applyQuaternion(leg.quaternion).add(leg.position)};
+  });
   const up=new T.Vector3(0,1,0),axis=new T.Vector3(),target=new T.Vector3();
   function pose(time,reach,worldTarget,reduced){
-    const age=reach?time-reach.at:2;
-    const active=age>=0&&age<1;
-    const amount=active?T.MathUtils.smoothstep(age,0,.46)*(1-T.MathUtils.smoothstep(age,.58,1)):0;
+    const age=reach?time-reach.at:Infinity;
+    const active=age>=0 && age<end;
+    const ramp=(a,b)=>active?T.MathUtils.smoothstep(age,a,b):0;
+    const aim=ramp(0,.13)*(1-ramp(1.1,end));
+    const brace=ramp(.08,.39)*(1-ramp(1.10,end));
+    const thrust=ramp(slide,contact);
+    const retract=ramp(release,1.34);
+    const travel=thrust*(1-retract);
+    const opening=ramp(.22,slide)*(1-retract);
+    const strike=reach?.outcome==='caught'||reach?.outcome==='miss';
+    const caught=reach?.outcome==='caught';
     if(active){target.copy(worldTarget);root.worldToLocal(target)}
-    chassis.rotation.y=active?T.MathUtils.clamp(Math.atan2(target.x,target.z),-.4,.4)*amount:0;
-    chassis.position.y=reduced?0:.012*Math.sin(time*2)-.055*amount;
-    legs.forEach((leg,i)=>leg.rotation.z=reduced?0:.024*Math.sin(time*1.8+i)*amount);
-    eyes.material.emissiveIntensity=reach?.caught && active && age>.40?1.65:.5;
+    // Aim in island-local space; keep the selected side stable as the victim moves.
+    const side=reach?.side??(target.x<0?-1:1);
+    const turn=active?T.MathUtils.clamp(Math.atan2(target.x,target.z),-.42,.42):0;
+    eyes.position.x=reduced?0:.082*(active?turn/.42*aim:Math.sin(time*.65)*.55);
+    chassis.rotation.y=turn*ramp(.09,.37)*(1-ramp(1.0,end));
+    chassis.position.y=reduced?0:.009*Math.sin(time*1.6)-.065*brace;
+    for(let i=0;i<legs.length;i++){
+      const front=i%3===2;
+      const bend=reduced || !front?0:.12*brace;
+      legs[i].rotation.z=(i<3?-1:1)*bend;
+      // Compress the front joints without sliding the feet over the drive.
+      legs[i].position.copy(feet[i].anchor).sub(axis.copy(feet[i].toe).applyQuaternion(legs[i].quaternion));
+    }
+    const signal=ramp(contact,contact+.05)*(1-ramp(release,1.08));
+    eyes.material.emissiveIntensity=.5+(caught ? .65 : .26)*signal;
+    badgeLight.emissiveIntensity=.045+(caught?1.65:0)*signal;
     for(const {s,base,rest,hand,link,upper,elbow,piston,fingers} of arms){
-      const travel=active && s===(target.x<0?-1:1)?amount:0;
+      const working=active && s===side;
+      const extension=working?travel:0;
       hand.position.copy(rest);
-      if(travel){
-        hand.position.lerp(target,travel);
-        hand.position.z+=Math.sin(travel*Math.PI)*.26;
+      hand.rotation.y=s*(.55-.23*extension);
+      if(working){
+        // Slide above the lip first; on the return lift before folding the shoulder.
+        const advance=ramp(.39,contact-.06)*(1-ramp(.99,1.38));
+        hand.position.x=T.MathUtils.lerp(rest.x,target.x+s*.36*Math.cos(hand.rotation.y),advance);
+        hand.position.z=T.MathUtils.lerp(rest.z,target.z-s*.36*Math.sin(hand.rotation.y),advance);
+        hand.position.y+=.18*opening;
+        const descent=ramp(slide+.035,contact)*(1-ramp(release,1.07));
+        hand.position.y=T.MathUtils.lerp(hand.position.y,target.y,descent);
+        if(reach.outcome==='miss' && !reduced)hand.position.z+=.12*ramp(contact,.74)*(1-ramp(.74,.94));
       }
       elbow.position.copy(base).lerp(hand.position,.64);
-      // Carry the forearm over the platter rim before lowering the claw to the cell.
-      elbow.position.y=T.MathUtils.lerp(.52,base.y+.13,travel);
-      elbow.position.z+=.46*travel;
+      elbow.position.y=T.MathUtils.lerp(.52,base.y+.17,extension);
+      elbow.position.z+=.46*extension;
       axis.subVectors(elbow.position,base);
       upper.scale.y=axis.length();link.position.copy(base);link.quaternion.setFromUnitVectors(up,axis.normalize());
       axis.subVectors(hand.position,elbow.position);
       piston.scale.y=axis.length();elbow.quaternion.setFromUnitVectors(up,axis.normalize());
-      hand.rotation.y=s*(.55-.23*travel);
-      const close=reach?.caught && active?T.MathUtils.smoothstep(age,.38,.52)*(1-T.MathUtils.smoothstep(age,.77,1)):0;
-      fingers.forEach((finger,i)=>finger.rotation.z=-s*(i?1:-1)*(.12+.12*travel-.40*close*Number(travel>0)));
+      const idle=reduced?0:.023*Math.sin(time*.91+s)*(1-brace);
+      const snap=working && strike?(1-ramp(.82,1.10)):0;
+      const spread=.12+idle+(working ? .28*opening : 0)-snap*(caught ? .46 : .64);
+      fingers.forEach((finger,i)=>finger.rotation.z=-s*(i?1:-1)*spread);
     }
   }
   return {root,pose};

@@ -1,3 +1,4 @@
+import {GUARDIAN_CONTACT} from '../world/guardian-motion.js';
 import {DRIVE_CAPACITY,SECTOR_LAYERS,WEDGES} from '../catalog/board-drive.js?v=4';
 import {serviceTasks} from './board-service-tasks.js';
 // Local coordinates mark the centres of the components. Each service pad is on its south side.
@@ -155,8 +156,7 @@ export function returnSector(s,e){
   }
   e.carrying=false;
 }
-export function stepBoard(s,dt,random=Math.random,onDiskBite){
-  s.clock+=dt;s.crabTime+=dt;
+function advanceEnemies(s,dt,onDiskBite){
   for(const e of s.enemies){
     if(!e.hp)continue;
     const active=Math.max(0,dt-e.hold);
@@ -180,13 +180,51 @@ export function stepBoard(s,dt,random=Math.random,onDiskBite){
       e.cycles++;
     }
   }
-  if(s.crabTime>=10){
-    s.crabTime%=10;
-    const cell=Math.floor(random()*3)-1;
-    s.crabReach={x:nodes[0].x+cell,z:nodes[0].z+4.6,at:s.clock};
-    const victim=s.enemies.find(e=>targetable(e) && Math.round(track(e).x)===s.crabReach.x && Math.abs(track(e).z-s.crabReach.z)<.6);
-    if(victim && random()<.1){s.crabReach.caught=true;victim.hp=0;returnSector(s,victim);return 'Антивирус перехватил зловреда у диска!'}
+}
+
+// Resolve against the live contents of the cell at contact. A player can defeat
+// a marked thief or free its fragment during the wind-up.
+function occupant(s,reach){
+  return s.enemies.find(e=>{
+    if(!targetable(e))return false;
+    const p=track(e);
+    return Math.round(p.x)===reach.x && Math.abs(p.z-reach.z)<.6;
+  });
+}
+function contact(s,reach,random){
+  const victim=occupant(s,reach);
+  if(!victim){reach.outcome=reach.sighted?'miss':'empty';return}
+  reach.enemy=victim.id;
+  reach.point=track(victim);
+  if(random()>=.1){reach.outcome='miss';return}
+  reach.outcome='caught';
+  if(victim.carrying && s.lostSectors.includes(victim.sector))reach.fragment=victim.sector;
+  victim.hp=0;returnSector(s,victim);
+  return 'Антивирус перехватил зловреда у диска!';
+}
+export function stepBoard(s,dt,random=Math.random,onDiskBite){
+  // Split long frames at the two game events so the same roll sees the same target.
+  const end=s.clock+dt;
+  let note;
+  while(s.clock<end){
+    const reach=s.crabReach;
+    const pending=reach?.outcome==='aim';
+    const boundary=pending?reach.at+GUARDIAN_CONTACT:s.clock+10-s.crabTime;
+    const next=Math.min(end,Math.max(s.clock,boundary));
+    const elapsed=next-s.clock;
+    advanceEnemies(s,elapsed,onDiskBite);
+    s.clock=next;s.crabTime+=elapsed;
+    if(next+1e-10<boundary)break;
+    if(pending)note=contact(s,reach,random)??note;
+    else{
+      s.crabTime=0;
+      const x=nodes[0].x+Math.floor(random()*3)-1;
+      const scan={at:next,x,z:nodes[0].z+4.6,side:x<nodes[0].x?-1:1,outcome:'aim'};
+      scan.sighted=occupant(s,scan)?.id;
+      s.crabReach=scan;
+    }
   }
+  return note;
 }
 export function diagnose(s,n,answer){
   if(s.fixed.includes(n.id))return 'done';
