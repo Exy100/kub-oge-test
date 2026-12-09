@@ -1,8 +1,9 @@
+import {DRIVE_SCALE,consoleOffset} from '../catalog/board-drive.js';
 import {buildMinerCard} from './miner-card.js?v=4';
-import {buildDamagedDrive} from './damaged-drive.js';
+import {buildDamagedDrive} from './damaged-drive.js?v=2';
 import {paintedPart} from './painted-part.js';
 import * as T from '../vendor/three.module.js';
-import {nodes,chipOffset} from '../quests/board-defense.js?v=4';
+import {nodes,chipOffset} from '../quests/board-defense.js?v=5';
 
 const brass=0xd6aa58, graphite=0x35414c, steel=0x95a4ae, ivory=0xe4dec5;
 function surface(){
@@ -33,7 +34,7 @@ function surface(){
     [-50,-1,6,2],[-50,-18,2,19],[-50,-18,6,2],
   ])road(x,z,width,depth);
   for(const n of nodes){
-    road(n.x+4,n.z+4,3,4);
+    road(n.x+4,n.z+consoleOffset(n)-.2,3,4);
     const join=n.x<0?-45:n.x>0?46:15;
     road(Math.min(join,n.x+4),n.z+6,Math.abs(join-n.x-4)+2,2);
   }
@@ -41,9 +42,9 @@ function surface(){
   // Silkscreen outlines, pin indices and paired copper traces stay crisp when seen close up.
   c.lineJoin='round';
   for(const [index,n] of nodes.entries()){
-    c.strokeStyle='#c1cdb5';c.lineWidth=.10;c.strokeRect(n.x-6.4,n.z-4.1,12.8,8.2);
+    c.strokeStyle='#c1cdb5';c.lineWidth=.10;const footprint=n.id==='disk'?DRIVE_SCALE:1;c.strokeRect(n.x-6.4*footprint,n.z-4.1*footprint,12.8*footprint,8.2*footprint);
     c.textAlign='left';c.fillStyle='#d5d9bb';c.font='bold 1.1px monospace';
-    c.fillText('U'+(index+1)+' / '+n.code,n.x-5.9,n.z-4.7);
+    c.fillText('U'+(index+1)+' / '+n.code,n.x-5.9*footprint,n.z-4.7*footprint);
     for(let k=0;k<5;k++){
       const dx=n.x-6.5,z=n.z-2.6+k*.36,ex=dx-3-k*.4;
       c.strokeStyle=k%2?'#9c9b58':'#7f9f71';c.lineWidth=.13;
@@ -80,7 +81,7 @@ export function buildDangerBoard({island,box,center}){
     const pose=new T.Object3D();pose.position.set(center+x,y,z);pose.scale.set(w,h,d);pose.rotation.set(rx,ry,rz);pose.updateMatrix();list.push([pose.matrix,color]);
   }
   // The solid bodies use the same footprint as their visible cases; decorative details never obstruct paths.
-  let poseCard,poseDrive;
+  let poseCard,drive;
   const cpuTiles=[],ramLamps=[];
   const signs=new Map();
   for(const n of nodes){
@@ -88,10 +89,11 @@ export function buildDangerBoard({island,box,center}){
     const block=(dx,y,dz,w,h,d,color)=>part('block',x+dx,y,z+dz,w,h,d,color);
     const disc=(dx,y,dz,w,h,d,color,rx=0)=>part('round',x+dx,y,z+dz,w,h,d,color,rx);
     const solid=(dx,y,dz,w,h,d,color)=>box(center+x+dx,y,z+dz,w,h,d,color,true);
-    solid(0,.32,0,12,.64,7.5,0x386552);
-    for(const dx of [-5.6,5.6])for(const dz of [-3.3,3.3])disc(dx,.69,dz,.38,.12,.38,brass);
+    const footprint=n.id==='disk'?DRIVE_SCALE:1;
+    solid(0,.32,0,12*footprint,.64,7.5*footprint,0x386552);
+    for(const dx of [-5.6,5.6])for(const dz of [-3.3,3.3])disc(dx*footprint,.69,dz*footprint,.38,.12,.38,brass);
     if(n.id==='disk'){
-      poseDrive=buildDamagedDrive(island,solid,center+x,z);
+      drive=buildDamagedDrive(island,solid,center+x,z);
     }else if(n.id==='cpu'){
       solid(0,1,0,8,.8,6,ivory);
       const finish=new T.MeshStandardMaterial({vertexColors:true,roughness:.39,metalness:.28});
@@ -137,9 +139,10 @@ export function buildDangerBoard({island,box,center}){
         for(let i=-3;i<=3;i++)block(dx+i*(lan?.55:.39),1.35,2.34,.19,.32,.12,brass);
       }
     }
-    const terminal=solid(5,.78,4.2,1.25,1.56,.52,graphite);
-    block(5,1.18,4.50,1,.52,.12,0x67d6cf);
-    signs.set(n.id,boardLabel(island,n.code,terminal.position.x,2.42,z+4.24,3.4));
+    const serviceZ=consoleOffset(n);
+    const terminal=solid(5,.78,serviceZ,1.25,1.56,.52,graphite);
+    block(5,1.18,serviceZ+.30,1,.52,.12,0x67d6cf);
+    signs.set(n.id,boardLabel(island,n.code,terminal.position.x,2.42,z+serviceZ+.04,3.4));
   }
   // Edge connectors and small component clusters echo the silhouettes of the full-size stations.
   for(const x of [-53.5,53.5]){
@@ -172,5 +175,5 @@ export function buildDangerBoard({island,box,center}){
     const mesh=new T.InstancedMesh(shapes[type],new T.MeshStandardMaterial({roughness:.6,metalness:.22}),list.length);
     list.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color))});mesh.receiveShadow=true;island.add(mesh);
   }
-  return {poseCard,poseDrive,cpuTiles,signs,ramLamps};
+  return {poseCard,drive,cpuTiles,signs,ramLamps};
 }

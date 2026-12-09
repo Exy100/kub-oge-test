@@ -1,7 +1,8 @@
+import {DRIVE_SCALE,DRIVE_CAPACITY,consoleOffset} from '../catalog/board-drive.js';
 import {gpuCoolers} from '../audio/gpu-coolers.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=6';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=7';
 import {boardCreatures} from '../world/board-creatures.js?v=7';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=5';
 import {minerFinish} from '../world/miner-finish.js?v=2';
@@ -10,7 +11,7 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=4';
+import {BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=5';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
@@ -35,10 +36,10 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   for(const side of [-1,1]){
     const tooth=new T.Mesh(new T.BoxGeometry(.13,.21,.34),reachArm.material);tooth.position.x=side*.13;gripper.add(tooth);
   }
-  const socket=new T.Vector3(cx+disk.x+.55,2.55,disk.z+2.5),tip=new T.Vector3(),armDirection=new T.Vector3(),up=new T.Vector3(0,1,0);
-  const crabHome=new T.Vector3(cx+disk.x,1.6,disk.z+1.9);
+  const socket=new T.Vector3(cx+disk.x+.55,2.55,disk.z+1.9*DRIVE_SCALE+.6),tip=new T.Vector3(),armDirection=new T.Vector3(),up=new T.Vector3(0,1,0);
+  const crabHome=new T.Vector3(cx+disk.x,1.6,disk.z+1.9*DRIVE_SCALE);
   crab.root.position.copy(crabHome);crab.root.scale.setScalar(1.48);
-  boardLabel(island,'АНТИВИРУС',cx+disk.x,4.2,disk.z,5);
+  const crabLabel=boardLabel(island,'АНТИВИРУС',cx+disk.x,4.2,disk.z,5);
   boardLabel(island,'ДИАГНОСТИКА',cx,3,35,5);
   boardLabel(island,'ВЫХОД',cx+boardExit.x,4.2,boardExit.z,4.5);
   box(cx, .78,35,1.7,1.56,.8,0x34564c,true);box(cx,1.37,35.45,1.34,.49,.12,0x7ddcc7);
@@ -77,7 +78,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   island.add(marker);
   let goal=state.goal??'disk',lastHud='',lastHit=-1,shove=null,intervals=state.enemies.map(e=>e.cycles);
   const bounds=new T.Box3(),size=new T.Vector3(),worldRotation=new T.Quaternion();
-  const hud=()=>`Секторы диска: ${state.sectors}/12 · CPU: ${state.cpuChips}/8 · GPU: ${Math.floor(state.temperature)}%`;
+  const hud=()=>`Секторы диска: ${state.sectors}/${DRIVE_CAPACITY} · CPU: ${state.cpuChips}/8 · GPU: ${Math.floor(state.temperature)}%`;
   function brief(){
     if(stage.unlocked)return 'Защитный ключ получен. Северо-восточные врата ведут на Остров трёх арок.';
     if(state.fixed.length===nodes.length)return 'Освободи ячейку для ключа и вернись к пульту.';
@@ -89,7 +90,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     if(state.fixed.includes(goal))goal=nodes.find(n=>!state.fixed.includes(n.id))?.id??'cpu';
     state.goal=goal;
     const n=nodes.find(n=>n.id===goal);
-    marker.position.set(cx+n.x+5,3.9,n.z+4.3);marker.visible=state.fixed.length<nodes.length;
+    marker.position.set(cx+n.x+5,3.9,n.z+consoleOffset(n)+.1);marker.visible=state.fixed.length<nodes.length;
     for(const n of nodes)art.signs.get(n.id).material.color.setHex(state.fixed.includes(n.id)?0x84f8a1:0xffffff);
   }
   function claim(){
@@ -100,7 +101,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     stage.unlocked=true;notify('Компьютер восстановлен! Ключ в рюкзаке, северо-восточные врата открыты.');
   }
   function near(x,z){return Math.hypot(player.position.x-cx-x,player.position.z-z)<2.75 && player.position.y<2.4}
-  function station(){return nodes.find(n=>near(n.x+5,n.z+4.8))}
+  function station(){return nodes.find(n=>near(n.x+5,n.z+consoleOffset(n)+.6))}
   function button(label,click){
     const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=click;return b;
   }
@@ -124,7 +125,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     }
     if(state.fixed.includes(n.id)){line('Проверка пройдена. Узел работает.');return}
     if(n.id!=='gpu' || miner.hp && !state.broken)line(n.fault);
-    if(n.id==='disk')line('Исправных секторов: '+state.sectors+' из 12. Перехвати зловреда, пока он несёт блок, и сектор вернётся на диск.');
+    if(n.id==='disk')line('Исправных секторов: '+state.sectors+' из '+DRIVE_CAPACITY+'. Перехвати зловреда, пока он несёт блок, и сектор вернётся на диск.');
     if(n.id==='cpu')line('Целых блоков на четырёх ядрах: '+state.cpuChips+' из 8.');
     if(n.id==='ram')line('Банки памяти в сети: '+state.ramBanks+' из 3.');
     if(n.id==='gpu'){
@@ -199,8 +200,8 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   }
   function pose(reduced){
     const t=state.clock;
-    crab.root.position.y=art.poseDrive(state.lostSectors,t,reduced);
-    socket.y=crab.root.position.y+.95;
+    crab.root.position.y=art.drive.pose(state.lostSectors,t,reduced);
+    socket.y=crab.root.position.y+.95;crabLabel.position.y=crab.root.position.y+2.55;
     art.cpuTiles.forEach((tile,i)=>tile.visible=i<state.cpuChips);
     actors.forEach((a,i)=>{
       const e=state.enemies[i],p=track(e),id=e.id;
@@ -250,7 +251,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
       }
       if(e.carrying && e.sector!=null){
         const age=phase%18-3,origin=sectorOffset(e.sector);
-        tip.set(cx+disk.x+origin.x,crab.root.position.y-.12,disk.z+origin.z);
+        tip.set(cx+disk.x+origin.x,art.drive.sectorY(e.sector),disk.z+origin.z);
         a.body.worldToLocal(tip);
         const pickup=reduced?0:1-T.MathUtils.smoothstep(age,0,.55);
         a.parcel.position.set(.55,.79,.54).lerp(tip,pickup);
