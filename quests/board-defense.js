@@ -132,7 +132,7 @@ function removeSector(s,preferred){
 function swallow(e){
   e.carrying=false;e.sector=null;e.chewUntil=null;
 }
-function stepDiskBite(s,e,old){
+function stepDiskBite(s,e,old,onDiskBite){
   const {period,at,sector}=diskBites[e.id];
   const next=at+(Math.floor((old-at)/period)+1)*period;
   for(let time=next;time<=e.clock;time+=period){
@@ -140,6 +140,7 @@ function stepDiskBite(s,e,old){
     if(!e.carrying && s.sectors && !s.fixed.includes('disk')){
       e.sector=removeSector(s,sector);
       e.carrying=true;e.chewUntil=time+DISK_CHEW_SECONDS;
+      onDiskBite?.();
     }
   }
   if(e.carrying && e.clock>=e.chewUntil)swallow(e);
@@ -154,7 +155,7 @@ export function returnSector(s,e){
   }
   e.carrying=false;
 }
-export function stepBoard(s,dt,random=Math.random){
+export function stepBoard(s,dt,random=Math.random,onDiskBite){
   s.clock+=dt;s.crabTime+=dt;
   for(const e of s.enemies){
     if(!e.hp)continue;
@@ -172,7 +173,7 @@ export function stepBoard(s,dt,random=Math.random){
       s.temperature=Math.min(120,s.temperature+active*71/1020);
       if(s.temperature>=120-1e-8){s.temperature=120;s.broken=true}
     }
-    if(bitesDisk(e.id))stepDiskBite(s,e,old);
+    if(bitesDisk(e.id))stepDiskBite(s,e,old,onDiskBite);
     if(e.id==='ghost' && Math.floor((old-10)/15)<Math.floor((e.clock-10)/15))s.ramBanks=Math.max(0,s.ramBanks-1);
     const period={worm:7,rootkit:10,logger:20,locker:5}[e.id];
     if(period && Math.floor(old/period)<Math.floor(e.clock/period)){

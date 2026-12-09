@@ -19,13 +19,14 @@ const {chromium}=require('playwright');
       requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27');
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
+        if(this.src.endsWith('/hdd-shear.wav')){window.cracks++;window.crackClip=this}
         if(this.src.endsWith('/gpu-coolers.wav')){
           window.fanClip=this;
           if(!window.fanAttempts++)return Promise.reject(new DOMException('Gesture required','NotAllowedError'));
         }
         return play.call(this);
       };
-      window.fanAttempts=0;
+      window.fanAttempts=0;window.cracks=0;
     });
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
       window.boardTest={
@@ -78,6 +79,7 @@ const {chromium}=require('playwright');
             crabY:island.getObjectByName('board-antivirus').position.y};
         },
         mealFrames(){
+          this.at(-34,22);window.cracks=0;
           const bites={virus:3,wiper:3,cipher:3,rootkit:6,logger:20};
           const enemies=stage.board.enemies.filter(e=>Object.hasOwn(bites,e.id));
           stage.board.crabTime=-20;
@@ -87,7 +89,7 @@ const {chromium}=require('playwright');
             return enemies.map(e=>{
               const body=island.getObjectByName('board-'+e.id);
               const jaw=body.getObjectByName('disk-chewing-jaw'),piece=body.getObjectByName('disk-bite-fragment');
-              return {id:e.id,jaw:jaw.visible,angle:jaw.rotation.x,fragment:piece.visible,size:piece.scale.x,sector:e.sector};
+              return {id:e.id,jaw:jaw.visible,angle:jaw.rotation.x,fragment:piece.visible,size:piece.scale.x,sector:e.sector,cracks:window.cracks};
             });
           };
           return [frame(.125),frame(.25),frame(9.5),frame(.25)];
@@ -318,6 +320,8 @@ const {chromium}=require('playwright');
     assert.equal(await page.evaluate(()=>boardTest.id()),'island.meteor-meadow');
     await page.evaluate(()=>boardTest.go());
     const [start,bite,last,swallowed]=await page.evaluate(()=>boardTest.mealFrames());
+    assert.deepEqual([start,bite,last,swallowed].map(frame=>frame[0].cracks),[1,1,1,2]);
+    await page.waitForFunction(()=>window.crackClip?.duration===1 && window.crackClip.currentTime>0,null,{polling:50});
     assert.equal(start.length,5);
     start.forEach((a,i)=>{
       assert.ok(a.jaw && a.fragment && last[i].fragment,a.id);
