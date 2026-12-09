@@ -205,10 +205,10 @@ const {chromium}=require('playwright');
               movePlayer(player.position,physics,{dt:1/60,vx,vz,limits,jump:f===0},solids);
             }
           }
-          jumpTo(-4.8,2.1);jumpTo(-4.8,.25);jumpTo(-4.05,0);jumpTo(-2.20,.1);
+          jumpTo(-4.8,2.1);jumpTo(-4.8,.25);jumpTo(-4.05,0);jumpTo(-3.35,.1);
           const roof=origin.y+card.scale.y/2,reachable=physics.grounded && Math.abs(player.position.y-roof)<.001;
           player.rotation.y=-Math.PI/2;
-          return reachable && computer.attack(true,2);
+          return reachable && !computer.attack(true) && computer.attack(true,BLOCKER_DAMAGE,undefined,BLOCKER_REACH);
         },
         field(id){const obj=island.getObjectByName('board-'+id);computer.scriptHit(p=>p.distanceTo(obj.position)<.5,7,1,true);computer.tick(.04,true,false)},
         exit:()=>{player.position.set(stage.center+boardExit.x,0,boardExit.z)},

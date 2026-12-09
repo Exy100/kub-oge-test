@@ -111,16 +111,32 @@ export function makeAntivirusGuardian(island){
   const eyes=assembly(chassis,'guardian-optics',light,({panel})=>{
     for(const s of [-1,1])panel(.104,.131,.021,.03,0xa5ffdf,s*.30,.705,.64,-s*.04);
   });
-  const legs=[];
-  for(const s of [-1,1])for(let i=0;i<3;i++){
-    const leg=assembly(root,'guardian-leg',metal,({panel,wheel,plate})=>{
-      panel(.53,.16,.19,.05,bronze,s*.20,-.03,0,-s*.20);
-      wheel(.132,.24,graphite,s*.43,-.09,.006);
-      wheel(.070,.03,brass,s*.43,-.09,.143);
-      plate([[.36,-.07],[.49,-.04],[.61,-.23],[.55,-.31],[.43,-.22]].map(([x,y])=>[s*x,y]),.18,.016,enamel,0,0,0);
-      plate([[.48,-.21],[.60,-.22],[.66,-.55],[.56,-.52]].map(([x,y])=>[s*x,y]),.12,.011,graphite,0,0,0);
+  // Two rigid links per leg. The knee bends upward while the tread stays planted on the mount.
+  const thigh=.50,shin=.62,legs=[];
+  for(const side of [-1,1])for(const row of [-1,0,1]){
+    const socket=new T.Vector3(side*.66,.51,row*.35);
+    const ankle=new T.Vector3(side*(row===0?1.32:1.15),.074,row*.62);
+    const yaw=Math.atan2(socket.z-ankle.z,ankle.x-socket.x);
+    const hip=new T.Group();root.add(hip);
+    const upper=assembly(hip,'guardian-leg',metal,({plate,wheel})=>{
+      wheel(.102,.19,graphite,0,0,0);
+      plate([[.02,.066],[.13,.099],[.43,.078],[thigh,.028],[thigh,-.043],[.12,-.070]],.15,.012,enamel,0,0,0);
+      plate([[.10,.065],[.18,.083],[.39,.061],[.34,.036],[.15,.046]],.012,.004,rim,0,0,.084);
     });
-    leg.position.set(s*.66,.56,-.48+i*.40);leg.rotation.y=s*(i-1)*.47;legs.push(leg);
+    const lower=assembly(upper,'guardian-shin',metal,({wheel,plate})=>{
+      wheel(.105,.19,graphite,0,0,0);
+      for(const z of [-.104,.104])wheel(.058,.026,brass,0,0,z);
+      plate([[0,.071],[.22,.083],[.36,.032],[.34,-.054],[.08,-.066]],.134,.011,bronze,0,0,0);
+      plate([[.22,.041],[.32,.047],[shin,.021],[shin,-.025],[.30,-.045]],.09,.008,steel,0,0,0);
+    });
+    lower.position.x=thigh;
+    const foot=assembly(root,'guardian-foot',metal,({plate,wheel,piece})=>{
+      wheel(.057,.124,bronze,0,0,0);
+      plate([[-.065,-.008],[-.018,.036],[.058,.011],[.132,-.034],[.112,-.049],[-.047,-.048]],.125,.008,graphite,0,0,0);
+      piece(new T.BoxGeometry(.17,.026,.14),0x252e31,.035,-.061,0);
+    });
+    foot.position.copy(ankle);foot.rotation.y=yaw;
+    legs.push({socket,ankle,hip,upper,lower});
   }
   const arms=[-1,1].map(s=>{
     const base=new T.Vector3(s*.66,.56,.30),rest=new T.Vector3(s*.82,.45,.84);
@@ -153,10 +169,6 @@ export function makeAntivirusGuardian(island){
     });
     return {s,base,rest,hand,link,upper,elbow,piston,fingers};
   });
-  const feet=legs.map((leg,i)=>{
-    const toe=new T.Vector3((i<3?-1:1)*.61,-.55,0);
-    return {toe,anchor:toe.clone().applyQuaternion(leg.quaternion).add(leg.position)};
-  });
   const up=new T.Vector3(0,1,0),axis=new T.Vector3(),target=new T.Vector3();
   function pose(time,reach,worldTarget,reduced){
     const age=reach?time-reach.at:Infinity;
@@ -177,12 +189,19 @@ export function makeAntivirusGuardian(island){
     eyes.position.x=reduced?0:.082*(active?turn/.42*aim:Math.sin(time*.65)*.55);
     chassis.rotation.y=turn*ramp(.09,.37)*(1-ramp(1.0,end));
     chassis.position.y=reduced?0:.009*Math.sin(time*1.6)-.065*brace;
-    for(let i=0;i<legs.length;i++){
-      const front=i%3===2;
-      const bend=reduced || !front?0:.12*brace;
-      legs[i].rotation.z=(i<3?-1:1)*bend;
-      // Compress the front joints without sliding the feet over the drive.
-      legs[i].position.copy(feet[i].anchor).sub(axis.copy(feet[i].toe).applyQuaternion(legs[i].quaternion));
+    // Shift weight to the supporting side while winding up, then lean into the reach.
+    chassis.position.x=reduced?0:side*(.018*travel-.028*brace);
+    chassis.position.z=reduced?0:.063*travel-.035*brace;
+    chassis.rotation.z=reduced?0:side*(.027*brace-.044*travel);
+    chassis.updateMatrix();
+    for(const {socket,ankle,hip,upper,lower} of legs){
+      hip.position.copy(socket).applyMatrix4(chassis.matrix);
+      axis.subVectors(ankle,hip.position);
+      const span=Math.hypot(axis.x,axis.z),distance=axis.length();
+      hip.rotation.y=Math.atan2(-axis.z,axis.x);
+      const knee=T.MathUtils.clamp((distance*distance-thigh*thigh-shin*shin)/(2*thigh*shin),-1,1);
+      lower.rotation.z=-Math.acos(knee);
+      upper.rotation.z=Math.atan2(axis.y,span)-Math.atan2(shin*Math.sin(lower.rotation.z),thigh+shin*knee);
     }
     const signal=ramp(contact,contact+.05)*(1-ramp(release,1.08));
     eyes.material.emissiveIntensity=.5+(caught ? .65 : .26)*signal;

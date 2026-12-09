@@ -4,7 +4,7 @@ import {createBlocker} from './world/blocker.js?v=8';
 import {createBlockerImpact} from './world/blocker-impact.js?v=5';
 import {scriptGrip} from './world/player-script.js?v=5';
 import {isScript,RESONANT} from './catalog/script-weapon.js?v=2';
-import {BLOCKER_ID} from './catalog/blocker.js';
+import {BLOCKER_ID,BLOCKER_COOLDOWN} from './catalog/blocker.js';
 import {createWoodcuttingAxe} from './world/woodcutting-axe.js';
 
 import { createPulseStaff, createStaffCycle } from './world/pulse-staff.js?v=4';
@@ -144,6 +144,7 @@ export function equipGatheringWand({character,camera,scene,renderer}){
   // Times in seconds. The forearm leads the diagonal cut, the wrist follows
   // through a little later. Both cameras sample the same clock.
   const contactTime=.27, strikeDuration=.64;
+  let nextBlockerSwing=-Infinity;
   let strikeTime=strikeDuration,contact=null,strikeTool='wand',confirmed=false;
   const smooth=THREE.MathUtils.smoothstep;
   function poseArm(motion,power,wind=0,cut=0,wristCut=0){
@@ -273,6 +274,11 @@ export function equipGatheringWand({character,camera,scene,renderer}){
     },
     strike(onContact,weapon='wand'){
       if(strikeTime<strikeDuration)return false;
+      if(weapon===BLOCKER_ID){
+        const now=performance.now();
+        if(now<nextBlockerSwing)return false;
+        nextBlockerSwing=now+BLOCKER_COOLDOWN*1000;
+      }
       strikeTime=0;contact=onContact;strikeTool=weapon;confirmed=false;
       return true;
     },

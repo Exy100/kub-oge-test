@@ -8,7 +8,7 @@ import {createTurtleMechanic} from '../world/turtle-mechanic.js?v=4';
 import {pcParts} from '../catalog/pc-parts.js';
 import {workshopModels} from '../world/repair-models.js?v=9';
 
-import {adjacentCells,createBugEncounter} from '../world/bug-encounter.js?v=6';
+import {adjacentCells,createBugEncounter} from '../world/bug-encounter.js?v=7';
 
 const puzzles = [
   {enemy:orangeBug, color:'оранжевого', parts:[0,1], lines:[
@@ -26,8 +26,8 @@ const repairHints = {
   for:'Здесь нужно ключевое слово, с которого начинается цикл перебора.',
   range:'Здесь нужна последовательность чисел.',
 };
-export function inWandArc(origin,yaw,target){
-  if(!adjacentCells(origin,target))return false;
+export function inWandArc(origin,yaw,target,reach=1){
+  if(!adjacentCells(origin,target,reach))return false;
   const dx=target.x-origin.x,dz=target.z-origin.z;
   return -Math.sin(yaw)*dx-Math.cos(yaw)*dz>=.35*Math.hypot(dx,dz);
 }
@@ -251,10 +251,10 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
     if(byBench())return {label:state.met?'Верстак черепахи':'Поговорить с черепахой',act:talk};
   }
   function interact(){const t=target();if(t)t.act();return !!t}
-  function attack(withWand=false,damage=UNARMED_DAMAGE,onContact){
+  function attack(withWand=false,damage=UNARMED_DAMAGE,onContact,reach){
     const i=closest(bugs.map(b=>b.g),j=>{
       if(state.bugs[j].phase!=='running')return false;
-      return !withWand || inWandArc(player.position,player.rotation.y,bugs[j].g.position);
+      return !withWand || inWandArc(player.position,player.rotation.y,bugs[j].g.position,reach);
     },withWand?Infinity:3.2);
     if(i<0){if(!withWand)notify('Подойди ближе к бегущему багу.');return false}
     if(time-lastHit<.25)return false;

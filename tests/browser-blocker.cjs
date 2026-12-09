@@ -24,7 +24,7 @@ const {chromium}=require('playwright');
     });
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
       window.blockerTest={
-        arrive(){forgeState.rewardEarned=true;goToIsland(3);this.approach(1)},
+        arrive(){forgeState.rewardEarned=true;goToIsland(3);this.approach(2)},
         approach(distance){
           const p=island.getObjectByName('forge-bug-0').position;
           player.position.set(p.x,0,p.z+distance);player.rotation.y=0;
@@ -54,7 +54,7 @@ const {chromium}=require('playwright');
         moveTarget(){island.getObjectByName('forge-bug-0').position.x+=.27},
         workshop(){
           goToIsland(1);const bug=island.getObjectByName('repair-bug-0');
-          player.position.set(bug.position.x,0,bug.position.z+.7);player.rotation.y=0;
+          player.position.set(bug.position.x,0,bug.position.z+2);player.rotation.y=0;
         },
         ready(){
           return ['hammered-copper-ribbon','forged-anvil','enamel-lever','braided-sage-grip'].every(name=>{
@@ -90,6 +90,7 @@ const {chromium}=require('playwright');
     const impact=()=>page.evaluate(()=>blockerTest.impact());
     const rest=await pose(),worldRest=await pose(true);
     assert.deepEqual(rest.currents,[false,false]);
+    await page.evaluate(()=>{window.swingClock=10000;performance.now=()=>swingClock});
     await page.keyboard.press('1');await sample(.115);
     const brace=await pose(),worldBrace=await pose(true);
     assert.deepEqual(brace.currents,[true,true]);assert.deepEqual(worldBrace.currents,brace.currents);
@@ -130,7 +131,11 @@ const {chromium}=require('playwright');
     }
     assert.equal(recovered.angle,0);assert.equal(recovered.travel,0);
 
-    await page.evaluate(()=>blockerTest.approach(4));await page.keyboard.press('1');
+    await page.evaluate(()=>{blockerTest.approach(3);swingClock+=2999});
+    await page.keyboard.press('1');
+    assert.equal(await page.evaluate(()=>blockerSounds.length),2,'cooldown still active after 2999 ms');
+    await page.evaluate(()=>swingClock++);
+    await page.keyboard.press('1');
     const miss=await sample(.31);
     const missed=await pose();
     assert.equal(await impact(),null);
@@ -138,7 +143,10 @@ const {chromium}=require('playwright');
     assert.equal(miss.hp,18);assert.equal(miss.confirm,0);assert.equal(missed.travel,0);
     assert(missed.right[2]<rebound.right[2]-.012 && missed.angle>rebound.angle,'miss follows through');
     await sample(.4);
-    await page.evaluate(()=>blockerTest.workshop());
+    await page.evaluate(()=>{blockerTest.workshop();swingClock+=2999});
+    await page.keyboard.press('1');
+    assert.equal(await page.evaluate(()=>blockerSounds.length),3,'miss and travel preserve the cooldown');
+    await page.evaluate(()=>swingClock++);
     await page.keyboard.press('1');await sample(.115,false,true,true);
     const gentle=await pose();
     assert.deepEqual(gentle.currents,[false,false]);

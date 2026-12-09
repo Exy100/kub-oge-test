@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Box3,BoxGeometry,Group,Raycaster,Vector3} from '../vendor/three.module.js';
+import {BLOCKER_REACH} from '../catalog/blocker.js';
 import {inWandArc} from '../quests/workshop.js';
 import {createBugPatrol} from '../world/bug-patrol.js';
 import turtleIsland from '../locations/turtle.js';
@@ -76,8 +77,9 @@ test('workshop patrols stay on walkable ground clear of props and keep continuou
 
 test('wand checks occupied tiles and facing at contact',()=>{
   const facing=(a,b)=>-Math.atan2(b.x-a.x,a.z-b.z);
-  for(let x=-2;x<=2;x++)for(let z=-2;z<=2;z++){
+  for(let x=-3;x<=3;x++)for(let z=-3;z<=3;z++){
     const a={x:160,z:-3},b={x:160+x,z:-3+z};
+    assert.equal(inWandArc(a,facing(a,b),b,BLOCKER_REACH),Math.max(Math.abs(x),Math.abs(z))<=2);
     assert.equal(inWandArc(a,facing(a,b),b),Math.max(Math.abs(x),Math.abs(z))<=1);
   }
   // Two centers on opposite edges of diagonally adjoining tiles can be >2 apart.
