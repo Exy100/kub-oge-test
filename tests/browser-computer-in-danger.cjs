@@ -1,0 +1,130 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {spawn}=require('node:child_process');
+const {chromium}=require('playwright');
+
+(async()=>{
+  const root=path.resolve(__dirname,'..');
+  const server=spawn('python3',['-m','http.server','8592','--bind','127.0.0.1'],{cwd:root,stdio:'ignore'});
+  let browser;
+  try{
+    browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+    const page=await browser.newPage({viewport:{width:1100,height:760}});
+    page.setDefaultTimeout(12000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.addInitScript(()=>{requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27')});
+    await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
+      window.boardTest={
+        full(value){const add=this.add??=bag.add;bag.add=value?item=>item.id==='key.computer-in-danger'?false:add(item):add},
+        go:()=>goToIsland(dangerIndex), id:()=>stage.locationId,
+        at(x,z){player.position.set(stage.center+x,0,z);island.updateMatrixWorld(true);computer?.tick(.04,true,true)},
+        state:()=>stage.board,bag:()=>bag.items(), unlocked:()=>stage.unlocked,
+        reachable(targets){
+          const queue=[[0,38]],seen=new Set(['0,38']);
+          const limits={x:[stage.center-stage.walkHalfWidth,stage.center+stage.walkHalfWidth],z:[-stage.walkHalfDepth,stage.walkHalfDepth]};
+          for(let head=0;head<queue.length;head++){
+            const [x,z]=queue[head];
+            for(const [vx,vz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+              const next=[x+vx,z+vz],key=next.join(',');
+              if(seen.has(key))continue;
+              const p={x:stage.center+x,y:0,z};
+              movePlayer(p,createPhysicsState(),{dt:.1,vx:vx*10,vz:vz*10,limits,jump:false},solids);
+              if(Math.abs(p.x-stage.center-next[0])>.001 || Math.abs(p.z-next[1])>.001)continue;
+              seen.add(key);queue.push(next);
+            }
+          }
+          return targets.every(t=>seen.has(t.join(',')));
+        },
+        pauseTime(){const before=stage.board.clock;computer.tick(10,false,true);return stage.board.clock-before},
+        bolt(id){
+          const body=island.getObjectByName('board-'+id);
+          body.updateWorldMatrix(true,true);
+          const point=new THREE.Box3().setFromObject(body.children[0]).getCenter(new THREE.Vector3());
+          const from=point.clone();from.z+=2;
+          return computer.pulseHit(new THREE.Raycaster(from,new THREE.Vector3(0,0,-1),0,8),true);
+        },
+        strike(id){
+          const obj=island.getObjectByName('board-'+id);
+          player.position.copy(obj.position);player.position.z+=1;player.rotation.y=0;
+          return computer.attack(true,2);
+        },
+        field(id){const obj=island.getObjectByName('board-'+id);computer.scriptHit(p=>p.distanceTo(obj.position)<.5,7,1,true);computer.tick(.04,true,false)},
+        exit:()=>{player.position.set(stage.center+boardExit.x,0,boardExit.z)},
+        overview(){
+          const view=new THREE.OrthographicCamera(-70,70,53,-53,.1,500);
+          view.position.set(stage.center+52,98,116);view.lookAt(stage.center,0,0);
+          const out=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});
+          out.setSize(800,606);const photo=new THREE.Scene();
+          photo.add(new THREE.HemisphereLight(0xfff6de,0x7e9195,2.0));const light=new THREE.DirectionalLight(0xffeaca,2.5);light.position.set(-12,32,10);photo.add(light);
+          // Reparent briefly so the atlas tile contains only the island with alpha.
+          photo.add(island);out.render(photo,view);scene.add(island);const png=out.domElement.toDataURL();out.dispose();return png;
+        }
+      };
+    `}));
+    await page.goto('http://127.0.0.1:8592/game.html');await page.locator('#play').click();
+    await page.evaluate(()=>{boardTest.go();boardTest.at(0,36)});
+    assert.equal(await page.evaluate(()=>boardTest.pauseTime()),0);
+    if(process.env.BOARD_OVERVIEW){
+      const png=await page.evaluate(()=>boardTest.overview());
+      fs.writeFileSync(process.env.BOARD_OVERVIEW,Buffer.from(png.split(',')[1],'base64'));
+    }
+    await page.keyboard.press('KeyE');
+    const dialog=page.locator('#workshop-dialog');
+    await dialog.locator('.board-schematic').evaluate(img=>img.decode());
+    await dialog.getByRole('button',{name:'Видеокарта',exact:true}).click();
+    assert.match(await page.locator('#quest-action').innerText(),/Видеокарта/);
+    await page.evaluate(()=>boardTest.at(38,-22));
+    await page.keyboard.press('KeyE');assert.match(await dialog.innerText(),/Сначала отключи угрозы/);
+    await page.keyboard.press('Escape');
+    const {nodes,threats}=await import('../quests/board-defense.js');
+    const {serviceTasks}=await import('../quests/board-service-tasks.js');
+    await page.evaluate(()=>{boardTest.field('miner');boardTest.strike('miner')});
+    const miner=(await page.evaluate(()=>boardTest.state())).enemies[4];
+    assert.equal(miner.hp,7);assert.ok(miner.hold>6);
+    assert.ok(await page.evaluate(points=>boardTest.reachable(points),[
+      [-4,38],[40,-37],...nodes.map(n=>[n.x+5,n.z+6])
+    ]),'every console and both portals are walkable from the entrance');
+    for(const [id] of threats){
+      for(let n=0;n<5;n++)await page.evaluate(id=>boardTest.bolt(id),id);
+    }
+    assert.deepEqual((await page.evaluate(()=>boardTest.state())).enemies.filter(e=>e.hp>0).map(e=>[e.id,e.hp]),[]);
+    await page.evaluate(()=>boardTest.full(true));
+    for(const n of nodes){
+      await page.evaluate(n=>boardTest.at(n.x+5,n.z+5),n);await page.keyboard.press('KeyE');
+      const cards=serviceTasks[n.id].cards;
+      await dialog.getByRole('button',{name:cards[1],exact:true}).click();
+      assert.match(await dialog.innerText(),/пока не проходит/);
+      for(const label of cards)await dialog.getByRole('button',{name:label,exact:true}).click();
+      await dialog.getByRole('button',{name:n.answers[(n.correct+1)%3],exact:true}).click();
+      assert.match(await dialog.innerText(),/Проверка не прошла/);
+      await dialog.getByRole('button',{name:n.answers[n.correct],exact:true}).click();
+      assert.ok(!await dialog.isVisible());
+    }
+    assert.ok(!await page.evaluate(()=>boardTest.unlocked()),'the key can be claimed later when a slot is free');
+    await page.evaluate(()=>boardTest.full(false));await page.keyboard.press('KeyE');
+    assert.ok(await page.evaluate(()=>boardTest.unlocked()));
+    const key=(await page.evaluate(()=>boardTest.bag())).find(i=>i.kind==='key');assert.equal(key.quantity,1);
+    await page.evaluate(()=>boardTest.exit());await page.keyboard.press('KeyE');
+    assert.equal(await page.evaluate(()=>boardTest.id()),'island.three-arches');
+    await page.evaluate(()=>boardTest.at(6,6));await page.keyboard.press('KeyE');
+    assert.equal(await page.evaluate(()=>boardTest.id()),'island.computer-in-danger');
+    assert.equal((await page.evaluate(()=>boardTest.state())).fixed.length,8);
+    await page.keyboard.press('KeyB');
+    await page.locator('[data-item="key.computer-in-danger"] img').evaluate(i=>i.decode());
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('KeyM');
+    const atlas=page.locator('#world-atlas');
+    assert.equal(await atlas.locator('.atlas-name').textContent(),'Компьютер в опасности');
+    assert.match(await atlas.locator('.atlas-exits').textContent(),/Остров трёх арок/);
+    await page.keyboard.press('Escape');
+    await page.locator('#reset').click();await page.locator('#restart-confirm').click();
+    assert.deepEqual((await page.evaluate(()=>boardTest.state())).fixed,[]);
+    assert.ok(!await page.evaluate(()=>boardTest.unlocked()));
+    await page.evaluate(()=>boardTest.at(-4,38));await page.keyboard.press('KeyE');
+    assert.equal(await page.evaluate(()=>boardTest.id()),'island.meteor-meadow');
+    assert.deepEqual(errors,[]);
+    console.log('PASS board combat, component diagnostics, recovery, key, exit and return');
+  }finally{await browser?.close();server.kill()}
+})().catch(e=>{console.error(e);process.exitCode=1});
