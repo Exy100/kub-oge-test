@@ -1,8 +1,8 @@
 import {gpuCoolers} from '../audio/gpu-coolers.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=5';
-import {boardCreatures} from '../world/board-creatures.js?v=6';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=6';
+import {boardCreatures} from '../world/board-creatures.js?v=7';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=5';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -10,15 +10,15 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {BOARD_KEY,nodes,threats,createBoardState,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=3';
+import {BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=4';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
-  const state=stage.board??=createBoardState(),cx=stage.center;
+  const state=restoreBoardParts(stage.board??=createBoardState()),cx=stage.center;
   const coolingSound=gpuCoolers();
   const snailFinish=minerFinish();
   const art=buildDangerBoard({island,box,center:cx}),creature=boardCreatures(island,snailFinish);
-  const actors=threats.map(([id,, ,color])=>creature(id,color));
+  const actors=threats.map(([id,, ,color])=>creature(id,color,id==='cpu-virus'?art.cpuTiles[0]:null));
   const ghostFinishes=new Map();
   actors[5].body.traverse(obj=>{
     if(!obj.material)return;
@@ -77,7 +77,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   island.add(marker);
   let goal=state.goal??'disk',lastHud='',lastHit=-1,shove=null,intervals=state.enemies.map(e=>e.cycles);
   const bounds=new T.Box3(),size=new T.Vector3(),worldRotation=new T.Quaternion();
-  const hud=()=>`Секторы диска: ${state.sectors}/12 · GPU: ${Math.floor(state.temperature)}%`;
+  const hud=()=>`Секторы диска: ${state.sectors}/12 · CPU: ${state.cpuChips}/8 · GPU: ${Math.floor(state.temperature)}%`;
   function brief(){
     if(stage.unlocked)return 'Защитный ключ получен. Северо-восточные врата ведут на Остров трёх арок.';
     if(state.fixed.length===nodes.length)return 'Освободи ячейку для ключа и вернись к пульту.';
@@ -125,6 +125,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     if(state.fixed.includes(n.id)){line('Проверка пройдена. Узел работает.');return}
     if(n.id!=='gpu' || miner.hp && !state.broken)line(n.fault);
     if(n.id==='disk')line('Исправных секторов: '+state.sectors+' из 12. Перехвати зловреда, пока он несёт блок, и сектор вернётся на диск.');
+    if(n.id==='cpu')line('Целых блоков на четырёх ядрах: '+state.cpuChips+' из 8.');
     if(n.id==='ram')line('Банки памяти в сети: '+state.ramBanks+' из 3.');
     if(n.id==='gpu'){
       if(state.broken)line(miner.hp?'Видеокарта развалилась. Отключи майнера, чтобы начать ремонт.':'Майнер отключён. Восстанови охлаждение видеокарты.');
@@ -167,7 +168,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     a.fill.position.x=(a.fill.scale.x-1)/2;
     if(!state.enemies[i].hp){
       const e=state.enemies[i];a.root.visible=false;
-      notify(threats[i][1]+(e.carrying?' отключён. Украденный сектор возвращён на диск.':' отключён.'));
+      notify(threats[i][1]+(e.carrying?(e.id==='cpu-virus'?' отключён. Фрагмент возвращён на ядро.':' отключён. Украденный сектор возвращён на диск.'):' отключён.'));
       returnSector(state,e);
     }
     changed();return true;
@@ -198,6 +199,9 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   }
   function pose(reduced){
     const t=state.clock;
+    crab.root.position.y=art.poseDrive(state.lostSectors,t,reduced);
+    socket.y=crab.root.position.y+.95;
+    art.cpuTiles.forEach((tile,i)=>tile.visible=i<state.cpuChips);
     actors.forEach((a,i)=>{
       const e=state.enemies[i],p=track(e),id=e.id;
       a.root.visible=targetable(e);if(!a.root.visible)return;
@@ -210,7 +214,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
         a.animateMiner(phase,!e.hold,reduced,near?Math.atan2(Math.sin(angle),Math.cos(angle)):null,e.hp,!state.broken);
       }else if((id==='locker' && dx*dx+dz*dz<25) || adjacentCells(player.position,{x:cx+p.x,z:p.z}))a.root.rotation.y=Math.atan2(player.position.x-cx-p.x,player.position.z-p.z);
       else if(old.x!==cx+p.x || old.z!==p.z)a.root.rotation.y=Math.atan2(cx+p.x-old.x,p.z-old.z);
-      a.root.position.set(cx+p.x,id==='miner'?cardRoof(state.broken):0,p.z);
+      a.root.position.set(cx+p.x,id==='miner'?cardRoof(state.broken):(p.y??0),p.z);
       const moving=!reduced && !e.hold;
       const walk=moving?Math.sin(phase*8):0;
       a.body.position.y=id==='ghost'?.42+(moving?.12*Math.sin(phase*3):0):id==='miner'?0:Math.abs(walk)*.05;
@@ -230,6 +234,29 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
         a.body.position.y+=Math.sin(dash*Math.PI)*4;
       }
       a.parcel.visible=e.carrying || (id==='logger' && phase%20>4);
+      if(id==='cpu-virus'){
+        // Detach the visible tile from its socket, then draw it into the virus's hand.
+        const age=phase%18-6;
+        const pickup=e.carrying && !reduced?1-T.MathUtils.smoothstep(age,0,.55):0;
+        a.parcel.position.set(.55,.79,.54);
+        a.parcel.scale.setScalar(.46+.54*pickup);
+        a.parcel.rotation.y=-a.root.rotation.y*pickup;
+        if(pickup){
+          const tile=art.cpuTiles[e.chipTarget];
+          tip.copy(tile.position);
+          a.body.worldToLocal(tip);a.parcel.position.lerp(tip,pickup);
+        }
+        if(e.carrying && !reduced)a.parcel.scale.multiplyScalar(1-T.MathUtils.smoothstep(age,5.65,6));
+      }
+      if(e.carrying && e.sector!=null){
+        const age=phase%18-3,origin=sectorOffset(e.sector);
+        tip.set(cx+disk.x+origin.x,crab.root.position.y-.12,disk.z+origin.z);
+        a.body.worldToLocal(tip);
+        const pickup=reduced?0:1-T.MathUtils.smoothstep(age,0,.55);
+        a.parcel.position.set(.55,.79,.54).lerp(tip,pickup);
+        a.parcel.scale.set(.60,.23,.68);
+        if(!reduced)a.parcel.scale.multiplyScalar(1-T.MathUtils.smoothstep(age,7.65,8));
+      }
       if(id==='logger' && a.parcel.visible)a.parcel.scale.y=.17+.045*(phase%20);
       a.fill.scale.x=e.hp/10;a.fill.position.x=(e.hp/10-1)/2;
       a.root.getWorldQuaternion(worldRotation);a.hp.quaternion.copy(worldRotation.invert()).multiply(camera.quaternion);
@@ -273,7 +300,6 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     crab.body.rotation.x=reduced?0:.18*extension;
     crab.legs.forEach((l,i)=>l.rotation.x=reduced?0:Math.sin(t*2+i)*.09);
     art.ramLamps.forEach((lamp,i)=>lamp.material.color.setHex(i<state.ramBanks?0x89d6aa:0xdb694c));
-    art.sectors.forEach((s,i)=>s.visible=i<state.sectors);
     const phase=loadPhase(miner.clock);
     cable.visible=miner.hp>0 && !state.broken;
     const working=cable.visible && !miner.hold;

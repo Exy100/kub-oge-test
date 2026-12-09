@@ -49,6 +49,12 @@ const {chromium}=require('playwright');
           }
           return targets.every(t=>seen.has(t.join(',')));
         },
+        parts(seconds=0){
+          for(let i=0;i<Math.round(seconds*10);i++)computer.tick(.1,true,false);
+          computer.tick(0,true,true);
+          const count=name=>island.getObjectsByProperty('name',name).filter(o=>o.visible).length;
+          return {disk:count('hdd-platter-sector'),cpu:count('cpu-die-tile'),crabY:island.getObjectByName('board-antivirus').position.y};
+        },
         pauseTime(){const before=stage.board.clock;computer.tick(10,false,true);return stage.board.clock-before},
         bolt(id){
           const body=island.getObjectByName('board-'+id);
@@ -183,6 +189,8 @@ const {chromium}=require('playwright');
     const collapsed=await page.evaluate(()=>boardTest.overheat());
     assert.ok(await page.evaluate(()=>fanClip.paused),'a broken card makes no fan noise');
     assert.ok(collapsed.roof<intact.roof && Math.abs(collapsed.roof-collapsed.feet)<.001 && !collapsed.plugged);
+    const damaged=await page.evaluate(()=>boardTest.parts(145));
+    assert.equal(damaged.disk,0);assert.equal(damaged.cpu,0);
     for(const [id] of threats){
       for(let n=0;n<5;n++)await page.evaluate(id=>boardTest.bolt(id),id);
     }
@@ -207,6 +215,9 @@ const {chromium}=require('playwright');
         await page.keyboard.press('Escape');
       }
     }
+    const restored=await page.evaluate(()=>boardTest.parts());
+    assert.equal(restored.disk,12);assert.equal(restored.cpu,8);
+    assert.ok(restored.crabY>damaged.crabY+.45);
     assert.equal((await page.evaluate(()=>boardTest.thermalPose())).roof,intact.roof);
     assert.ok(!await page.evaluate(()=>boardTest.unlocked()),'the key can be claimed later when a slot is free');
     await page.evaluate(()=>boardTest.full(false));await page.keyboard.press('KeyE');
