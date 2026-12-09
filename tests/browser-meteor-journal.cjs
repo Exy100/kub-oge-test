@@ -152,9 +152,9 @@ const {chromium} = require('playwright');
           advance(1,false);
           return battle().robots[0].alert;
         };
-        window.closeIn=i=>{
+        window.closeIn=(i,distance=.68)=>{
           const p=island.getObjectByName('grabber-'+(i+1)).position;
-          player.position.set(p.x,0,p.z+.68);yaw=player.rotation.y=0;pitch=0;
+          player.position.set(p.x,0,p.z+distance);yaw=player.rotation.y=0;pitch=0;
         };
         window.aimStaff=i=>{
           const drone=island.getObjectByName('grabber-'+(i+1));
@@ -582,7 +582,7 @@ const {chromium} = require('playwright');
     await page.keyboard.press('Digit1');
     assert.equal((await page.evaluate(()=>battle())).robots[0].hp,10);
     await page.keyboard.press('KeyL');
-    await page.evaluate(()=>{arm('weapon.blocker');closeIn(0)});
+    await page.evaluate(()=>{arm('weapon.blocker');closeIn(0,2)});
     await page.keyboard.press('Digit1');await page.evaluate(()=>advance(22));
     assert.equal((await page.evaluate(()=>battle())).robots[0].hp,8);
     const soundsBeforeReturn=await page.evaluate(()=>runeCasts.length);

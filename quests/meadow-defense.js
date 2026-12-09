@@ -5,7 +5,7 @@ import {createMeadowPlastic} from './meadow-plastic.js?v=3';
 import {createMeadowSight} from './meadow-sight.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {inWandArc} from './workshop.js?v=25';
+import {inWandArc} from './workshop.js?v=29';
 import {createResonanceLock} from '../world/resonance-lock.js';
 import {poseClamp} from '../world/memory-pulse.js?v=3';
 import {buildRescueModels} from '../world/meadow-rescue-models.js?v=16';
@@ -360,12 +360,12 @@ export function createMeadowDefense({stage,site,island,player,camera,playLine,ca
     }else notify(robot.hp?`${TK501_NAME} · ${robot.hp} / ${greenBug.maxHp}`:`${TK501_NAME} отключён · ${defeated()} / 5`,1600);
     display(reduceMotion);changed();
   }
-  function attack(withTool=false,amount=UNARMED_DAMAGE,contact){
+  function attack(withTool=false,amount=UNARMED_DAMAGE,contact,reach){
     if(!models || state.phase!=='fight' || state.time-lastHit<.25)return false;
     let nearest=-1,range=withTool?Infinity:3.2;
     models.drones.forEach(({body},i)=>{
       const p=body.position;
-      if(!state.robots[i].hp || (withTool && !inWandArc(player.position,player.rotation.y,p)))return;
+      if(!state.robots[i].hp || (withTool && !inWandArc(player.position,player.rotation.y,p,reach)))return;
       const d=Math.hypot(p.x-player.position.x,p.z-player.position.z);
       if(Math.abs(p.y-player.position.y-1)<1.8 && d<range){nearest=i;range=d}
     });

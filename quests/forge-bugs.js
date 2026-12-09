@@ -1,6 +1,6 @@
 import { workshopModels } from '../world/repair-models.js?v=9';
 import { createBugEncounter } from '../world/bug-encounter.js?v=6';
-import { inWandArc } from './workshop.js?v=24';
+import { inWandArc } from './workshop.js?v=29';
 import { orangeBug, UNARMED_DAMAGE } from '../catalog/bugs.js';
 import { STAFF_ATTACK } from '../catalog/pulse-staff.js';
 import { diagnostics } from './forge-tasks.js?v=3';
@@ -35,14 +35,14 @@ export function createForgeBugs({scene,geometry,player,camera,state,dialog,pause
       }
     });
   }
-  function nearBug(stopped, wand=false) {
-    let best=-1, distance=stopped?2.6:3.2;
+  function nearBug(stopped, wand=false,reach) {
+    let best=-1, distance=stopped?2.6:wand?Infinity:3.2;
     if(player.position.y>=2.2)return best;
     bugs.forEach(({g},i)=>{
       const dx=g.position.x-player.position.x,dz=g.position.z-player.position.z;
       const d=Math.hypot(dx,dz);
       if(!g.visible || (state.bugs[i].hp===0)!==stopped || d>=distance)return;
-      if(wand && !inWandArc(player.position,player.rotation.y,g.position))return;
+      if(wand && !inWandArc(player.position,player.rotation.y,g.position,reach))return;
       best=i;distance=d;
     });
     return best;
@@ -79,8 +79,8 @@ export function createForgeBugs({scene,geometry,player,camera,state,dialog,pause
       openDiagnostic(dialog,state,i,pause,()=>{sync();changed()});
       return true;
     },
-    attack(wand=false,damage=UNARMED_DAMAGE,onContact){
-      const i=nearBug(false,wand);
+    attack(wand=false,damage=UNARMED_DAMAGE,onContact,reach){
+      const i=nearBug(false,wand,reach);
       if(i<0 || performance.now()-lastHit<250)return false;
       lastHit=performance.now();
       if(!wand)onHit();

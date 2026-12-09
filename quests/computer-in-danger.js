@@ -13,7 +13,7 @@ import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=5'
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
 import {cardRoof} from '../world/miner-card.js?v=4';
-import {inWandArc} from './workshop.js';
+import {inWandArc} from './workshop.js?v=29';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {DISK_CHEW_SECONDS,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=12';
@@ -242,12 +242,12 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     }
     changed();return true;
   }
-  function attack(tool=false,amount=1,contact){
+  function attack(tool=false,amount=1,contact,reach){
     if(state.clock-lastHit<.28)return false;
     let best=-1,min=Infinity;
     actors.forEach((a,i)=>{
       const p=a.root.position,d=p.distanceToSquared(player.position);
-      if(targetable(state.enemies[i]) && (tool?inWandArc(player.position,player.rotation.y,p):adjacentCells(player.position,p)) && Math.abs(player.position.y-p.y)<1.8 && d<min){best=i;min=d}
+      if(targetable(state.enemies[i]) && (tool?inWandArc(player.position,player.rotation.y,p,reach):adjacentCells(player.position,p)) && Math.abs(player.position.y-p.y)<1.8 && d<min){best=i;min=d}
     });
     if(best<0)return false;
     lastHit=state.clock;contact?.(actors[best].body);if(!tool)onPunch();return hit(best,amount);
