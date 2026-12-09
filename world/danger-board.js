@@ -1,4 +1,4 @@
-import {buildProcessorPackage} from './processor-socket.js?v=2';
+import {buildProcessorPackage} from './processor-socket.js?v=3';
 import {buildDowndraftCooler} from './processor-cooler.js?v=2';
 import {buildMinerCard} from './miner-card.js?v=4';
 import {loadDriveAtlas} from './hdd-surfaces.js';
@@ -97,7 +97,7 @@ export function buildDangerBoard({island,box,center}){
       drive=buildDamagedDrive(island,solid,center+x,z,loadDriveAtlas());
     }else if(n.id==='cpu'){
       const seatZ=z-.70;
-      const {lidY}=buildProcessorPackage(box,center+x,seatZ,.64);
+      const {lidY}=buildProcessorPackage(box,center+x,seatZ,.64,{exposePins:true});
       cpuRotor=buildDowndraftCooler(box,center+x,seatZ,lidY);
       const finish=new T.MeshStandardMaterial({vertexColors:true,roughness:.39,metalness:.28});
       // Front service bank stays visible below the fan when the virus lifts a tile.

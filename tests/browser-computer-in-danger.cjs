@@ -177,6 +177,23 @@ const {chromium}=require('playwright');
         },
         field(id){const obj=island.getObjectByName('board-'+id);computer.scriptHit(p=>p.distanceTo(obj.position)<.5,7,1,true);computer.tick(.04,true,false)},
         exit:()=>{player.position.set(stage.center+boardExit.x,0,boardExit.z)},
+        socketContacts(){
+          const lod=island.getObjectByName('cpu-socket-contacts');
+          const pins=lod.getObjectByName('cpu-copper-pins'),holes=lod.getObjectByName('cpu-pin-recesses');
+          const a=new THREE.Matrix4(),b=new THREE.Matrix4();
+          let aligned=pins.count===holes.count;
+          for(let i=0;i<pins.count;i++){
+            pins.getMatrixAt(i,a);holes.getMatrixAt(i,b);
+            aligned &&=a.elements[12]===b.elements[12] && a.elements[14]===b.elements[14]
+              && a.elements[13]-pins.geometry.parameters.height/2<b.elements[13];
+          }
+          const view=camera.clone();
+          function detail(distance){
+            lod.getWorldPosition(view.position);view.position.x+=distance;view.updateMatrixWorld();
+            lod.update(view);return pins.parent.visible;
+          }
+          return {count:pins.count,aligned,near:detail(4),far:detail(40),nearAgain:detail(4)};
+        },
         cpuCooling(dt,active,reduced){
           computer.tick(dt,active,reduced);
           const cooler=island.getObjectByName('cpu-top-flow-cooler');
@@ -388,6 +405,8 @@ const {chromium}=require('playwright');
     assert.equal((await frame(.15)).copy,false);
     const still=await frame(0,true);
     assert.equal((await frame(.15,true)).joint,still.joint);
+    assert.deepEqual(await page.evaluate(()=>boardTest.socketContacts()),
+      {count:348,aligned:true,near:true,far:false,nearAgain:true});
     const cooling=(active,reduced)=>page.evaluate(([a,r])=>boardTest.cpuCooling(.1,a,r),[active,reduced]);
     const running=await cooling(true,false);
     assert.ok(running.clear,'all eight service tiles are accessible in front of the cooler');
