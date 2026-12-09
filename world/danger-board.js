@@ -1,4 +1,4 @@
-import {buildMinerCard} from './miner-card.js?v=3';
+import {buildMinerCard} from './miner-card.js?v=4';
 import * as T from '../vendor/three.module.js';
 import {nodes} from '../quests/board-defense.js';
 
