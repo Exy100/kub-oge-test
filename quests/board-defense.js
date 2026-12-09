@@ -88,8 +88,7 @@ export function restoreBoardParts(s){
   return s;
 }
 export function chipOffset(index){
-  const core=Math.floor(index/2);
-  return {x:(core%2?1.8:-1.8)+(index%2?.62:-.62),z:core<2?-1.35:1.35};
+  return {x:(index-3.5)*1.27,z:3};
 }
 // A disk thief closes on a file, takes one sector, carries it out to the edge and returns empty.
 export function track(enemy){
