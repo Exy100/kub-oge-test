@@ -86,21 +86,27 @@ const {chromium}=require('playwright');
     await page.evaluate(()=>trip.routeGate());await page.keyboard.press('KeyE');
     assert.equal((await page.evaluate(()=>trip.state())).stage,'island.meteor-meadow');
     await page.evaluate(()=>{trip.nearPilot(.95);trip.advance(1)});
-    for(const id of ['hello','board','stone','gate']){
+    for(const id of ['hello','board','amulet','gate']){
       await page.waitForFunction(id=>window.line?.src.endsWith('marya-home-'+id+'.mp3') && line.currentTime>0,id,{polling:50});
-      if(id==='stone')assert.match(await dialog.textContent(),/именно камень эффекта/);
+      if(id==='amulet')assert.match(await dialog.textContent(),/Попроси у Антивируса амулет/);
 
     }
     await dialog.waitFor({state:'hidden'});
     await page.evaluate(()=>trip.advance(2));assert.ok(!await dialog.isVisible());
     assert.ok((await page.evaluate(()=>trip.state())).gate);
-    await page.evaluate(()=>trip.routeGate());await page.keyboard.press('KeyE');
-    assert.equal((await page.evaluate(()=>trip.state())).stage,'island.meteor-meadow');
-    assert.equal((await page.evaluate(()=>trip.state())).story,'welcomed');
+    await page.keyboard.press('KeyE');
+    await dialog.getByRole('button',{name:'Напомни про амулет'}).click();
+    await page.waitForFunction(()=>line.src.endsWith('/marya-home-amulet.mp3') && line.currentTime>0,null,{polling:50});
+    assert.match(await dialog.textContent(),/Попроси у Антивируса амулет/);
+    await dialog.getByRole('button',{name:'Дальше'}).click();
+    await dialog.getByRole('button',{name:'В путь'}).click();
     const light=await page.evaluate(()=>trip.indicator());
     assert.ok(light.low>0 && light.high>light.low);
     assert.equal(light.loop,light.low);
     assert.equal(light.still[0],light.still[1]);
+    await page.evaluate(()=>trip.routeGate());await page.keyboard.press('KeyE');
+    assert.equal((await page.evaluate(()=>trip.state())).stage,'island.computer-in-danger');
+    assert.equal((await page.evaluate(()=>trip.state())).story,'welcomed');
     assert.deepEqual(errors,[]);
     console.log('PASS: collect all prizes, master farewell, manual boarding, return flight, proximity greeting, four voiced lines and repaired gate');
   } finally {await browser?.close();server.kill()}

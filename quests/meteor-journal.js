@@ -42,7 +42,7 @@ export function createMeteorJournal({stage,fracture,journal,player,pause,changed
   let greetedNearby=false;
   function brief(){
     if(stage.defense?.phase==='won' && order.returnTrip==='landed')return 'Марья ждёт у метеорита. Подойди к ней на одну клетку.';
-    if(stage.defense?.phase==='won' && order.returnTrip==='welcomed')return 'Марья починила врата у дуба. Следующий путь ведёт на Поле платы.';
+    if(stage.defense?.phase==='won' && order.returnTrip==='welcomed')return 'Марья починила врата у дуба. Пройди через них в локацию «Компьютер в опасности».';
     if(stage.defense?.phase==='won')return order.finished?'Метеорит под защитой. Марья остаётся на поляне.':order.received?'Корабль Марьи доставит тебя к Мастеру Икс. Поговори с ней о вылете.':'Поговори с Марьей у метеорита и забери образцы.';
     if(stage.defense?.phase==='fight')return `Помоги Марье отключить пять роботов ${TK501_NAME}.`;
     if(stage.defense?.phase==='arrival')return 'Прикрой высадку инженера у метеорита.';

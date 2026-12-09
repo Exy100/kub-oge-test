@@ -1,0 +1,256 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {spawn}=require('node:child_process');
+const {chromium}=require('playwright');
+
+(async()=>{
+  const root=path.resolve(__dirname,'..');
+  const server=spawn('python3',['-m','http.server','8592','--bind','127.0.0.1'],{cwd:root,stdio:'ignore'});
+  let browser;
+  try{
+    browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+    const page=await browser.newPage({viewport:{width:1100,height:760}});
+    page.setDefaultTimeout(12000);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('console',m=>{if(/Shader Error|VALIDATE_STATUS/.test(m.text()))errors.push(m.text())});
+    await page.addInitScript(()=>{
+      requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27');
+      const play=HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play=function(){
+        if(this.src.endsWith('/gpu-coolers.wav')){
+          window.fanClip=this;
+          if(!window.fanAttempts++)return Promise.reject(new DOMException('Gesture required','NotAllowedError'));
+        }
+        return play.call(this);
+      };
+      window.fanAttempts=0;
+    });
+    await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
+      window.boardTest={
+        full(value){const add=this.add??=bag.add;bag.add=value?item=>item.id==='key.computer-in-danger'?false:add(item):add},
+        go:()=>goToIsland(dangerIndex), id:()=>stage.locationId,
+        at(x,z){player.position.set(stage.center+x,0,z);island.updateMatrixWorld(true);computer?.tick(.04,true,true)},
+        state:()=>stage.board,bag:()=>bag.items(), unlocked:()=>stage.unlocked,
+        reachable(targets){
+          const queue=[[0,38]],seen=new Set(['0,38']);
+          const limits={x:[stage.center-stage.walkHalfWidth,stage.center+stage.walkHalfWidth],z:[-stage.walkHalfDepth,stage.walkHalfDepth]};
+          for(let head=0;head<queue.length;head++){
+            const [x,z]=queue[head];
+            for(const [vx,vz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+              const next=[x+vx,z+vz],key=next.join(',');
+              if(seen.has(key))continue;
+              const p={x:stage.center+x,y:0,z};
+              movePlayer(p,createPhysicsState(),{dt:.1,vx:vx*10,vz:vz*10,limits,jump:false},solids);
+              if(Math.abs(p.x-stage.center-next[0])>.001 || Math.abs(p.z-next[1])>.001)continue;
+              seen.add(key);queue.push(next);
+            }
+          }
+          return targets.every(t=>seen.has(t.join(',')));
+        },
+        parts(seconds=0){
+          for(let i=0;i<Math.round(seconds*10);i++)computer.tick(.1,true,false);
+          computer.tick(0,true,true);
+          const count=name=>island.getObjectsByProperty('name',name).filter(o=>o.visible).length;
+          const stack=island.getObjectByName('hdd-platter-sectors'),matrix=new THREE.Matrix4(),levels=new Set();
+          for(let i=0;i<stack.count;i++){stack.getMatrixAt(i,matrix);levels.add(matrix.elements[13].toFixed(3))}
+          const base=island.getObjectByName('hdd-baseplate').scale;
+          return {width:base.x,depth:base.z,covers:count('hdd-actuator-cover'),panels:island.getObjectByName('hdd-case-panels').count,disk:stack.count,levels:levels.size,cpu:count('cpu-die-tile'),crabY:island.getObjectByName('board-antivirus').position.y};
+        },
+        pauseTime(){const before=stage.board.clock;computer.tick(10,false,true);return stage.board.clock-before},
+        bolt(id){
+          const body=island.getObjectByName('board-'+id);
+          body.updateWorldMatrix(true,true);
+          const point=new THREE.Box3().setFromObject(body.children[0]).getCenter(new THREE.Vector3());
+          const from=point.clone();from.z+=2;
+          return computer.pulseHit(new THREE.Raycaster(from,new THREE.Vector3(0,0,-1),0,8),true);
+        },
+        thermalPose(){
+          const card=island.getObjectByName('gpu-shroud'),snail=island.getObjectByName('board-miner');
+          return {roof:card.position.y+card.scale.y/2,feet:snail.position.y,plugged:island.getObjectByName('miner-lead').visible};
+        },
+        loadAt(time,reduced=false){
+          const e=stage.board.enemies.find(e=>e.id==='miner');e.clock=time;
+          computer.tick(0,true,reduced);
+          return {sparks:island.getObjectByName('gpu-socket-sparks').visible,
+            heat:island.getObjectByName('gpu-thermal-arcs').material.color.r,
+            shell:island.getObjectByName('miner-shell-hinge').rotation.x,
+            fans:island.getObjectsByProperty('name','gpu-impeller').map(v=>v.parent.rotation.z)};
+        },
+        rotorStep(hold){
+          const e=stage.board.enemies.find(e=>e.id==='miner');
+          const rotors=island.getObjectsByProperty('name','gpu-impeller').map(obj=>obj.parent);
+          e.clock=3.6*.71;e.hold=hold;
+          const before=rotors.map(rotor=>rotor.rotation.z);
+          for(let i=0;i<8;i++)computer.tick(.04,true,false);
+          return rotors.map((rotor,i)=>rotor.rotation.z-before[i]);
+        },
+        atlasReady(){
+          let ready=false;
+          island.traverse(obj=>{
+            const image=Array.isArray(obj.material) && obj.material[0].map?.image;
+            if(image?.naturalWidth===1024 && image.src?.includes('/gpu/shroud.webp'))ready=true;
+          });
+          return ready;
+        },
+        overheat(){
+          stage.board.enemies.find(e=>e.id==='miner').hold=0;
+          stage.board.temperature=119.999;
+          computer.tick(.1,true,true);
+          return this.thermalPose();
+        },
+        climbAndStrike(){
+          const card=island.getObjectByName('gpu-shroud'),origin=card.position;
+          player.position.set(origin.x-4.8,0,origin.z+4.5);
+          const physics=createPhysicsState(),limits={x:[stage.center-54,stage.center+54],z:[-44,44]};
+          function jumpTo(x,z){
+            for(let f=0;f<60;f++){
+              const vx=THREE.MathUtils.clamp((origin.x+x-player.position.x)*60,-4,4);
+              const vz=THREE.MathUtils.clamp((origin.z+z-player.position.z)*60,-4,4);
+              movePlayer(player.position,physics,{dt:1/60,vx,vz,limits,jump:f===0},solids);
+            }
+          }
+          jumpTo(-4.8,2.1);jumpTo(-4.8,.25);jumpTo(-4.05,0);jumpTo(-2.20,.1);
+          const roof=origin.y+card.scale.y/2,reachable=physics.grounded && Math.abs(player.position.y-roof)<.001;
+          player.rotation.y=-Math.PI/2;
+          return reachable && computer.attack(true,2);
+        },
+        field(id){const obj=island.getObjectByName('board-'+id);computer.scriptHit(p=>p.distanceTo(obj.position)<.5,7,1,true);computer.tick(.04,true,false)},
+        exit:()=>{player.position.set(stage.center+boardExit.x,0,boardExit.z)},
+        overview(){
+          const view=new THREE.OrthographicCamera(-70,70,53,-53,.1,500);
+          view.position.set(stage.center+52,98,116);view.lookAt(stage.center,0,0);
+          const out=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true});
+          out.setSize(800,606);const photo=new THREE.Scene();
+          photo.add(new THREE.HemisphereLight(0xfff6de,0x7e9195,2.0));const light=new THREE.DirectionalLight(0xffeaca,2.5);light.position.set(-12,32,10);photo.add(light);
+          // Reparent briefly so the atlas tile contains only the island with alpha.
+          photo.add(island);out.render(photo,view);scene.add(island);const png=out.domElement.toDataURL();out.dispose();return png;
+        }
+      };
+    `}));
+    await page.goto('http://127.0.0.1:8592/game.html');await page.locator('#play').click();
+    await page.evaluate(()=>{boardTest.go();boardTest.at(0,36)});
+    await page.waitForFunction(()=>boardTest.atlasReady());
+    assert.equal(await page.evaluate(()=>boardTest.pauseTime()),0);
+    const drive=await page.evaluate(()=>boardTest.parts());
+    assert.equal(drive.width,22.5);assert.ok(Math.abs(drive.depth-15.075)<.001);
+    assert.equal(drive.panels,48);assert.equal(drive.covers,2);
+    if(process.env.BOARD_OVERVIEW){
+      const png=await page.evaluate(()=>boardTest.overview());
+      fs.writeFileSync(process.env.BOARD_OVERVIEW,Buffer.from(png.split(',')[1],'base64'));
+    }
+    await page.keyboard.press('KeyE');
+    const dialog=page.locator('#workshop-dialog');
+    await dialog.locator('.board-schematic').evaluate(img=>img.decode());
+    await dialog.getByRole('button',{name:'Видеокарта',exact:true}).click();
+    assert.match(await page.locator('#quest-action').innerText(),/Видеокарта/);
+    assert.equal(await page.evaluate(()=>window.fanAttempts),0);
+    await page.evaluate(()=>boardTest.at(38,-22));
+    await page.evaluate(()=>boardTest.at(38,-22));
+    assert.equal(await page.evaluate(()=>window.fanAttempts),1,'wait for a gesture after denied autoplay');
+    await page.keyboard.press('Shift');
+    await page.waitForFunction(()=>fanClip.currentTime>0 && !fanClip.paused,null,{polling:50});
+    assert.ok(await page.evaluate(()=>fanClip.loop && fanClip.duration===8));
+    await page.evaluate(()=>{fanClip.currentTime=7.95});
+    await page.waitForFunction(()=>!fanClip.paused && fanClip.currentTime<.6,null,{polling:40});
+    const nearVolume=await page.evaluate(()=>fanClip.volume);
+    await page.evaluate(()=>boardTest.at(46,-27));
+    assert.ok(await page.evaluate(()=>fanClip.volume)<nearVolume);
+    await page.evaluate(()=>boardTest.at(0,36));
+    assert.ok(await page.evaluate(()=>fanClip.paused));
+    await page.evaluate(()=>boardTest.at(38,-22));
+    await page.evaluate(()=>boardTest.pauseTime());
+    assert.ok(await page.evaluate(()=>fanClip.paused));
+    await page.evaluate(()=>boardTest.at(38,-22));
+    await page.keyboard.press('KeyE');assert.match(await dialog.innerText(),/Сначала отключи угрозы/);
+    await page.keyboard.press('Escape');
+    const {nodes,threats}=await import('../quests/board-defense.js');
+    const {serviceTasks}=await import('../quests/board-service-tasks.js');
+    const windup=await page.evaluate(()=>boardTest.loadAt(3.6*.28));
+    const push=await page.evaluate(()=>boardTest.loadAt(3.6*.44));
+    const peak=await page.evaluate(()=>boardTest.loadAt(3.6*.71));
+    assert.ok(windup.shell<0 && push.shell>0 && !push.sparks && peak.sparks);
+    assert.ok(peak.heat>windup.heat+.55);
+    const quiet=await page.evaluate(()=>boardTest.loadAt(3.6*.71,true));
+    assert.ok(!quiet.sparks && quiet.shell===0 && quiet.heat<peak.heat);
+    const fast=await page.evaluate(()=>boardTest.rotorStep(0));
+    const fastPitch=await page.evaluate(()=>fanClip.playbackRate);
+    const slowing=await page.evaluate(()=>boardTest.rotorStep(2));
+    const idle=await page.evaluate(()=>boardTest.rotorStep(2));
+    assert.equal(fast.length,2);assert.ok(fast[0]*fast[1]<0,'the two motors counter-rotate');
+    fast.forEach((v,i)=>assert.ok(Math.abs(v)>Math.abs(slowing[i]) && Math.abs(slowing[i])>Math.abs(idle[i]) && idle[i]!==0));
+    assert.ok(await page.evaluate(()=>fanClip.playbackRate)<fastPitch);
+    const intact=await page.evaluate(()=>boardTest.thermalPose());
+    assert.ok(intact.plugged && Math.abs(intact.roof-intact.feet)<.001);
+    await page.evaluate(()=>boardTest.field('miner'));
+    const held=await page.evaluate(()=>boardTest.loadAt(3.6*.71));
+    assert.ok(!held.sparks && held.heat<peak.heat);
+    assert.ok(await page.evaluate(()=>boardTest.climbAndStrike()),'jump from the board onto the GPU and land a melee hit');
+    const miner=(await page.evaluate(()=>boardTest.state())).enemies[4];
+    assert.equal(miner.hp,7);assert.ok(miner.hold>6);
+    assert.ok(await page.evaluate(points=>boardTest.reachable(points),[
+      [-4,38],[40,-37],...nodes.map(n=>[n.x+5,n.z+(n.id==='disk'?11:6)])
+    ]),'every console and both portals are walkable from the entrance');
+    const collapsed=await page.evaluate(()=>boardTest.overheat());
+    assert.ok(await page.evaluate(()=>fanClip.paused),'a broken card makes no fan noise');
+    assert.ok(collapsed.roof<intact.roof && Math.abs(collapsed.roof-collapsed.feet)<.001 && !collapsed.plugged);
+    const bitten=await page.evaluate(()=>boardTest.parts(8));
+    assert.ok(bitten.panels>0 && bitten.panels<48);assert.equal(bitten.panels,bitten.disk);
+    const damaged=await page.evaluate(()=>boardTest.parts(292));
+    assert.equal(damaged.covers,0);assert.equal(damaged.panels,0);assert.equal(damaged.disk,0);assert.equal(damaged.cpu,0);
+    for(const [id] of threats){
+      for(let n=0;n<5;n++)await page.evaluate(id=>boardTest.bolt(id),id);
+    }
+    assert.deepEqual((await page.evaluate(()=>boardTest.state())).enemies.filter(e=>e.hp>0).map(e=>[e.id,e.hp]),[]);
+    await page.evaluate(()=>boardTest.full(true));
+    for(const n of nodes){
+      await page.evaluate(n=>boardTest.at(n.x+5,n.z+(n.id==='disk'?11:5)),n);await page.keyboard.press('KeyE');
+      const cards=serviceTasks[n.id].cards;
+      await dialog.getByRole('button',{name:cards[1],exact:true}).click();
+      assert.match(await dialog.innerText(),/пока не проходит/);
+      for(const label of cards)await dialog.getByRole('button',{name:label,exact:true}).click();
+      await dialog.getByRole('button',{name:n.answers[(n.correct+1)%3],exact:true}).click();
+      assert.match(await dialog.innerText(),/Проверка не прошла/);
+      await dialog.getByRole('button',{name:n.answers[n.correct],exact:true}).click();
+      assert.ok(!await dialog.isVisible());
+      if(n.id==='gpu'){
+        await page.evaluate(()=>boardTest.at(38,-22));
+        await page.waitForFunction(()=>!fanClip.paused && fanClip.currentTime>0,null,{polling:50});
+        await page.keyboard.press('KeyE');
+        assert.match(await dialog.innerText(),/Узел работает/);
+        assert.doesNotMatch(await dialog.innerText(),/подключился|развалилась/);
+        await page.keyboard.press('Escape');
+      }
+    }
+    const restored=await page.evaluate(()=>boardTest.parts());
+    assert.equal(restored.covers,2);assert.equal(restored.panels,48);assert.equal(restored.disk,48);assert.equal(restored.levels,4);assert.equal(restored.cpu,8);
+    assert.ok(restored.crabY>damaged.crabY+.45);
+    assert.equal((await page.evaluate(()=>boardTest.thermalPose())).roof,intact.roof);
+    assert.ok(!await page.evaluate(()=>boardTest.unlocked()),'the key can be claimed later when a slot is free');
+    await page.evaluate(()=>boardTest.full(false));await page.keyboard.press('KeyE');
+    assert.ok(await page.evaluate(()=>boardTest.unlocked()));
+    const key=(await page.evaluate(()=>boardTest.bag())).find(i=>i.kind==='key');assert.equal(key.quantity,1);
+    await page.evaluate(()=>boardTest.exit());await page.keyboard.press('KeyE');
+    assert.equal(await page.evaluate(()=>boardTest.id()),'island.three-arches');
+    assert.ok(await page.evaluate(()=>fanClip.paused && !fanClip.hasAttribute('src')));
+    await page.evaluate(()=>boardTest.at(6,6));await page.keyboard.press('KeyE');
+    assert.equal(await page.evaluate(()=>boardTest.id()),'island.computer-in-danger');
+    assert.equal((await page.evaluate(()=>boardTest.state())).fixed.length,8);
+    await page.keyboard.press('KeyB');
+    await page.locator('[data-item="key.computer-in-danger"] img').evaluate(i=>i.decode());
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('KeyM');
+    const atlas=page.locator('#world-atlas');
+    assert.equal(await atlas.locator('.atlas-name').textContent(),'Компьютер в опасности');
+    assert.match(await atlas.locator('.atlas-exits').textContent(),/Остров трёх арок/);
+    await page.keyboard.press('Escape');
+    await page.locator('#reset').click();await page.locator('#restart-confirm').click();
+    assert.deepEqual((await page.evaluate(()=>boardTest.state())).fixed,[]);
+    assert.ok(!await page.evaluate(()=>boardTest.unlocked()));
+    await page.evaluate(()=>boardTest.at(-4,38));await page.keyboard.press('KeyE');
+    assert.equal(await page.evaluate(()=>boardTest.id()),'island.meteor-meadow');
+    assert.deepEqual(errors,[]);
+    console.log('PASS board combat, component diagnostics, recovery, key, exit and return');
+  }finally{await browser?.close();server.kill()}
+})().catch(e=>{console.error(e);process.exitCode=1});

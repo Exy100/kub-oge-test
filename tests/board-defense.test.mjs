@@ -1,0 +1,120 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createBoardState,stepBoard,restoreBoardParts,chipOffset,track,targetable,returnSector,damageEnemy,nodes,diagnose} from '../quests/board-defense.js';
+import {serviceTasks,submitCard} from '../quests/board-service-tasks.js';
+import {createStage} from '../progression.js';
+import {LOCATIONS} from '../locations/index.js';
+const run=(state,seconds)=>{for(let i=0;i<seconds*10;i++)stepBoard(state,.1,()=>.99)};
+test('GPU starts at 49, pauses under capture, breaks at 17 active minutes and can be recovered',()=>{
+  const s=createBoardState(),miner=s.enemies.find(e=>e.id==='miner');
+  miner.hold=7;run(s,7);assert.ok(Math.abs(s.temperature-49)<1e-7);
+  run(s,1019);assert.ok(!s.broken && s.temperature>119);run(s,1);
+  assert.equal(s.temperature,120);assert.ok(s.broken);
+  const gpu=nodes.find(n=>n.id==='gpu');assert.equal(diagnose(s,gpu,1),'occupied');
+  damageEnemy(miner,10);
+  assert.equal(diagnose(s,gpu,1),'trace');
+  for(let i=0;i<serviceTasks.gpu.cards.length;i++)submitCard(s,'gpu',i);
+  assert.equal(diagnose(s,gpu,1),'fixed');assert.equal(s.temperature,49);assert.ok(!s.broken);
+  run(s,100);assert.equal(s.temperature,49);
+});
+test('disk theft carries one sector out, drops it, and a crab capture requires a matching cell and a 10% roll',()=>{
+  const s=createBoardState(),virus=s.enemies[0];
+  run(s,4);assert.ok(virus.carrying);const source=track(virus);run(s,7.1);assert.ok(!virus.carrying);assert.ok(track(virus).z-source.z>8);
+  function capture(cell,roll){
+    const state=createBoardState();state.crabTime=9.98;
+    const seq=[cell,roll];stepBoard(state,.04,()=>seq.shift());return state.enemies[0].hp;
+  }
+  assert.equal(capture(0,.099),0);assert.equal(capture(0,.1),10);assert.equal(capture(.91,0),10);
+});
+test('component checks support mistakes, retries, any service order and a depleted disk',()=>{
+  const s=createBoardState();run(s,400);assert.equal(s.sectors,0);
+  s.enemies.forEach(e=>{e.clock=0;damageEnemy(e,10)});
+  for(const n of [...nodes].reverse()){
+    assert.ok(!submitCard(s,n.id,1));
+    serviceTasks[n.id].cards.forEach((_,i)=>assert.ok(submitCard(s,n.id,i)));
+    assert.equal(diagnose(s,n,(n.correct+1)%3),'retry');
+    assert.equal(diagnose(s,n,n.correct),'fixed');assert.equal(diagnose(s,n,n.correct),'done');
+  }
+  assert.equal(s.fixed.length,8);assert.equal(s.sectors,48);
+});
+test('ghost hides for five seconds, all patrols fit the expanded island',()=>{
+  const s=createBoardState(),ghost=s.enemies.find(e=>e.id==='ghost');
+  ghost.clock=9.99;assert.ok(targetable(ghost));ghost.clock=10;assert.ok(!damageEnemy(ghost,2));ghost.clock=15;assert.ok(damageEnemy(ghost,2));
+  const stage=createStage(LOCATIONS.findIndex(l=>l.id==='island.computer-in-danger'));
+  for(let i=0;i<360;i++){
+    for(const e of s.enemies){const p=track(e);assert.ok(Math.abs(p.x)<stage.walkHalfWidth && Math.abs(p.z)<stage.walkHalfDepth)}
+    stepBoard(s,.1,()=>.5);
+  }
+});
+
+test('a recovered stolen sector is credited only once and a RAM diagnosis revives all banks',()=>{
+  const s=createBoardState(),thief=s.enemies[0];run(s,4);const damaged=s.sectors;
+  assert.ok(damageEnemy(thief,10));returnSector(s,thief);returnSector(s,thief);assert.equal(s.sectors,damaged+1);
+  run(s,50);assert.equal(s.ramBanks,0);
+  const ghost=s.enemies.find(e=>e.id==='ghost');ghost.clock=0;damageEnemy(ghost,10);
+  const ram=nodes.find(n=>n.id==='ram');
+  serviceTasks.ram.cards.forEach((_,i)=>submitCard(s,'ram',i));diagnose(s,ram,ram.correct);
+  assert.equal(s.ramBanks,3);
+});
+
+test('CPU theft happens on the tile, pauses under capture and returns only an intercepted block',()=>{
+  const s=createBoardState(),cpu=nodes.find(n=>n.id==='cpu'),e=s.enemies.find(e=>e.id==='cpu-virus');
+  run(s,5.8);assert.equal(s.cpuChips,8);
+  e.hold=2;run(s,2);assert.equal(s.cpuChips,8);
+  run(s,.4);assert.equal(s.cpuChips,7);assert.ok(e.carrying);
+  const slot=chipOffset(7),p=track(e);
+  assert.equal(p.x,cpu.x+slot.x);assert.equal(p.z,cpu.z+slot.z);
+  run(s,6);assert.ok(!e.carrying && track(e).z-p.z>6);
+  returnSector(s,e);assert.equal(s.cpuChips,7);
+  run(s,12);assert.ok(e.carrying);assert.equal(s.cpuChips,6);
+  const disk=s.sectors;
+  damageEnemy(e,10);returnSector(s,e);returnSector(s,e);
+  assert.equal(s.cpuChips,7);assert.equal(s.sectors,disk);
+  serviceTasks.cpu.cards.forEach((_,i)=>submitCard(s,'cpu',i));
+  assert.equal(diagnose(s,cpu,cpu.correct),'fixed');assert.equal(s.cpuChips,8);
+});
+
+test('older boards keep their disk damage and completed CPU repair when reopened',()=>{
+  const s=createBoardState();s.enemies.pop();delete s.cpuChips;delete s.lostSectors;s.sectors=3;s.fixed.push('cpu');
+  restoreBoardParts(s);restoreBoardParts(s);
+  assert.equal(s.enemies.filter(e=>e.id==='cpu-virus').length,1);
+  run(s,8);assert.equal(s.cpuChips,8);assert.equal(s.enemies.at(-1).hp,0);
+});
+
+test('intercepting one disk carrier returns its own wedge even after another sector was lost',()=>{
+  const s=createBoardState(),virus=s.enemies[0];
+  run(s,4);const held=virus.sector;run(s,3);
+  const other=s.lostSectors.filter(index=>index!==held);assert.ok(other.length);
+  returnSector(s,virus);assert.deepEqual(s.lostSectors,other);assert.equal(s.sectors,48-other.length);
+});
+
+test('the drive has four independently stealable layers, with an intercepted block restored to its own layer',()=>{
+  const s=createBoardState(),thief=s.enemies[0],taken=[];
+  for(const enemy of s.enemies)if(enemy!==thief)enemy.hp=0;
+  const steal=()=>{thief.clock=2.95;stepBoard(s,.1,()=>.99);return thief.sector};
+  for(let i=0;i<48;i++){
+    const id=steal();
+    assert.equal(Math.floor(id/12),Math.floor(i/12));
+    if(i===25){
+      returnSector(s,thief);assert.ok(!s.lostSectors.includes(id));
+      assert.equal(steal(),id);
+    }
+    taken.push(id);
+    thief.clock=10.95;stepBoard(s,.1,()=>.99);
+  }
+  assert.equal(new Set(taken).size,48);assert.equal(s.sectors,0);
+  steal();assert.ok(!thief.carrying);
+});
+
+test('migration preserves the damage proportion, carried sector and repaired legacy drives',()=>{
+  const s=createBoardState(),carrier=s.enemies[0];
+  s.sectors=10;s.lostSectors=[8,3];carrier.carrying=true;carrier.sector=8;
+  restoreBoardParts(s);restoreBoardParts(s);
+  assert.equal(s.sectors,40);assert.equal(s.lostSectors.length,8);
+  returnSector(s,carrier);assert.equal(s.sectors,41);assert.ok(s.lostSectors.includes(20));
+  for(const remaining of [0,12]){
+    const legacy=createBoardState();legacy.sectors=remaining;delete legacy.lostSectors;
+    if(remaining===12)legacy.fixed.push('disk');
+    restoreBoardParts(legacy);assert.equal(legacy.sectors,remaining*4);
+  }
+});
