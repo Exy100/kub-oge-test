@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createBoardState,stepBoard,restoreBoardParts,chipOffset,track,targetable,returnSector,damageEnemy,nodes,diagnose} from '../quests/board-defense.js';
+import {createBoardState,stepBoard,restoreBoardParts,chipOffset,track,targetable,returnSector,damageEnemy,nodes,threats,diagnose} from '../quests/board-defense.js';
 import {serviceTasks,submitCard} from '../quests/board-service-tasks.js';
 import {createStage} from '../progression.js';
 import {LOCATIONS} from '../locations/index.js';
@@ -19,7 +19,7 @@ test('GPU starts at 49, pauses under capture, breaks at 17 active minutes and ca
 });
 test('disk theft carries one sector out, drops it, and a crab capture requires a matching cell and a 10% roll',()=>{
   const s=createBoardState(),virus=s.enemies[0];
-  run(s,4);assert.ok(virus.carrying);const source=track(virus);run(s,7.1);assert.ok(!virus.carrying);assert.ok(track(virus).z-source.z>8);
+  run(s,4);assert.ok(virus.carrying);const source=track(virus);run(s,9.1);assert.ok(!virus.carrying);assert.ok(track(virus).z-source.z>8);
   function capture(cell,roll){
     const state=createBoardState();state.crabTime=9.98;
     const seq=[cell,roll];stepBoard(state,.04,()=>seq.shift());return state.enemies[0].hp;
@@ -100,7 +100,7 @@ test('the drive has six independently stealable layers, with an intercepted bloc
       assert.equal(steal(),id);
     }
     taken.push(id);
-    thief.clock=10.95;stepBoard(s,.1,()=>.99);
+    thief.clock=12.95;stepBoard(s,.1,()=>.99);
   }
   assert.equal(new Set(taken).size,72);assert.equal(s.sectors,0);
   steal();assert.ok(!thief.carrying);
@@ -139,4 +139,37 @@ test('48-fragment saves preserve damage and carried IDs when upgraded to 72',()=
       assert.equal(s.sectors,73-lost.length);
     }
   }
+});
+
+test('each HDD attacker chews one fragment for ten active seconds and can be intercepted until the last instant',()=>{
+  for(const [id,at] of [['virus',3],['wiper',3],['cipher',3],['rootkit',6],['logger',20]]){
+    const s=createBoardState(),e=s.enemies.find(enemy=>enemy.id===id);
+    for(const enemy of s.enemies)if(enemy!==e)enemy.hp=0;
+    // Leave exactly one fragment, so the rootkit cannot take another at the deadline.
+    s.lostSectors=Array.from({length:71},(_,i)=>i);s.sectors=1;e.clock=at-.25;
+    stepBoard(s,.25,()=>.99);
+    assert.equal(e.chewUntil,at+10,id);assert.equal(e.sector,71,id);assert.equal(s.sectors,0,id);
+    e.hold=2;
+    stepBoard(s,2,()=>.99);assert.equal(e.clock,at,id);
+    stepBoard(s,9.99,()=>.99);assert.ok(e.carrying,id);
+    const saved=restoreBoardParts(JSON.parse(JSON.stringify(s)));
+    const caught=saved.enemies.find(enemy=>enemy.id===id);
+    returnSector(saved,caught);returnSector(saved,caught);
+    assert.equal(saved.sectors,1,id);assert.ok(!saved.lostSectors.includes(71),id);
+    stepBoard(s,.011,()=>.99);
+    assert.ok(!e.carrying,id);assert.equal(e.sector,null,id);
+    returnSector(s,e);assert.equal(s.sectors,0,id);
+  }
+});
+
+test('a legacy thief resumes the chew in progress and a repaired disk clears remote bites',()=>{
+  const s=createBoardState(),virus=s.enemies[0];
+  virus.carrying=true;virus.clock=8;virus.sector=0;s.lostSectors=[0];s.sectors=71;
+  restoreBoardParts(s);assert.equal(virus.chewUntil,13);
+  const root=s.enemies.find(enemy=>enemy.id==='rootkit');root.clock=5.9;
+  stepBoard(s,.2,()=>.99);assert.ok(root.carrying);
+  for(const [i,entry] of threats.entries())if(entry[2]==='disk')s.enemies[i].hp=0;
+  const disk=nodes[0];serviceTasks.disk.cards.forEach((_,i)=>submitCard(s,'disk',i));
+  assert.equal(diagnose(s,disk,disk.correct),'fixed');
+  assert.equal(s.sectors,72);assert.ok(!root.carrying);assert.equal(root.sector,null);
 });

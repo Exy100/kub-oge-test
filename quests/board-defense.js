@@ -34,6 +34,12 @@ export const threats=[
   ['worm','Червь','net',0x4dc2b7],['rootkit','Руткит','bios',0x796091],['logger','Кейлогер','keys',0xf4b658],
   ['cpu-virus','Вирус процессора','cpu',0x75bd67],
 ];
+export const DISK_CHEW_SECONDS=10;
+const diskBites={
+  virus:{period:18,at:3,sector:8},wiper:{period:18,at:3,sector:9},cipher:{period:18,at:3,sector:10},
+  rootkit:{period:10,at:6,sector:6},logger:{period:20,at:0,sector:2},
+};
+export const bitesDisk=id=>Object.hasOwn(diskBites,id);
 export const BOARD_KEY='key.computer-in-danger';
 export const nodeFor=id=>nodes.find(n=>n.id===id);
 export function createBoardState(){
@@ -68,6 +74,13 @@ export function restoreBoardParts(s){
     }
     s.sectors=DRIVE_CAPACITY-s.lostSectors.length;
   }
+  for(const e of s.enemies){
+    if(bitesDisk(e.id) && e.carrying && e.chewUntil==null){
+      const {period,at}=diskBites[e.id];
+      const lastBite=at+Math.floor((e.clock-at)/period)*period;
+      e.chewUntil=lastBite+DISK_CHEW_SECONDS;
+    }
+  }
   if(!s.enemies.some(e=>e.id==='cpu-virus')){
     s.enemies.push({id:'cpu-virus',hp:s.fixed.includes('cpu')?0:10,clock:0,hold:0,resonant:false,carrying:false,cycles:0});
   }
@@ -89,7 +102,7 @@ export function track(enemy){
       y:Math.max(0,Math.min(1,(approach-.50)*3))*2.0};
   }
   if(i<3){
-    const outward=phase<3?0:phase<10?(phase-3)/7:phase<12?1:(18-phase)/6;
+    const outward=phase<3?0:phase<10?(phase-3)/7:phase<13?1:(18-phase)/5;
     x+=i-1+(i-1)*outward*5;z+=outward*11;
   }else if(enemy.id==='locker'){x+=4;z+=3}
   else if(enemy.id==='miner'){x-=1.35;z=n.z+.06}
@@ -116,13 +129,28 @@ function removeSector(s,preferred){
     if(!s.lostSectors.includes(slot)){s.lostSectors.push(slot);s.sectors--;return slot}
   }
 }
+function swallow(e){
+  e.carrying=false;e.sector=null;e.chewUntil=null;
+}
+function stepDiskBite(s,e,old){
+  const {period,at,sector}=diskBites[e.id];
+  const next=at+(Math.floor((old-at)/period)+1)*period;
+  for(let time=next;time<=e.clock;time+=period){
+    if(e.carrying && time>=e.chewUntil)swallow(e);
+    if(!e.carrying && s.sectors && !s.fixed.includes('disk')){
+      e.sector=removeSector(s,sector);
+      e.carrying=true;e.chewUntil=time+DISK_CHEW_SECONDS;
+    }
+  }
+  if(e.carrying && e.clock>=e.chewUntil)swallow(e);
+}
 export function returnSector(s,e){
   if(!e.carrying)return;
   if(e.id==='cpu-virus')s.cpuChips=Math.min(8,s.cpuChips+1);
   else{
     const index=s.lostSectors.indexOf(e.sector);
     if(index>=0){s.lostSectors.splice(index,1);s.sectors++}
-    e.sector=null;
+    swallow(e);
   }
   e.carrying=false;
 }
@@ -144,17 +172,11 @@ export function stepBoard(s,dt,random=Math.random){
       s.temperature=Math.min(120,s.temperature+active*71/1020);
       if(s.temperature>=120-1e-8){s.temperature=120;s.broken=true}
     }
-    if(['virus','cipher','wiper'].includes(e.id)){
-      if(Math.floor((old-3)/18)<Math.floor((e.clock-3)/18) && s.sectors){
-        e.sector=removeSector(s,{virus:8,wiper:9,cipher:10}[e.id]);e.carrying=true;
-      }
-      if(Math.floor((old-11)/18)<Math.floor((e.clock-11)/18))e.carrying=false;
-    }
+    if(bitesDisk(e.id))stepDiskBite(s,e,old);
     if(e.id==='ghost' && Math.floor((old-10)/15)<Math.floor((e.clock-10)/15))s.ramBanks=Math.max(0,s.ramBanks-1);
     const period={worm:7,rootkit:10,logger:20,locker:5}[e.id];
     if(period && Math.floor(old/period)<Math.floor(e.clock/period)){
       e.cycles++;
-      if(['rootkit','logger'].includes(e.id) && !s.fixed.includes('disk'))removeSector(s,e.id==='rootkit'?6:2);
     }
   }
   if(s.crabTime>=10){
@@ -171,7 +193,10 @@ export function diagnose(s,n,answer){
   if((s.traces[n.id]??0)<serviceTasks[n.id].cards.length)return 'trace';
   if(answer!==n.correct)return 'retry';
   s.fixed.push(n.id);
-  if(n.id==='disk'){s.sectors=DRIVE_CAPACITY;s.lostSectors=[]}
+  if(n.id==='disk'){
+    s.sectors=DRIVE_CAPACITY;s.lostSectors=[];
+    for(const e of s.enemies)if(bitesDisk(e.id) && e.carrying)swallow(e);
+  }
   if(n.id==='cpu')s.cpuChips=8;
   if(n.id==='ram')s.ramBanks=3;
   if(n.id==='gpu'){s.broken=false;s.temperature=49}

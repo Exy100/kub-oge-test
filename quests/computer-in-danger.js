@@ -3,8 +3,8 @@ import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 import {gpuCoolers} from '../audio/gpu-coolers.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=10';
-import {boardCreatures} from '../world/board-creatures.js?v=7';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=11';
+import {boardCreatures} from '../world/board-creatures.js?v=8';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=5';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -12,7 +12,7 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=8';
+import {DISK_CHEW_SECONDS,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=9';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
@@ -20,7 +20,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   const coolingSound=gpuCoolers();
   const snailFinish=minerFinish();
   const art=buildDangerBoard({island,box,center:cx}),creature=boardCreatures(island,snailFinish);
-  const actors=threats.map(([id,, ,color])=>creature(id,color,id==='cpu-virus'?art.cpuTiles[0]:null));
+  const actors=threats.map(([id,, ,color])=>creature(id,color,id==='cpu-virus'?art.cpuTiles[0]:null,bitesDisk(id)));
   const ghostFinishes=new Map();
   actors[5].body.traverse(obj=>{
     if(!obj.material)return;
@@ -79,7 +79,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   island.add(marker);
   let goal=state.goal??'disk',lastHud='',lastHit=-1,shove=null,intervals=state.enemies.map(e=>e.cycles);
   const bounds=new T.Box3(),size=new T.Vector3(),worldRotation=new T.Quaternion();
-  const hud=()=>`Секторы диска: ${state.sectors}/${DRIVE_CAPACITY} · CPU: ${state.cpuChips}/8 · GPU: ${Math.floor(state.temperature)}%`;
+  const hud=()=>`Секторы диска: ${state.sectors}/${DRIVE_CAPACITY}${state.sectors===0?' (диск разрушен)':''} · CPU: ${state.cpuChips}/8 · GPU: ${Math.floor(state.temperature)}%`;
   function brief(){
     if(stage.unlocked && !ownsAmulet())return 'Антивирус ждёт у пульта жёсткого диска. Забери амулет.';
     if(stage.unlocked)return 'Защитный ключ получен. Северо-восточные врата ведут на Остров трёх арок.';
@@ -139,7 +139,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     }
     if(state.fixed.includes(n.id)){line('Проверка пройдена. Узел работает.');return}
     if(n.id!=='gpu' || miner.hp && !state.broken)line(n.fault);
-    if(n.id==='disk')line('Исправных секторов: '+state.sectors+' из '+DRIVE_CAPACITY+'. Перехвати зловреда, пока он несёт блок, и сектор вернётся на диск.');
+    if(n.id==='disk')line('Исправных секторов: '+state.sectors+' из '+DRIVE_CAPACITY+'. Перехвати зловреда, пока он пережёвывает фрагмент, и сектор вернётся на диск.');
     if(n.id==='cpu')line('Целых блоков на четырёх ядрах: '+state.cpuChips+' из 8.');
     if(n.id==='ram')line('Банки памяти в сети: '+state.ramBanks+' из 3.');
     if(n.id==='gpu'){
@@ -248,7 +248,11 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
         const dash=Math.max(0,1-Math.abs(phase%10-6)/1.45);
         a.body.position.y+=Math.sin(dash*Math.PI)*4;
       }
-      a.parcel.visible=e.carrying || (id==='logger' && phase%20>4);
+      a.parcel.visible=e.carrying;
+      if(a.keyBuffer){
+        a.keyBuffer.visible=!e.carrying && phase%20>4;
+        a.keyBuffer.scale.y=.17+.045*(phase%20);
+      }
       if(id==='cpu-virus'){
         // Detach the visible tile from its socket, then draw it into the virus's hand.
         const age=phase%18-6;
@@ -263,16 +267,24 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
         }
         if(e.carrying && !reduced)a.parcel.scale.multiplyScalar(1-T.MathUtils.smoothstep(age,5.65,6));
       }
-      if(e.carrying && e.sector!=null){
-        const age=phase%18-3,origin=sectorOffset(e.sector);
-        tip.set(cx+disk.x+origin.x,art.drive.sectorY(e.sector),disk.z+origin.z);
-        a.body.worldToLocal(tip);
-        const pickup=reduced?0:1-T.MathUtils.smoothstep(age,0,.55);
-        a.parcel.position.set(.55,.79,.54).lerp(tip,pickup);
-        a.parcel.scale.set(.60,.23,.68);
-        if(!reduced)a.parcel.scale.multiplyScalar(1-T.MathUtils.smoothstep(age,7.65,8));
+      if(a.jaw){
+        a.jaw.visible=e.carrying;
+        if(e.carrying){
+          const age=DISK_CHEW_SECONDS-(e.chewUntil-phase);
+          const bite=reduced?0:(1-Math.cos(age*12))*.5;
+          a.jaw.rotation.x=.14+.52*bite;
+          a.parcel.position.set(0,a.jaw.position.y+.045-.05*bite,.88);
+          const pickup=reduced?0:1-T.MathUtils.smoothstep(age,0,.55);
+          if(pickup){
+            const origin=sectorOffset(e.sector);
+            tip.set(cx+disk.x+origin.x,art.drive.sectorY(e.sector),disk.z+origin.z);
+            a.body.worldToLocal(tip);a.parcel.position.lerp(tip,pickup);
+          }
+          const remaining=1-.82*T.MathUtils.smoothstep(age,0,DISK_CHEW_SECONDS);
+          a.parcel.rotation.z=.14*bite;
+          a.parcel.scale.set(.56,.20,.45).multiplyScalar(remaining);
+        }
       }
-      if(id==='logger' && a.parcel.visible)a.parcel.scale.y=.17+.045*(phase%20);
       a.fill.scale.x=e.hp/10;a.fill.position.x=(e.hp/10-1)/2;
       a.root.getWorldQuaternion(worldRotation);a.hp.quaternion.copy(worldRotation.invert()).multiply(camera.quaternion);
       a.lock(e.resonant?e.hold:0,reduced);

@@ -77,6 +77,21 @@ const {chromium}=require('playwright');
             disk:wedges.reduce((sum,w)=>sum+w.scale.y*6,0),cpu:count('cpu-die-tile'),
             crabY:island.getObjectByName('board-antivirus').position.y};
         },
+        mealFrames(){
+          const bites={virus:3,wiper:3,cipher:3,rootkit:6,logger:20};
+          const enemies=stage.board.enemies.filter(e=>Object.hasOwn(bites,e.id));
+          stage.board.crabTime=-20;
+          for(const e of enemies)e.clock=bites[e.id]-.125;
+          const frame=dt=>{
+            computer.tick(dt,true,false);
+            return enemies.map(e=>{
+              const body=island.getObjectByName('board-'+e.id);
+              const jaw=body.getObjectByName('disk-chewing-jaw'),piece=body.getObjectByName('disk-bite-fragment');
+              return {id:e.id,jaw:jaw.visible,angle:jaw.rotation.x,fragment:piece.visible,size:piece.scale.x,sector:e.sector};
+            });
+          };
+          return [frame(.125),frame(.25),frame(9.5),frame(.25)];
+        },
         pauseTime(){const before=stage.board.clock;computer.tick(10,false,true);return stage.board.clock-before},
         bolt(id){
           const body=island.getObjectByName('board-'+id);
@@ -291,6 +306,15 @@ const {chromium}=require('playwright');
     assert.ok(!await page.evaluate(()=>boardTest.unlocked()));
     await page.evaluate(()=>boardTest.at(-4,38));await page.keyboard.press('KeyE');
     assert.equal(await page.evaluate(()=>boardTest.id()),'island.meteor-meadow');
+    await page.evaluate(()=>boardTest.go());
+    const [start,bite,last,swallowed]=await page.evaluate(()=>boardTest.mealFrames());
+    assert.equal(start.length,5);
+    start.forEach((a,i)=>{
+      assert.ok(a.jaw && a.fragment && last[i].fragment,a.id);
+      assert.ok(bite[i].angle>a.angle && last[i].size<a.size,a.id);
+      if(a.id==='rootkit')assert.notEqual(swallowed[i].sector,a.sector);
+      else assert.ok(!swallowed[i].jaw && !swallowed[i].fragment,a.id);
+    });
     assert.deepEqual(errors,[]);
     console.log('PASS board combat, component diagnostics, recovery, key, exit and return');
   }finally{await browser?.close();server.kill()}
