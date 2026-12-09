@@ -93,7 +93,7 @@ test('CPU theft happens on the tile, pauses under capture and returns only an in
   run(s,.4);assert.equal(s.cpuChips,7);assert.ok(e.carrying);
   const slot=chipOffset(7),p=track(e);
   assert.equal(p.x,cpu.x+slot.x);assert.equal(p.z,cpu.z+slot.z);
-  run(s,6);assert.ok(!e.carrying && track(e).z-p.z>6);
+  run(s,6);assert.ok(!e.carrying && Math.hypot(track(e).x-p.x,track(e).z-p.z)>6);
   returnSector(s,e);assert.equal(s.cpuChips,7);
   run(s,12);assert.ok(e.carrying);assert.equal(s.cpuChips,6);
   const disk=s.sectors;

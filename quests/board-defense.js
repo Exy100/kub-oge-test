@@ -46,9 +46,9 @@ export const bitesDisk=id=>Object.hasOwn(diskBites,id);
 export const BOARD_KEY='key.computer-in-danger';
 export const nodeFor=id=>nodes.find(n=>n.id===id);
 const cpuRoutes={
-  'cpu-virus':{x:-3,z:10,nx:0,nz:1,first:7,clock:0},
-  'cpu-cutter':{x:-9,z:-1,nx:-1,nz:0,first:0,clock:12},
-  'cpu-borer':{x:9,z:-1,nx:1,nz:0,first:3,clock:5.5},
+  'cpu-virus':{x:11,z:2.8,nx:1,nz:0,first:7,clock:0},
+  'cpu-cutter':{x:-11,z:3,nx:-1,nz:0,first:0,clock:12},
+  'cpu-borer':{x:-1,z:11,nx:0,nz:1,first:3,clock:5.5},
 };
 export const eatsCpu=id=>Object.hasOwn(cpuRoutes,id);
 export const pushesPlayer=id=>id==='locker' || id==='cpu-guard';
@@ -101,18 +101,17 @@ export function restoreBoardParts(s){
   return s;
 }
 export function chipOffset(index){
-  const core=Math.floor(index/2);
-  return {x:(core%2?1.8:-1.8)+(index%2?.62:-.62),z:core<2?-1.35:1.35};
+  return {x:(index-3.5)*1.27,z:3};
 }
 // Feet reach each ledge before the body overlaps its vertical face. Dimensions
-// follow the CPU carrier (12 × 7.5), socket (8 × 6) and four core packages.
+// follow the carrier and the raised service bank in front of the cooler.
 function cpuFloor(x,z){
-  const ledge=(halfX,halfZ)=>{
-    const gap=Math.max(Math.abs(x)-halfX,Math.abs(z)-halfZ);
+  const ledge=(halfX,centerZ,halfZ)=>{
+    const gap=Math.max(Math.abs(x)-halfX,Math.abs(z-centerZ)-halfZ);
     const u=Math.max(0,Math.min(1,(1.22-gap)/.86));
     return u*u*(3-2*u);
   };
-  return .64*ledge(6,3.75)+.76*ledge(4,3)+.62*ledge(3.4,2.53);
+  return .64*ledge(6,0,3.75)+.90*ledge(5.25,3,.745)+.48*ledge(5.03,3,.70);
 }
 function cpuTrack(e,n){
   const r=cpuRoutes[e.id],t=e.clock%18;
@@ -132,9 +131,9 @@ function cpuTrack(e,n){
     const inbound=t<5.75,side=inbound?-2:2;
     const startX=r.x+side*r.nz,startZ=r.z-side*r.nx;
     const u=inbound?t/5.75:(12-t)/5.65,v=1-u;
-    // Quadratic control point keeps the turn tangent to the outside loop.
+    // Curve into the service row from the side lanes, clear of the fan.
     x=v*v*startX+2*u*v*(startX-4*r.nx)+u*u*slot.x;
-    z=v*v*startZ+2*u*v*(startZ-4*r.nz)+u*u*slot.z;
+    z=v*v*startZ+2*u*v*(r.nx?3:startZ-4*r.nz)+u*u*slot.z;
   }
   return {x:n.x+x,z:n.z+z,y:cpuFloor(x,z)};
 }
@@ -144,7 +143,7 @@ export function track(enemy){
   const t=enemy.clock, phase=t%18;
   let x=n.x,z=n.z+4.6;
   if(eatsCpu(enemy.id))return cpuTrack(enemy,n);
-  if(enemy.id==='cpu-guard')return {x:n.x+1.5,z:n.z+5.8};
+  if(enemy.id==='cpu-guard')return {x:n.x+5,z:n.z+8.7};
   if(i<3){
     const outward=phase<3?0:phase<10?(phase-3)/7:phase<13?1:(18-phase)/5;
     x+=i-1+(i-1)*outward*5;z+=outward*11;
