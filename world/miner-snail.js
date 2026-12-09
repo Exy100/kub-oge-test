@@ -2,7 +2,8 @@ import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js';
 
 // The tail stays docked; only the optical head turns to watch a nearby player.
-export const MINER_YAW=-.82;
+export const MINER_YAW=-1.08;
+export const MINER_SCALE=1.24;
 const socketZ=-1.04;
 const plum=0x532d63, shadow=0x291d37, violet=0x71407c, copper=0xa86134, lip=0xdd9958;
 const turquoise=0x57ffdf, glass=0x172d39;
@@ -22,7 +23,7 @@ function buildSpiral(body){
     for(let i=0;i<points.length;i++){
       const tangent=points[Math.min(i+1,points.length-1)].clone().sub(points[Math.max(0,i-1)]).normalize();
       for(const edge of [-1,1]){
-        const w=.031*edge;
+        const w=.048*edge;
         positions.push(side*.455,shellY+points[i].y+tangent.x*w,shellZ+points[i].x-tangent.y*w);
         uvs.push(path[i]/path.at(-1),(edge+1)/2);
       }
@@ -40,8 +41,9 @@ function buildSpiral(body){
       float d=abs(fract(trackUV.x-phase+.5)-.5);
       float pulse=(1.-smoothstep(.01,.17,d))*running;
       float core=1.-smoothstep(.20,.51,abs(trackUV.y-.5));
-      vec3 pink=mix(vec3(.32,.012,.21),vec3(.94,.052,.50),core);
-      gl_FragColor=vec4(mix(pink,vec3(1.,.70,.92),pulse*(.46+.54*core)),1.);
+      float bevel=smoothstep(.0,.18,min(trackUV.y,1.-trackUV.y));
+      vec3 pink=mix(vec3(.048,.016,.060),mix(vec3(.46,.018,.26),vec3(.95,.10,.56),core),bevel);
+      gl_FragColor=vec4(mix(pink,vec3(1.,.70,.92),pulse*bevel*(.46+.54*core)),1.);
       #include <colorspace_fragment>
     }`});
   const mesh=new T.Mesh(geo,mat);mesh.name='miner-spiral';body.add(mesh);
@@ -93,6 +95,9 @@ export function buildMinerSnail(body){
     for(const s of [-1,1]){
       // Paired slots run outside the spiral on the broad side plate.
       for(const z of [-.17,-.03,.11])block(s*.45,shellY+.63,shellZ+z,.014,.025,.072,shadow,.004);
+      for(const [yy,zz] of [[.42,.31],[-.46,-.24],[.18,-.34]]){
+        block(s*.450,shellY+yy,shellZ+zz,.003,.013,.13,0x39213e,.001);
+      }
       block(s*.473,shellY+.015,shellZ,.10,.43,.44,copper,.045);
       block(s*.518,shellY+.015,shellZ,.055,.38,.39,lip,.030);
       block(s*.553,shellY+.015,shellZ,.028,.274,.28,shadow,.028);
@@ -101,12 +106,15 @@ export function buildMinerSnail(body){
   });
   const head=new T.Group();head.position.set(0,.29,.65);body.add(head);
   paintedPart(head,'miner-optics',metal,({block})=>{
-    block(0,.13,.06,.72,.43,.65,violet,.07);
-    block(0,.15,.385,.62,.30,.056,glass);
-    block(0,.085,.419,.083,.031,.018,turquoise,.004);
+    block(0,.17,.12,.80,.58,.69,violet,.075);
+    block(0,.18,.462,.69,.42,.055,shadow);
+    block(0,.18,.492,.61,.345,.022,glass);
+    block(0,.102,.509,.105,.032,.015,turquoise,.004);
     for(const s of [-1,1]){
-      for(const h of [.10,.21])block(s*.363,h,.02,.018,.042,.20,0xf545b0,.008);
-      block(s*.155,.17,.417,.17,.055,.018,turquoise,.004,s*.32);
+      for(const h of [.16,.29])block(s*.401,h,.14,.018,.055,.23,0xff4eb0,.008);
+      block(s*.065,.126,.51,.034,.035,.015,turquoise,.004);
+      block(s*.15,.226,.51,.174,.062,.020,turquoise,.005,s*.46);
+      block(s*.205,.256,.51,.054,.061,.019,0xb2ffe6,.008,s*.32);
       block(s*.225,.61,.02,.105,.79,.13,shadow,.02,-s*.15);
       block(s*.27,.96,.02,.325,.33,.34,plum);
       block(s*.27,.96,.195,.255,.24,.03,glass);
@@ -125,19 +133,21 @@ export function buildMinerSnail(body){
 
 // Both plugs and the sleeve are on the same curve as the rubber lead.
 export function buildMinerLead(island,baseX,baseY,baseZ,gpuX,gpuZ){
-  const start=new T.Vector3(baseX+Math.sin(MINER_YAW)*socketZ,baseY+.28,baseZ+Math.cos(MINER_YAW)*socketZ);
-  const end=new T.Vector3(gpuX+4.83,1.22,gpuZ+.73);
-  const curve=new T.CatmullRomCurve3([start,start.clone().add(new T.Vector3(.30,-.05,-.20)),
-    new T.Vector3(gpuX+3.9,.75,gpuZ+1.96),end.clone().add(new T.Vector3(0,0,.30)),end]);
+  const start=new T.Vector3(baseX+Math.sin(MINER_YAW)*socketZ*MINER_SCALE,baseY+.28*MINER_SCALE,baseZ+Math.cos(MINER_YAW)*socketZ*MINER_SCALE);
+  const end=new T.Vector3(gpuX+1.70,baseY+.17,gpuZ+.15);
+  const curve=new T.CatmullRomCurve3([start,start.clone().add(new T.Vector3(.27,.055,-.13)),
+    new T.Vector3(gpuX+.83,baseY+.09,gpuZ-.35),end.clone().add(new T.Vector3(-.35,0,0)),end]);
   const lead=new T.Group();lead.name='miner-lead';island.add(lead);
-  lead.add(new T.Mesh(new T.TubeGeometry(curve,20,.069,7,false),new T.MeshStandardMaterial({color:0x383042,roughness:.85})));
-  const plug=new T.MeshStandardMaterial({vertexColors:true,metalness:.36,roughness:.48});
+  lead.add(new T.Mesh(new T.TubeGeometry(curve,20,.080,8,false),new T.MeshStandardMaterial({color:0x383042,roughness:.76})));
+  const plug=new T.MeshStandardMaterial({vertexColors:true,metalness:.38,roughness:.42});
   const housing=new T.Group();housing.position.copy(end);lead.add(housing);
   paintedPart(housing,'miner-gpu-plug',plug,({block})=>{
-    block(0,0,.03,.40,.30,.18,shadow);
-    block(0,0,.15,.31,.23,.16,lip);
-    block(0,0,.24,.23,.17,.07,plum);
-    block(0,.125,.15,.11,.025,.08,turquoise);
+    block(.18,-.13,0,.71,.08,.52,shadow);
+    block(.17,.025,0,.55,.33,.42,copper);
+    block(.20,.048,0,.48,.30,.43,lip,.04);
+    block(.19,.055,.218,.31,.18,.023,shadow);
+    block(.19,.055,.234,.23,.092,.016,turquoise,.008);
+    for(const dx of [-.16,-.24])block(dx,0,0,.065,.18,.20,shadow,.012);
   });
   return lead;
 }

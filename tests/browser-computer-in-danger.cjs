@@ -45,10 +45,31 @@ const {chromium}=require('playwright');
           const from=point.clone();from.z+=2;
           return computer.pulseHit(new THREE.Raycaster(from,new THREE.Vector3(0,0,-1),0,8),true);
         },
-        strike(id){
-          const obj=island.getObjectByName('board-'+id);
-          player.position.copy(obj.position);player.position.z+=1;player.rotation.y=0;
-          return computer.attack(true,2);
+        thermalPose(){
+          const card=island.getObjectByName('gpu-shroud'),snail=island.getObjectByName('board-miner');
+          return {roof:card.position.y+card.scale.y/2,feet:snail.position.y,plugged:island.getObjectByName('miner-lead').visible};
+        },
+        overheat(){
+          stage.board.enemies.find(e=>e.id==='miner').hold=0;
+          stage.board.temperature=119.999;
+          computer.tick(.1,true,true);
+          return this.thermalPose();
+        },
+        climbAndStrike(){
+          const card=island.getObjectByName('gpu-shroud'),origin=card.position;
+          player.position.set(origin.x-4.8,0,origin.z+4.5);
+          const physics=createPhysicsState(),limits={x:[stage.center-54,stage.center+54],z:[-44,44]};
+          function jumpTo(x,z){
+            for(let f=0;f<60;f++){
+              const vx=THREE.MathUtils.clamp((origin.x+x-player.position.x)*60,-4,4);
+              const vz=THREE.MathUtils.clamp((origin.z+z-player.position.z)*60,-4,4);
+              movePlayer(player.position,physics,{dt:1/60,vx,vz,limits,jump:f===0},solids);
+            }
+          }
+          jumpTo(-4.8,2.1);jumpTo(-4.8,.25);jumpTo(-4.05,0);jumpTo(-2.20,.1);
+          const roof=origin.y+card.scale.y/2,reachable=physics.grounded && Math.abs(player.position.y-roof)<.001;
+          player.rotation.y=-Math.PI/2;
+          return reachable && computer.attack(true,2);
         },
         field(id){const obj=island.getObjectByName('board-'+id);computer.scriptHit(p=>p.distanceTo(obj.position)<.5,7,1,true);computer.tick(.04,true,false)},
         exit:()=>{player.position.set(stage.center+boardExit.x,0,boardExit.z)},
@@ -80,12 +101,17 @@ const {chromium}=require('playwright');
     await page.keyboard.press('Escape');
     const {nodes,threats}=await import('../quests/board-defense.js');
     const {serviceTasks}=await import('../quests/board-service-tasks.js');
-    await page.evaluate(()=>{boardTest.field('miner');boardTest.strike('miner')});
+    const intact=await page.evaluate(()=>boardTest.thermalPose());
+    assert.ok(intact.plugged && Math.abs(intact.roof-intact.feet)<.001);
+    await page.evaluate(()=>boardTest.field('miner'));
+    assert.ok(await page.evaluate(()=>boardTest.climbAndStrike()),'jump from the board onto the GPU and land a melee hit');
     const miner=(await page.evaluate(()=>boardTest.state())).enemies[4];
     assert.equal(miner.hp,7);assert.ok(miner.hold>6);
     assert.ok(await page.evaluate(points=>boardTest.reachable(points),[
       [-4,38],[40,-37],...nodes.map(n=>[n.x+5,n.z+6])
     ]),'every console and both portals are walkable from the entrance');
+    const collapsed=await page.evaluate(()=>boardTest.overheat());
+    assert.ok(collapsed.roof<intact.roof && Math.abs(collapsed.roof-collapsed.feet)<.001 && !collapsed.plugged);
     for(const [id] of threats){
       for(let n=0;n<5;n++)await page.evaluate(id=>boardTest.bolt(id),id);
     }
@@ -102,6 +128,7 @@ const {chromium}=require('playwright');
       await dialog.getByRole('button',{name:n.answers[n.correct],exact:true}).click();
       assert.ok(!await dialog.isVisible());
     }
+    assert.equal((await page.evaluate(()=>boardTest.thermalPose())).roof,intact.roof);
     assert.ok(!await page.evaluate(()=>boardTest.unlocked()),'the key can be claimed later when a slot is free');
     await page.evaluate(()=>boardTest.full(false));await page.keyboard.press('KeyE');
     assert.ok(await page.evaluate(()=>boardTest.unlocked()));
