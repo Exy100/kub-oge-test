@@ -1,9 +1,9 @@
 import {AMULET_ID} from '../catalog/antivirus-amulet.js';
-import {DRIVE_SCALE,DRIVE_CAPACITY,consoleOffset} from '../catalog/board-drive.js';
+import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=3';
 import {gpuCoolers} from '../audio/gpu-coolers.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=8';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=9';
 import {boardCreatures} from '../world/board-creatures.js?v=7';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=5';
 import {minerFinish} from '../world/miner-finish.js?v=2';
@@ -12,7 +12,7 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=6';
+import {BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=7';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
@@ -37,8 +37,8 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   for(const side of [-1,1]){
     const tooth=new T.Mesh(new T.BoxGeometry(.13,.21,.34),reachArm.material);tooth.position.x=side*.13;gripper.add(tooth);
   }
-  const socket=new T.Vector3(cx+disk.x+.55,2.55,disk.z+1.9*DRIVE_SCALE+.6),tip=new T.Vector3(),armDirection=new T.Vector3(),up=new T.Vector3(0,1,0);
-  const crabHome=new T.Vector3(cx+disk.x,1.6,disk.z+1.9*DRIVE_SCALE);
+  const socket=new T.Vector3(cx+disk.x+.55,2.55,disk.z+1.9+.6),tip=new T.Vector3(),armDirection=new T.Vector3(),up=new T.Vector3(0,1,0);
+  const crabHome=new T.Vector3(cx+disk.x,1.6,disk.z+1.9);
   crab.root.position.copy(crabHome);crab.root.scale.setScalar(1.48);
   const crabLabel=boardLabel(island,'АНТИВИРУС',cx+disk.x,4.2,disk.z,5);
   boardLabel(island,'ДИАГНОСТИКА',cx,3,35,5);
@@ -92,7 +92,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     if(state.fixed.includes(goal))goal=nodes.find(n=>!state.fixed.includes(n.id))?.id??'cpu';
     state.goal=goal;
     const n=nodes.find(n=>n.id===goal);
-    marker.position.set(cx+n.x+5,3.9,n.z+consoleOffset(n)+.1);marker.visible=state.fixed.length<nodes.length;
+    marker.position.set(cx+n.x+5,3.9,n.z+4.3);marker.visible=state.fixed.length<nodes.length;
     for(const n of nodes)art.signs.get(n.id).material.color.setHex(state.fixed.includes(n.id)?0x84f8a1:0xffffff);
   }
   function claim(){
@@ -104,7 +104,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   }
   const ownsAmulet=()=>bag.items().some(item=>item.id===AMULET_ID);
   function near(x,z){return Math.hypot(player.position.x-cx-x,player.position.z-z)<2.75 && player.position.y<2.4}
-  function station(){return nodes.find(n=>near(n.x+5,n.z+consoleOffset(n)+.6))}
+  function station(){return nodes.find(n=>near(n.x+5,n.z+4.8))}
   function button(label,click){
     const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=click;return b;
   }

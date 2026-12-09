@@ -1,8 +1,8 @@
-import {DRIVE_CAPACITY,DRIVE_SCALE,PLATTERS,SECTORS_PER_PLATTER,DRIVE_APPROACH,casePanels} from '../catalog/board-drive.js';
+import {DRIVE_CAPACITY,SECTOR_LAYERS,WEDGES} from '../catalog/board-drive.js?v=3';
 import {serviceTasks} from './board-service-tasks.js';
 // Local coordinates mark the centres of the components. Each service pad is on its south side.
 export const nodes = [
-  {id:'disk',name:'Жёсткий диск',x:-32,z:14,code:'HDD',tint:0xffb354,
+  {id:'disk',name:'Жёсткий диск',x:-34,z:16,code:'HDD',tint:0xffb354,
     fault:'Шифровальщик запер файлы. Вайпер стирает сектора, вирус уносит программы.',
     question:'Как вернуть файлы после очистки заражённого диска?',answers:['Из проверенной резервной копии','Из кэша процессора','Повысить напряжение'],correct:0},
   {id:'gpu',name:'Видеокарта',x:33,z:-27,code:'GPU',tint:0xda8cfa,
@@ -51,9 +51,9 @@ export function restoreBoardParts(s){
   }
   // Preserve the proportion of damage on a legacy single-platter drive. The
   // original top IDs stay valid, including a wedge currently held by a thief.
-  if(s.sectors+s.lostSectors.length===SECTORS_PER_PLATTER){
+  if(s.sectors+s.lostSectors.length===WEDGES){
     const old=s.lostSectors;
-    s.lostSectors=Array.from({length:PLATTERS},(_,layer)=>old.map(id=>id+layer*SECTORS_PER_PLATTER)).flat();
+    s.lostSectors=Array.from({length:SECTOR_LAYERS},(_,layer)=>old.map(id=>id+layer*WEDGES)).flat();
     s.sectors=DRIVE_CAPACITY-s.lostSectors.length;
   }
   if(!s.enemies.some(e=>e.id==='cpu-virus')){
@@ -69,7 +69,7 @@ export function chipOffset(index){
 export function track(enemy){
   const i=threats.findIndex(t=>t[0]===enemy.id),n=nodeFor(threats[i][2]);
   const t=enemy.clock, phase=t%18;
-  let x=n.x,z=n.z+(n.id==='disk'?DRIVE_APPROACH:4.6);
+  let x=n.x,z=n.z+4.6;
   if(enemy.id==='cpu-virus'){
     const slot=chipOffset(enemy.chipTarget??7);
     const approach=phase<5?Math.max(0,(phase-1)/4):phase<=6.4?1:Math.max(0,1-(phase-6.4)/5);
@@ -83,7 +83,7 @@ export function track(enemy){
   else if(enemy.id==='miner'){x-=1.35;z=n.z+.06}
   else if(enemy.id==='rootkit'){
     const dash=Math.max(0,1-Math.abs((t%10)-6)/1.45);
-    x+=(nodes[0].x-x)*dash;z+=(nodes[0].z+DRIVE_APPROACH-z)*dash;
+    x+=(nodes[0].x-x)*dash;z+=(nodes[0].z+4.6-z)*dash;
   }else{x+=3.3*Math.sin(t*.38);z+=1.4*(1-Math.cos(t*.38))}
   return {x,z};
 }
@@ -94,13 +94,13 @@ export function damageEnemy(e,damage){
   return true;
 }
 export function sectorOffset(index){
-  const panel=casePanels[index%SECTORS_PER_PLATTER];
-  return {x:panel.x*DRIVE_SCALE,z:panel.z*DRIVE_SCALE};
+  const angle=(index%WEDGES+.5)*2*Math.PI/WEDGES;
+  return {x:-.8+2.2*Math.cos(angle),z:-2.2*Math.sin(angle)};
 }
 function removeSector(s,preferred){
   if(!s.sectors)return;
-  for(let layer=0;layer<PLATTERS;layer++)for(let i=0;i<SECTORS_PER_PLATTER;i++){
-    const slot=layer*SECTORS_PER_PLATTER+(preferred+i)%SECTORS_PER_PLATTER;
+  for(let layer=0;layer<SECTOR_LAYERS;layer++)for(let i=0;i<WEDGES;i++){
+    const slot=layer*WEDGES+(preferred+i)%WEDGES;
     if(!s.lostSectors.includes(slot)){s.lostSectors.push(slot);s.sectors--;return slot}
   }
 }
@@ -148,7 +148,7 @@ export function stepBoard(s,dt,random=Math.random){
   if(s.crabTime>=10){
     s.crabTime%=10;
     const cell=Math.floor(random()*3)-1;
-    s.crabReach={x:nodes[0].x+cell,z:nodes[0].z+DRIVE_APPROACH,at:s.clock};
+    s.crabReach={x:nodes[0].x+cell,z:nodes[0].z+4.6,at:s.clock};
     const victim=s.enemies.find(e=>targetable(e) && Math.round(track(e).x)===s.crabReach.x && Math.abs(track(e).z-s.crabReach.z)<.6);
     if(victim && random()<.1){victim.hp=0;returnSector(s,victim);return 'Антивирус перехватил зловреда у диска!'}
   }
