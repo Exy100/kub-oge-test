@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.js';
+import {buildMinerSnail} from './miner-snail.js';
 import {createResonanceLock} from './resonance-lock.js';
 
 // Shared geometry and finishes across the living pieces. Feet are rigged at the hip.
@@ -27,6 +28,7 @@ export function boardCreatures(island){
     const crab=id==='antivirus'||id==='cipher', snail=id==='miner',worm=id==='worm';
     const tall=!crab && !snail && !worm;
     const faceY=tall?1.18:.76;
+    let animateMiner;
     if(crab){
       orb(color,0,.73,0,1.55,.98,1.27);
       orb(color,0,.93,-.09,1.20,.66,1.04);
@@ -45,12 +47,7 @@ export function boardCreatures(island){
         for(const j of [-1,1])block(gold,s*.91+j*.16,.73,.69,.17,.23,.4);
       }
     }else if(snail){
-      orb(0x607d73,0,.31,.06,1.52,.55,1.68);
-      orb(color,0,.91,-.18,1.29,1.34,1.12);
-      for(const s of [-1,1]){
-        const coil=mesh(body,ring,gold,s*.55,.94,-.16,1,.97,.7);coil.rotation.y=Math.PI/2;
-        block(ink,s*.23,.87,.62,.1,.48,.1);orb(0x8df2de,s*.23,1.12,.62,.17,.17,.17);
-      }
+      animateMiner=buildMinerSnail(body);
     }else if(worm){
       for(let j=0;j<5;j++){
         const segment=orb(j%2?cream:color,0,.43,.48-j*.37,.88,.72,.67);
@@ -83,10 +80,12 @@ export function boardCreatures(island){
       if(id==='rootkit')orb(0x555264,0,1.4,-.04,1.24,.96,.94);
       if(id==='wiper')block(0xb7c5cd,.55,.69,.37,.36,.67,.15).rotation.z=-.25;
     }
-    block(ink,0,faceY+.015,.53,.78,.37,.19);
-    for(const s of [-1,1]){
-      const brow=block(ink,s*.22,faceY+.14,.65,.29,.09,.08);brow.rotation.z=s*.17;
-      block(crab?gold:0x99f7cc,s*.21,faceY+.05,.64,.15,.095,.06);
+    if(!snail){
+      block(ink,0,faceY+.015,.53,.78,.37,.19);
+      for(const s of [-1,1]){
+        const brow=block(ink,s*.22,faceY+.14,.65,.29,.09,.08);brow.rotation.z=s*.17;
+        block(crab?gold:0x99f7cc,s*.21,faceY+.05,.64,.15,.095,.06);
+      }
     }
     if(!worm&&!snail && id!=='ghost'){
       for(const s of [-1,1])for(let j=0;j<(crab?3:1);j++){
@@ -101,6 +100,6 @@ export function boardCreatures(island){
     mesh(hp,cube,ink,0,0,0,1.05,.16,.08);
     const fill=mesh(hp,cube,0x7bd59a,0,0,.055,1,.10,.04);
     hp.visible=id!=='antivirus';
-    return {root,body,legs,segments,parcel,hp,fill,lock:createResonanceLock(hp)};
+    return {root,body,legs,segments,parcel,hp,fill,animateMiner,lock:createResonanceLock(hp)};
   };
 }

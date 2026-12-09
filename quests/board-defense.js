@@ -29,7 +29,7 @@ export const nodes = [
 export const threats=[
   ['virus','Вирус','disk',0x6aca62],['wiper','Стиратель','disk',0xbcc8c4],
   ['cipher','Шифровальщик','disk',0x9564c7],['locker','Замок загрузки','disk',0x4a83ba],
-  ['miner','Майнер','gpu',0xc88344],['ghost','Призрак','ram',0xb79fdc],
+  ['miner','Майнер','gpu',0x532d63],['ghost','Призрак','ram',0xb79fdc],
   ['worm','Червь','net',0x4dc2b7],['rootkit','Руткит','bios',0x796091],['logger','Кейлогер','keys',0xf4b658],
 ];
 export const BOARD_KEY='key.computer-in-danger';
@@ -48,7 +48,7 @@ export function track(enemy){
     const outward=phase<3?0:phase<10?(phase-3)/7:phase<12?1:(18-phase)/6;
     x+=i-1+(i-1)*outward*5;z+=outward*11;
   }else if(enemy.id==='locker'){x+=4;z+=3}
-  else if(enemy.id==='miner'){x+=2;z-=1.35}
+  else if(enemy.id==='miner'){x+=2;z-=1.95}
   else if(enemy.id==='rootkit'){
     const dash=Math.max(0,1-Math.abs((t%10)-6)/1.45);
     x+=(nodes[0].x-x)*dash;z+=(nodes[0].z+4.6-z)*dash;
