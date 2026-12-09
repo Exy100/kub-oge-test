@@ -1,10 +1,11 @@
 import * as T from '../vendor/three.module.js';
 import {DRIVE_CAPACITY,DRIVE_HEIGHT_SCALE,SECTOR_LAYERS,WEDGES} from '../catalog/board-drive.js?v=4';
+import {finishDrive} from './hdd-surfaces.js';
 import {paintedPart} from './painted-part.js';
 
 // The platter is divided into twelve real annular wedges. The tray and actuator
 // remain visible through missing sectors; the collider follows the buckling chassis.
-export function buildDamagedDrive(island,solid,x,z){
+export function buildDamagedDrive(island,solid,x,z,atlas){
   const base=.64;
   const height=DRIVE_HEIGHT_SCALE;
   const baseplate=solid(0,base+.055*height,0,10,.11*height,6.7,0x335c54);
@@ -21,7 +22,7 @@ export function buildDamagedDrive(island,solid,x,z){
     const mesh=new T.Mesh(shape,material);mesh.position.set(dx,y,dz);deck.add(mesh);return mesh;
   }
   // The motor board under the platter becomes exposed sector by sector.
-  paintedPart(deck,'hdd-motor-board',new T.MeshStandardMaterial({vertexColors:true,roughness:.57,metalness:.22}),({block})=>{
+  const motorBoard=paintedPart(deck,'hdd-motor-board',new T.MeshStandardMaterial({vertexColors:true,roughness:.57,metalness:.22}),({block})=>{
     block(-.8,.008,0,5.45,.024,4.20,0x305652,.012);
     for(let row=0;row<5;row++){
       const z=(row-2)*.66;
@@ -46,6 +47,7 @@ export function buildDamagedDrive(island,solid,x,z){
   shape.absarc(0,0,2.94,0,arc,false);shape.absarc(0,0,.54,arc,0,true);shape.closePath();
   const wedge=new T.ExtrudeGeometry(shape,{depth:.125,bevelSize:.012,bevelThickness:.012,bevelSegments:1,curveSegments:8});
   wedge.rotateX(-Math.PI/2);
+  if(atlas)finishDrive(atlas,caseHalves,wedge,silver,motorBoard);
   const grooves=new T.BufferGeometry(),points=[];
   for(const radius of [1.05,1.60,2.24,2.78]){
     for(let j=0;j<10;j++)for(const k of [j,j+1])points.push(radius*Math.cos(arc*k/10),.140,-radius*Math.sin(arc*k/10));

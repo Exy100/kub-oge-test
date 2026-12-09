@@ -126,7 +126,9 @@ const {chromium}=require('playwright');
             const image=Array.isArray(obj.material) && obj.material[0].map?.image;
             if(image?.naturalWidth===1024 && image.src?.includes('/gpu/shroud.webp'))ready=true;
           });
-          return ready;
+          const board=island.getObjectByName('hdd-motor-board'),disk=board.material.map;
+          return ready && disk?.image?.naturalWidth===1536 && disk.image.naturalHeight===768
+            && island.getObjectByName('hdd-platter-sector').material.map===disk;
         },
         overheat(){
           stage.board.enemies.find(e=>e.id==='miner').hold=0;
