@@ -8,12 +8,14 @@ import {paintedPart} from './painted-part.js';
 export function buildDamagedDrive(island,solid,x,z,atlas){
   const base=.64;
   const height=DRIVE_HEIGHT_SCALE;
-  const baseplate=solid(0,base+.055*height,0,10,.11*height,6.7,0x335c54);
-  baseplate.name='hdd-baseplate';
   const trayThickness=.11;
+  const baseplate=solid(0,base+trayThickness*height/2,0,10,trayThickness*height,6.7,0x335c54);
+  baseplate.name='hdd-baseplate';
   const caseHalves=[-1,1].map(side=>solid(side*2.50,1.02,0,4.98,.76,6.7,0x343f47));
+  for(const half of caseHalves)half.name='hdd-case-half';
   const support=solid(0,1.02,1.9,2.05,.76,2.02,0x536169);
   support.name='hdd-perch-support';
+  support.visible=false; // The metal perch supplies the visible top of this collider.
   const silver=new T.MeshStandardMaterial({color:0xbdcbd4,metalness:.48,roughness:.32});
   const nickel=new T.MeshStandardMaterial({color:0x727e8b,metalness:.38,roughness:.42});
   const bronze=new T.MeshStandardMaterial({color:0xbd9057,metalness:.42,roughness:.38});
@@ -112,10 +114,15 @@ export function buildDamagedDrive(island,solid,x,z,atlas){
     const retract=T.MathUtils.smoothstep(damage,.68,1);
     perch.scale.y=1-.72*retract;
     perch.position.y=T.MathUtils.lerp(.025,.04,retract)+.135*perch.scale.y;
+    // Stack the casting on the tray. Coplanar side walls shimmer when viewed along the disk.
+    // Leave a thin visible casting even when the shell has collapsed and split.
+    const trayHeight=Math.min(trayThickness,h-.025)*height;
+    baseplate.scale.y=trayHeight;
+    baseplate.position.y=base+trayHeight/2;
     caseHalves.forEach((half,i)=>{
       half.position.x=x+(i?1:-1)*(2.50+split*.67);
       half.position.z=z+(i?1:-1)*split*.28;
-      half.scale.y=h*height;half.position.y=base+half.scale.y/2;
+      half.scale.y=h*height-trayHeight;half.position.y=base+trayHeight+half.scale.y/2;
     });
     deck.position.y=base+h*height;
     for(const {hit,hub,wedge} of columns){
