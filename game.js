@@ -1,6 +1,8 @@
 import {buildOakGate} from './world/oak-gate.js?v=2';
 import {createMaryaShuttle} from './world/marya-shuttle.js?v=4';
-import {createComputerDefense,boardExit} from './quests/computer-in-danger.js?v=11';
+import {AMULET_ID} from './catalog/antivirus-amulet.js';
+import {makeAntivirusAmulet} from './world/antivirus-amulet.js';
+import {createComputerDefense,boardExit} from './quests/computer-in-danger.js?v=12';
 import {createWorldAtlas} from './world-atlas.js?v=4';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=3';
 import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=15';
@@ -30,9 +32,9 @@ import { createSimpleArchEffect } from './world/simple-arch.js';
 import { buildIslandTerrain } from './world/island-terrain.js?v=14';
 import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=10';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
-import { createPlayerInventory } from './player-inventory.js?v=13';
+import { createPlayerInventory } from './player-inventory.js?v=14';
 import { equipGatheringWand } from './gathering-wand.js?v=38';
-import { createPlayerPanel } from './player-panel.js?v=53';
+import { createPlayerPanel } from './player-panel.js?v=54';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=6';
@@ -73,6 +75,7 @@ const dangerIndex=LOCATIONS.findIndex(l=>l.id==='island.computer-in-danger');
 const archesIndex=LOCATIONS.findIndex(l=>l.id==='island.three-arches');
 let stage, forge, exitGlow, returnGlow, simpleArchEffect;
 scene.add(island);
+let wornAmulet;
 const character=createCharacter(loadAppearance(EXPLORER), EXPLORER), player=character.root;scene.add(player);
 const reducedHandMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const gathering=equipGatheringWand({character,camera,scene,renderer});
@@ -1016,6 +1019,13 @@ animateTerrain?.(now/1000,reducedHandMotion.matches);
 if (returnGlow) returnGlow.material.opacity=.4+Math.sin(now*.002)*.12;
 forge?.update(player.position,now/1000,active && !document.hidden,!panel.isBattle(),reducedHandMotion.matches,dt,keys.KeyF);
 panel.update(dt,now/1000,active);
+const wearingAmulet=bag.loadouts[panel.isBattle()?'battle':'build'].talisman===AMULET_ID;
+if(wearingAmulet && !wornAmulet){
+  wornAmulet=makeAntivirusAmulet();
+  wornAmulet.rotation.y=Math.PI;wornAmulet.scale.setScalar(.118);
+  wornAmulet.position.set(0,1.072,-.226);player.getObjectByName('body').add(wornAmulet);
+}
+if(wornAmulet)wornAmulet.visible=wearingAmulet;
 const combatWand=panel.isBattle() && ['wand',BLOCKER_ID].includes(bag.loadouts.battle.weapon);
 const nearbyWall=worldWall();
 if(processorLab){

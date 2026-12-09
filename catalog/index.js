@@ -4,14 +4,16 @@ import { keys } from './keys.js';
 import { resources } from './resources.js?v=4';
 import { tools } from './tools.js?v=3';
 import { trees } from './trees.js?v=2';
-import { createCatalog } from './registry.js?v=3';
+import { createCatalog } from './registry.js?v=4';
 
 import { blocker } from './blocker.js';
 import { pulseStaff } from './pulse-staff.js';
 
 import {scriptItems} from './script-weapon.js?v=4';
 
-export const catalog = createCatalog([...resources, ...pcParts, ...tools, ...keys, ...trees, orangeBug, greenBug, pulseStaff, blocker, ...scriptItems]);
+import {antivirusAmulet} from "./antivirus-amulet.js";
+
+export const catalog = createCatalog([...resources, ...pcParts, ...tools, ...keys, antivirusAmulet, ...trees, orangeBug, greenBug, pulseStaff, blocker, ...scriptItems]);
 export const BUILD_MATERIALS = Object.freeze(catalog.list('resource')
   .filter(item => item.materialSlot !== undefined).sort((a,b) => a.materialSlot - b.materialSlot));
 

@@ -636,3 +636,6 @@ body.shuttle-flying > :not(#world):not(#shuttle-flight){visibility:hidden}
 .board-service button:disabled { opacity:.55; }
 
 .board-schematic { display:block; width:min(100%, 340px); height:150px; object-fit:contain; margin:auto; }
+
+.kit-slot:has(.kit-talisman-icon) { grid-template-columns: 40px 1fr; align-items: center; }
+.kit-talisman-icon { width: 40px; height: 44px; object-fit: contain; grid-row: span 2; }

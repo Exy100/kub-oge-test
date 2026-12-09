@@ -1,3 +1,4 @@
+import {AMULET_ID} from '../catalog/antivirus-amulet.js';
 import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=3';
 import {gpuCoolers} from '../audio/gpu-coolers.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
@@ -80,6 +81,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   const bounds=new T.Box3(),size=new T.Vector3(),worldRotation=new T.Quaternion();
   const hud=()=>`Секторы диска: ${state.sectors}/${DRIVE_CAPACITY} · CPU: ${state.cpuChips}/8 · GPU: ${Math.floor(state.temperature)}%`;
   function brief(){
+    if(stage.unlocked && !ownsAmulet())return 'Антивирус ждёт у пульта жёсткого диска. Забери амулет.';
     if(stage.unlocked)return 'Защитный ключ получен. Северо-восточные врата ведут на Остров трёх арок.';
     if(state.fixed.length===nodes.length)return 'Освободи ячейку для ключа и вернись к пульту.';
     const n=nodes.find(n=>n.id===goal);
@@ -100,6 +102,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     }
     stage.unlocked=true;notify('Компьютер восстановлен! Ключ в рюкзаке, северо-восточные врата открыты.');
   }
+  const ownsAmulet=()=>bag.items().some(item=>item.id===AMULET_ID);
   function near(x,z){return Math.hypot(player.position.x-cx-x,player.position.z-z)<2.75 && player.position.y<2.4}
   function station(){return nodes.find(n=>near(n.x+5,n.z+4.8))}
   function button(label,click){
@@ -122,6 +125,17 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
         dialog.close();
       }));
       return;
+    }
+    if(n.id==='disk' && stage.unlocked && !ownsAmulet()){
+      title.textContent='Антивирус';
+      const image=document.createElement('img');image.src=new URL('../assets/inventory/talisman.antivirus.webp',import.meta.url).href;
+      image.width=128;image.height=128;image.alt='Амулет с оранжевой клешнёй';body.append(image);
+      const message=line('Плата снова в порядке. Спасибо! Возьми мой амулет.');
+      body.append(button('Забрать амулет',()=>{
+        if(ownsAmulet())return;
+        if(!bag.add({id:AMULET_ID,quantity:1})){message.textContent='Освободи ячейку в инвентаре и возвращайся за амулетом.';return}
+        dialog.close();notify('Амулет Антивируса в инвентаре. Его можно надеть в ячейку «Талисман».');changed();
+      }));return;
     }
     if(state.fixed.includes(n.id)){line('Проверка пройдена. Узел работает.');return}
     if(n.id!=='gpu' || miner.hp && !state.broken)line(n.fault);

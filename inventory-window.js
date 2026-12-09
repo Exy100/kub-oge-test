@@ -1,4 +1,4 @@
-import { equipmentSlots, fitsEquipment } from './player-inventory.js?v=7';
+import { equipmentSlots, fitsEquipment } from './player-inventory.js?v=14';
 
 const sharedItemArt = {
   wand: './assets/inventory-wand.webp',
@@ -208,6 +208,7 @@ export function createInventoryWindows({ bag, playerAccount, open, mode, setMode
       button.setAttribute('aria-pressed', String(selected === slot));
       button.onclick = () => { renderKit(selected === slot ? null : slot); slots.querySelector('[data-slot="'+slot+'"]').focus(); };
       button.dataset.slot = slot;
+      if(item?.kind==='talisman')button.prepend(itemIcon(item.id,'kit-talisman-icon'));
       if (item?.description) button.title = item.description;
       slots.append(button);
       if (slot !== selected) continue;
