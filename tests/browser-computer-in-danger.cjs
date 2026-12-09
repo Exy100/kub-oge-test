@@ -100,6 +100,40 @@ const {chromium}=require('playwright');
             disk:wedges.reduce((sum,w)=>sum+w.scale.y*6,0),cpu:count('cpu-die-tile'),
             crabY:island.getObjectByName('board-antivirus').position.y};
         },
+        walkCpu(){
+          this.at(0,35);
+          const actors=stage.board.enemies.filter(e=>e.id.startsWith('cpu-') && e.id!=='cpu-guard').map(e=>{
+            const root=island.getObjectByName('board-'+e.id);
+            const legs=root.children[0].children.filter(obj=>obj.isGroup && obj.children.length===2);
+            return {e,root,legs,previous:root.position.clone(),walks:false,bites:false};
+          });
+          let slides=0;
+          for(let frame=0;frame<72*30;frame++){
+            computer.tick(1/30,true,false);
+            for(const a of actors){
+              const p=a.root.position,phase=a.e.clock%18;
+              const stopped=a.previous.distanceToSquared(p)<1e-10;
+              if(a.legs.length!==2)throw Error(a.e.id+' missing feet');
+              const swing=Math.abs(a.legs[0].rotation.x-a.legs[1].rotation.x);
+              if(!stopped && swing>.35)a.walks=true;
+              if(stopped && phase>5.8 && phase<6.3)a.bites=true;
+              if(stopped && swing>.001)slides++;
+              const obstacle=solids.find(box=>Math.abs(p.x-box.position.x)<box.scale.x/2+.32 &&
+                Math.abs(p.z-box.position.z)<box.scale.z/2+.32 &&
+                p.y<box.position.y+box.scale.y/2-.01 && p.y+1.4>box.position.y-box.scale.y/2);
+              if(obstacle)throw Error(a.e.id+' clips at '+[p.x-stage.center,p.y,p.z]+' solid '+[obstacle.position.x-stage.center,obstacle.position.y,obstacle.position.z]);
+              a.previous.copy(p);
+            }
+          }
+          return {slides,walking:actors.filter(a=>a.walks).length,biting:actors.filter(a=>a.bites).length};
+        },
+        guardShove(distance){
+          const e=stage.board.enemies.find(e=>e.id==='cpu-guard');
+          const root=island.getObjectByName('board-cpu-guard');
+          player.position.copy(root.position);player.position.z+=distance;
+          e.clock=4.98;computer.tick(.04,true,false);
+          return computer.shoveVelocity(.35);
+        },
         mealFrames(){
           this.at(-34,22);window.cracks=0;
           const bites={virus:3,wiper:3,cipher:3,rootkit:6,logger:20};
@@ -399,6 +433,9 @@ const {chromium}=require('playwright');
     await page.evaluate(()=>boardTest.at(-4,38));await page.keyboard.press('KeyE');
     assert.equal(await page.evaluate(()=>boardTest.id()),'island.meteor-meadow');
     await page.evaluate(()=>boardTest.go());
+    assert.equal(await page.evaluate(()=>boardTest.guardShove(5)),null);
+    const shove=await page.evaluate(()=>boardTest.guardShove(2));
+    assert.ok(shove && shove.vz>0 && Math.abs(shove.vx)<.001);
     const [start,bite,last,swallowed]=await page.evaluate(()=>boardTest.mealFrames());
     assert.deepEqual([start,bite,last,swallowed].map(frame=>frame[0].cracks),[1,1,1,2]);
     await page.waitForFunction(()=>window.crackClip?.duration===1 && window.crackClip.currentTime>0,null,{polling:50});
@@ -420,6 +457,7 @@ const {chromium}=require('playwright');
     assert.equal((await frame(.15)).copy,false);
     const still=await frame(0,true);
     assert.equal((await frame(.15,true)).joint,still.joint);
+    assert.deepEqual(await page.evaluate(()=>boardTest.walkCpu()),{slides:0,walking:3,biting:3});
     assert.deepEqual(await page.evaluate(()=>boardTest.socketContacts()),
       {count:348,aligned:true,near:true,far:false,nearAgain:true});
     const cooling=(active,reduced)=>page.evaluate(([a,r])=>boardTest.cpuCooling(.1,a,r),[active,reduced]);
