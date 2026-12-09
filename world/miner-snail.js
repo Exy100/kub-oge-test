@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.js';
-import {minerFinish} from './miner-finish.js';
+import {minerFinish} from './miner-finish.js?v=2';
+import {loadPhase,envelope} from './miner-load.js';
 import {paintedPart} from './painted-part.js';
 
 // The tail stays docked; only the optical head turns to watch a nearby player.
@@ -78,6 +79,12 @@ export function buildMinerSnail(body,metal=minerFinish()){
     }
     block(0,.28,-.91,.32,.22,.26,copper);
     block(0,.28,socketZ,.23,.17,.09,shadow);
+  });
+  // The pressure stroke tips only the heavy shell; the foot and cable gland stay planted.
+  const hinge=new T.Group(),shell=new T.Group();
+  hinge.name='miner-shell-hinge';hinge.position.y=.38;shell.position.y=-.38;
+  body.add(hinge);hinge.add(shell);
+  paintedPart(shell,'miner-shell-plates',metal,({block,face})=>{
     // The brass strap stands proud of the tread. Each cheek steps back into
     // a smaller bevel so the edge reads as gold from both front and side views.
     const contour=[[.68,.23],[.59,.32],[.59,.46],[.45,.49],[.42,.61],[.25,.64],
@@ -167,27 +174,33 @@ export function buildMinerSnail(body,metal=minerFinish()){
     });
     return {pivot,iris,side};
   });
-  const signal=buildSpiral(body);
+  const signal=buildSpiral(shell);
   // Slow inspection, a quick glance and a double blink have distinct timings.
   const gesture=(t,start,end)=>{
     if(t<=start || t>=end)return 0;
     const wave=Math.sin(Math.PI*(t-start)/(end-start));return wave*wave;
   };
   let lastTime=null,lastHP=null,hitTime=-Infinity;
-  return (time,active,reduced,bearing=null,hp=null)=>{
+  return (time,active,reduced,bearing=null,hp=null,docked=true)=>{
     const dt=lastTime===null?null:Math.max(0,time-lastTime);
     lastTime=time;
     if(hp!==null && lastHP!==null && hp<lastHP && active)hitTime=time;
     lastHP=hp;
-    signal.phase.value=reduced?0:(time%2.6)/2.6;
-    signal.running.value=active&&!reduced?1:0;
+    const phase=loadPhase(time);
+    signal.phase.value=reduced?0:Math.min(1,phase/.35);
+    signal.running.value=active && docked && !reduced?1-T.MathUtils.smoothstep(phase,.35,.52):0;
     if(!active && !reduced)return; // Hold the captured pose while the enemy clock is paused.
     const t=reduced?0:time%11;
+    const windup=reduced || !docked?0:envelope(phase,.02,.28,.40);
+    const push=reduced || !docked?0:envelope(phase,.29,.44,.70);
+    hinge.rotation.x=-.095*windup+.155*push;
+    hinge.scale.y=1+.035*windup-.07*push;
+    head.position.z=.73+.095*push;
     const inspect=gesture(t,1.2,4.9),glance=gesture(t,6.1,7.9);
     const target=T.MathUtils.clamp(bearing??(.23*inspect-.31*glance),-.65,.65);
     head.rotation.y=reduced || dt===null?target:T.MathUtils.damp(head.rotation.y,target,10,dt);
     const recoil=reduced?0:gesture(time-hitTime,0,.42);
-    head.rotation.x=.24*recoil+.12*inspect-.07*glance+(reduced?0:.019*Math.sin(time*2.42));
+    head.rotation.x=.17*push-.065*windup+.24*recoil+.12*inspect-.07*glance+(reduced?0:.019*Math.sin(time*2.42));
     for(const {pivot,iris,side} of eyes){
       const local=t+(side+1)*.09;
       pivot.rotation.x=-.28*recoil+.21*gesture(local,1.4,4.3)-.10*glance;
@@ -207,9 +220,27 @@ export function buildMinerLead(island,baseX,baseY,baseZ,gpuX,gpuZ,plug=minerFini
     new T.Vector3(gpuX+.83,baseY+.09,gpuZ-.35),end.clone().add(new T.Vector3(-.35,0,0)),end]);
   const lead=new T.Group();lead.name='miner-lead';island.add(lead);
   const rubber=new T.MeshStandardMaterial({color:0x3d3441,roughness:.58});
-  lead.add(new T.Mesh(new T.TubeGeometry(curve,24,.076,8,false),rubber));
+  const command={value:-2};
+  rubber.onBeforeCompile=shader=>{
+    shader.uniforms.command=command;
+    shader.vertexShader='varying vec2 sleeveUv;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nsleeveUv=uv;');
+    shader.fragmentShader='varying vec2 sleeveUv;uniform float command;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 twist=vec2(sleeveUv.x*26.+sleeveUv.y*4.,sleeveUv.x*26.-sleeveUv.y*4.);
+      vec2 weave=cos(6.28318*twist)*(1.-smoothstep(vec2(.12),vec2(.50),fwidth(twist)));
+      diffuseColor.rgb*=.95+.24*max(weave.x,weave.y);
+    `).replace('#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      float d=sleeveUv.x-command;
+      float trail=smoothstep(-.30,-.04,d)*(1.-smoothstep(.015,.085,d));
+      float core=1.-smoothstep(.01,.065,abs(d));
+      totalEmissiveRadiance+=trail*vec3(.82,.035,.31)+core*vec3(.74,.50,.28);
+    `);
+  };
+  lead.userData.setLoad=(phase,working)=>{command.value=working?(phase-.35)/.26:-2};
+  lead.add(new T.Mesh(new T.TubeGeometry(curve,32,.084,12,false),rubber));
   // Crimped rubber at each bend gives the cable the jointed silhouette of the drawing.
-  const collars=new T.InstancedMesh(new T.CylinderGeometry(.091,.092,1,8),rubber,5);
+  const collars=new T.InstancedMesh(new T.CylinderGeometry(.091,.092,1,8),new T.MeshStandardMaterial({color:0x554956,roughness:.48}),5);
   const axis=new T.Vector3(0,1,0),pose=new T.Object3D();
   [.08,.16,.53,.82,.91].forEach((u,i)=>{
     pose.position.copy(curve.getPointAt(u));

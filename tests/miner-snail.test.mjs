@@ -19,9 +19,9 @@ test('09 pulse travels along both cheeks and the optical head can turn without u
     end=Math.max(end,next);
   }
   assert.equal(uv.getX(0),0);assert.equal(end,1);
-  animate(.65,true,false,Math.PI);assert.equal(phase.value,.25);assert.equal(running.value,1);
+  animate(.315,true,false,Math.PI);assert.ok(Math.abs(phase.value-.25)<1e-6);assert.equal(running.value,1);
   assert.equal(body.getObjectByName('miner-optics').parent.rotation.y,.65);
-  animate(1.3,true,false,0);assert.equal(phase.value,.5);
+  animate(.63,true,false,0);assert.ok(Math.abs(phase.value-.5)<1e-6);
   animate(1.3,false,false,0);assert.equal(running.value,0);
   animate(1.5,true,true,0);assert.equal(phase.value,0);assert.equal(running.value,0);
   const perch=new T.Vector3(-1.35,cardRoof(false),.06);
@@ -54,4 +54,14 @@ test('miner inspects the card, blinks, recoils and settles without moving its do
     assert.equal(eye.parent.rotation.x,0);
   }
   assert.equal(head.rotation.x,0);
+});
+
+test('a broken GPU stops the power stroke but a live undocked miner still tracks the player',()=>{
+  const body=new T.Group(),pose=buildMinerSnail(body);
+  pose(.96,true,false,null,10,true);
+  assert.ok(body.getObjectByName('miner-shell-hinge').rotation.x<0);
+  pose(2,true,false,.55,10,false);
+  assert.equal(body.getObjectByName('miner-shell-hinge').rotation.x,0);
+  assert.equal(body.getObjectByName('miner-spiral').material.uniforms.running.value,0);
+  assert.ok(body.getObjectByName('miner-optics').parent.rotation.y>.50);
 });

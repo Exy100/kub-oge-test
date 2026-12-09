@@ -1,78 +1,89 @@
 import * as T from '../vendor/three.module.js';
+import {buildGpuHardware,gpuImpeller} from './gpu-hardware.js';
+import {envelope} from './miner-load.js';
 import {paintedPart} from './painted-part.js';
 
 // Heights include the motherboard plinth. The PCI bracket on the left doubles as access to the lid.
 const foot=.66, height=2.42, collapsed=.50;
 export const cardRoof=broken=>foot+(broken?collapsed:height);
 export function buildMinerCard(island,solid,x,z){
-  const graphite=0x373243,alloy=0xb5aeb4,edge=0xe2c9b5,base=0x293f3c;
+  const graphite=0x373243,alloy=0xb5aeb4,edge=0xe2c9b5;
   const finish=new T.MeshStandardMaterial({vertexColors:true,metalness:.26,roughness:.39});
   const collider=solid(0,foot+height/2,0,7.3,height,2.45,graphite);
-  collider.name='gpu-shroud';
+  collider.name='gpu-shroud';collider.visible=false;
   const trim=new T.Group();trim.position.set(x,foot,z);island.add(trim);
-  paintedPart(trim,'gpu-machined-cover',finish,({block,face})=>{
-    block(0,.12,1.25,7.13,.20,.18,base);
-    for(let j=0;j<18;j++)block(-2.9+j*.27,.11,1.355,.17,.11,.025,0xb88e49,.01);
-    for(const side of [-1,1]){
-      block(side*3.56,1.26,0,.21,2.28,2.56,alloy);
-      block(side*3.43,2.31,.01,.36,.18,2.42,edge);
-      for(let j=0;j<5;j++)block(side*3.672,1.15,-.78+.36*j,.021,1.06,.17,graphite,.008);
-    }
+  buildGpuHardware(trim);
+  paintedPart(trim,'gpu-intake-bezels',finish,({face})=>{
     for(const cx of [-1.67,1.67]){
-      // The inner octagon leaves the impeller clear; chamfer highlights break at each facet.
-      const sections=[[1.48,1.15,1.229],[1.37,1.09,1.29],[1.10,1.04,1.31],[1.02,.96,1.34]];
-      const rings=sections.map(([rx,ry,d])=>Array.from({length:8},(_,j)=>{
-        const a=(j+.5)*Math.PI/4;return [cx+rx*Math.cos(a),1.29+ry*Math.sin(a),d];
-      }));
-      for(let i=1;i<rings.length;i++)for(let j=0;j<8;j++){
-        const k=(j+1)%8;face([rings[i-1][j],rings[i-1][k],rings[i][k],rings[i][j]],i===2?0x53535f:i===1?alloy:edge);
+      const ring=(radius,z)=>Array.from({length:40},(_,i)=>{
+        const a=i*Math.PI/20;return [cx+radius*Math.cos(a),1.265+radius*Math.sin(a),z];
+      });
+      const rings=[ring(1.088,1.192),ring(1.062,1.241),ring(1.028,1.245),ring(1.002,1.185)];
+      for(let k=1;k<rings.length;k++)for(let j=0;j<40;j++){
+        const n=(j+1)%40;face([rings[k-1][j],rings[k-1][n],rings[k][n],rings[k][j]],k===2?0xd3b59b:k===1?0x666779:0x484455);
       }
     }
-    // Thin inlaid magenta stripes turn the front corners of the cooling shroud.
-    for(const side of [-1,1])for(const [y,sign] of [[.34,1],[2.09,-1]]){
-      const ribbon=[[-.02,0],[.27,0],[.50,.21],[.72,.21],[.72,.28],[.46,.28],[.23,.07],[-.02,.07]];
-      for(let i=0;i<3;i++){
-        const quad=[ribbon[i],ribbon[i+1],ribbon[6-i],ribbon[7-i]].map(([u,v])=>[side*(3.55-u),y+sign*v,1.357]);
-        face(side*sign<0?quad:quad.reverse(),0xfa479e);
-      }
-    }
-    for(const sx of [-3.27,3.27])for(const y of [.44,2.10]){
-      block(sx,y,1.26,.19,.19,.09,alloy);
-      block(sx,y,1.312,.092,.025,.025,graphite,.005,.6);
-    }
-    for(const sx of [-2.88,2.82])for(let j=0;j<4;j++)block(sx+.12*j,2.427,-.23,.055,.013,1.1,0x151a26,.003);
-    block(.02,2.426,.72,.8,.012,.19,0x484553);
   });
+  // Segmented warning arcs are inset into the intake lips and face the player on the ground.
+  const lamps=new T.MeshBasicMaterial({vertexColors:true});
+  const warning=paintedPart(trim,'gpu-thermal-arcs',lamps,({face})=>{
+    for(const cx of [-1.67,1.67])for(let j=0;j<8;j++){
+      const a=.46+j*.235,b=a+.185;
+      const point=(r,t)=>[cx+r*Math.cos(t),1.265+r*Math.sin(t),1.252];
+      face([point(1.069,a),point(1.069,b),point(1.02,b),point(1.02,a)],0xffccac);
+    }
+  });
+  const blades=gpuImpeller();
+  const bladeFinish=new T.MeshStandardMaterial({vertexColors:true,metalness:.25,roughness:.32,side:T.DoubleSide});
   const rotors=[-1.67,1.67].map(cx=>{
     const rotor=new T.Group();island.add(rotor);
-    paintedPart(rotor,'gpu-impeller',finish,({face})=>{
-      const count=7;
-      for(let j=0;j<count;j++){
-        const angle=j*Math.PI*2/count;
-        const point=(r,a,d)=>[r*Math.cos(angle+a),r*Math.sin(angle+a),d];
-        const stations=[[.21,-.11,.31,.065],[.48,-.03,.48,.111],[.74,.13,.56,.09],[.94,.35,.49,.008]];
-        for(let i=1;i<stations.length;i++){
-          const [r,a,w,d]=stations[i-1],[r2,a2,w2,d2]=stations[i];
-          face([point(r,a,d),point(r2,a2,d2),point(r2,a2+w2*.55,d2+.047),point(r,a+w*.55,d+.047)],0x88818b);
-          face([point(r,a+w*.55,d+.047),point(r2,a2+w2*.55,d2+.047),point(r2,a2+w2,d2),point(r,a+w,d)],0x726e78);
-        }
-      }
+    const vanes=new T.Mesh(blades,bladeFinish);vanes.name='gpu-impeller';rotor.add(vanes);
+    paintedPart(rotor,'gpu-motor-cap',finish,({face})=>{
       const hub=(r,d)=>Array.from({length:16},(_,j)=>[r*Math.cos(j*Math.PI/8),r*Math.sin(j*Math.PI/8),d]);
       const rear=hub(.27,.12),front=hub(.22,.21);
       rear.forEach((v,i)=>{const j=(i+1)%rear.length;face([v,rear[j],front[j],front[i]],edge)});
-      face(front,0x998a95);
+      face(front,0x495463);
+      for(let j=0;j<3;j++){
+        const a=j*2*Math.PI/3,point=(r,t)=>[r*Math.cos(a+t),r*Math.sin(a+t),.212];
+        face([point(.16,0),point(.16,.65),point(.09,1.3)],0xd8c5ac);
+      }
     });
     return {rotor,cx};
   });
   // Each rise is within the existing jump height, including the final step onto the card.
-  solid(-4.55,1.01,0,1.46,.74,2.05,0x555d65);
-  solid(-3.97,1.40,-.21,.94,1.52,1.30,alloy);
-  return (time,broken,reduced)=>{
+  const ledges=[[-4.55,0,1.46,.72,2.05],[-3.97,-.21,.94,1.50,1.30]];
+  const treads=ledges.map(([dx,dz,w,h,d])=>{
+    const step=solid(dx,foot+h/2,dz,w,h,d,alloy);step.visible=false;return step;
+  });
+  paintedPart(trim,'gpu-expansion-bracket',finish,({block})=>{
+    for(const [dx,dz,w,h,d] of ledges){
+      block(dx,h-.055,dz,w,.11,d,0xa3abb0);
+      block(dx,h-.136,dz,.98*w,.055,d*.92,0x52606b);
+      for(const side of [-1,1]){
+        block(dx+side*(w/2-.09),h/2-.065,dz,.105,h-.13,d*.87,0x74808a);
+        block(dx+side*(w/2-.09),.06,dz,.24,.12,d*.94,0xa3abb0);
+      }
+      for(let k=0;k<5;k++)block(dx,h+.004,dz+(k-2)*d*.14,w*.73,.009,.05,0x485360,.002);
+    }
+  });
+  let lastTime=null,angle=0,speed=1;
+  return (time,broken,reduced,phase,working,temperature)=>{
+    const dt=lastTime===null?0:Math.max(0,time-lastTime);lastTime=time;
+    const heat=T.MathUtils.clamp((temperature-49)/71,0,1);
+    const surge=working && !reduced?envelope(phase,.59,.73,1):0;
+    const targetSpeed=working?2.7+heat*3.1+surge*5.1:1;
+    speed=T.MathUtils.damp(speed,targetSpeed,6,dt);
+    if(!reduced && !broken)angle=(angle+dt*speed)%(Math.PI*2*100);
+    warning.visible=!broken;
+    lamps.color.setRGB(.09+.20*heat+surge*.71,.10-.07*heat+surge*.20,.12-.10*heat+surge*.014);
     collider.scale.y=broken?collapsed:height;collider.position.y=foot+collider.scale.y/2;
     trim.scale.y=collider.scale.y/height;
+    treads.forEach((step,i)=>{
+      step.scale.y=ledges[i][3]*trim.scale.y;step.position.y=foot+step.scale.y/2;
+    });
     rotors.forEach(({rotor,cx},i)=>{
-      rotor.position.set(x+cx,broken?foot+.36:foot+1.29,z+(broken?1.9:1.28));
-      rotor.rotation.set(broken?-1:0,0,reduced || broken?i*.36:time*(.9+i*.22));
+      rotor.position.set(x+cx,broken?foot+.36:foot+1.265,z+(broken?1.9:1.08));
+      rotor.rotation.set(broken?-1:0,0,reduced || broken?i*.36:angle*(i?1.13:-1));
     });
   };
 }
