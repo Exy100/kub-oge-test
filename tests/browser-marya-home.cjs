@@ -86,14 +86,20 @@ const {chromium}=require('playwright');
     await page.evaluate(()=>trip.routeGate());await page.keyboard.press('KeyE');
     assert.equal((await page.evaluate(()=>trip.state())).stage,'island.meteor-meadow');
     await page.evaluate(()=>{trip.nearPilot(.95);trip.advance(1)});
-    for(const id of ['hello','board','stone','gate']){
+    for(const id of ['hello','board','amulet','gate']){
       await page.waitForFunction(id=>window.line?.src.endsWith('marya-home-'+id+'.mp3') && line.currentTime>0,id,{polling:50});
-      if(id==='stone')assert.match(await dialog.textContent(),/именно камень эффекта/);
+      if(id==='amulet')assert.match(await dialog.textContent(),/Попроси у Антивируса амулет/);
 
     }
     await dialog.waitFor({state:'hidden'});
     await page.evaluate(()=>trip.advance(2));assert.ok(!await dialog.isVisible());
     assert.ok((await page.evaluate(()=>trip.state())).gate);
+    await page.keyboard.press('KeyE');
+    await dialog.getByRole('button',{name:'Напомни про амулет'}).click();
+    await page.waitForFunction(()=>line.src.endsWith('/marya-home-amulet.mp3') && line.currentTime>0,null,{polling:50});
+    assert.match(await dialog.textContent(),/Попроси у Антивируса амулет/);
+    await dialog.getByRole('button',{name:'Дальше'}).click();
+    await dialog.getByRole('button',{name:'В путь'}).click();
     await page.evaluate(()=>trip.routeGate());await page.keyboard.press('KeyE');
     assert.equal((await page.evaluate(()=>trip.state())).stage,'island.meteor-meadow');
     assert.equal((await page.evaluate(()=>trip.state())).story,'welcomed');
