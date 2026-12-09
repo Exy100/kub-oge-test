@@ -1,3 +1,4 @@
+import {inspectBoard} from './board-diagnostics.js';
 import {GUARDIAN_CONTACT,GUARDIAN_RELEASE,FRAGMENT_ARRIVAL} from '../world/guardian-motion.js';
 import {guardianAudio} from '../audio/guardian-intercept.js';
 import {makeAntivirusGuardian} from '../world/antivirus-guardian.js?v=3';
@@ -120,22 +121,58 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=click;return b;
   }
   function line(text){const p=document.createElement('p');p.textContent=text;body.append(p);return p}
-  function openPanel(n){
+  function markNode(n){
+    goal=n.id;syncGoal();changed();dialog.close();
+  }
+  function openDashboard(selected){
+    const {reports,priority,reason,active}=inspectBoard(state);
+    const current=reports.find(r=>r.node.id===selected)??priority??reports[0];
+    title.textContent='Диагностика платы';
+    body.className='field-body board-service board-dashboard';body.replaceChildren();
+    const header=document.createElement('div');header.className='board-overview';
+    const schematic=document.createElement('img');schematic.className='board-schematic';
+    schematic.src=new URL('../assets/atlas/computer-in-danger.webp',import.meta.url).href;
+    schematic.alt='План платы. Вход на юге, диск слева, процессор в центре, видеокарта на северо-востоке.';
+    const summary=document.createElement('div'),counts=document.createElement('p'),urgent=document.createElement('strong');
+    counts.textContent='Исправно '+state.fixed.length+' из '+nodes.length+' · Активных угроз: '+active;
+    urgent.textContent=priority?'В первую очередь — '+priority.node.name:'Все узлы исправны';
+    summary.append(counts,urgent);
+    if(reason){const p=document.createElement('p');p.textContent=reason;summary.append(p)}
+    header.append(schematic,summary);body.append(header);
+    const list=document.createElement('div');list.className='board-node-list';
+    const detail=document.createElement('section');detail.className='board-report';
+    function select(report){
+      for(const entry of list.children)entry.setAttribute('aria-pressed',String(entry.dataset.node===report.node.id));
+      const heading=document.createElement('h3');heading.textContent=report.node.code+' · '+report.node.name;
+      detail.replaceChildren(heading);
+      function message(text){const p=document.createElement('p');p.textContent=text;detail.append(p)}
+      if(report.reading)message(report.reading);
+      if(report.enemies.length)message('Угрозы: '+report.enemies.map(c=>c.name+' ('+c.enemy.hp+'/10)').join(', ')+'.');
+      if(report.note)message(report.note);
+      if(report.fixed){message('Проверка пройдена. Узел работает.');return}
+      if(!report.enemies.length){
+        message('Цепочка проверки: '+report.progress+' из '+report.total+'.');
+        if(report.progress<report.total)detail.append(button(report.progress?'Продолжить диагностику':'Начать диагностику',()=>openPanel(report.node,true)));
+        else message('Подойди к пульту узла и ответь на контрольный вопрос.');
+      }
+      detail.append(button('Поставить маяк',()=>markNode(report.node)));
+    }
+    for(const r of reports){
+      const b=button(r.node.name,()=>select(r));b.dataset.node=r.node.id;
+      b.setAttribute('aria-label',r.node.name);const label=document.createElement('small');
+      label.textContent=r.status+(r.reading?' · '+r.reading:'');b.setAttribute('aria-description',label.textContent);b.append(label);list.append(b);
+    }
+    body.append(list,detail);select(current);
+  }
+  function openPanel(n,remote=false){
     if(!dialog.open)pause();
-    title.textContent=n?n.code+' · '+n.name:'Маршруты сервисной шины';
+    title.textContent=n?n.code+' · '+n.name:'Диагностика платы';
     body.className='field-body board-service';body.replaceChildren();
     if(!dialog.open)dialog.showModal();
-    if(!n){
-      const schematic=document.createElement('img');schematic.className='board-schematic';
-      schematic.src=new URL('../assets/atlas/computer-in-danger.webp',import.meta.url).href;
-      schematic.alt='План платы. Вход на юге, диск слева, процессор в центре, видеокарта и выход на северо-востоке.';
-      body.append(schematic);
-      line('Оранжевый краб защищает диск. Майнер на северо-востоке нагревает видеокарту. Выбери узел — над его пультом зажжётся бирюзовый маяк.');
-      for(const node of nodes)body.append(button((state.fixed.includes(node.id)?'✓ ':'')+node.name,()=>{
-        if(!state.fixed.includes(node.id)){goal=state.goal=node.id;syncGoal();changed()}
-        dialog.close();
-      }));
-      return;
+    if(!n){openDashboard();return}
+    if(remote){
+      const back=button('К сводке',()=>{openDashboard(n.id);body.querySelector('[aria-pressed="true"]').focus()});
+      body.append(back);
     }
     if(n.id==='disk' && stage.unlocked && !ownsAmulet()){
       title.textContent='Антивирус';
@@ -168,7 +205,13 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
       const positions=task.cards.length===4?[2,0,3,1]:[1,2,0];
       for(const index of positions){
         const card=button(task.cards[index],()=>{
-          if(submitCard(state,n.id,index)){openPanel(n);body.querySelector('button:not(:disabled)')?.focus()}
+          if(submitCard(state,n.id,index)){
+            if(remote && state.traces[n.id]===task.cards.length){
+              openDashboard(n.id);body.querySelector('.board-report button')?.focus();
+            }else{
+              openPanel(n,remote);body.querySelector('.board-readout ~ button:not(:disabled)')?.focus();
+            }
+          }
           else trace.textContent='Сигнал здесь пока не проходит. '+(progress?'Последнее звено: '+task.cards[progress-1]+'.':'Начни с источника.');
         });
         card.disabled=index<progress;body.append(card);
@@ -422,7 +465,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
       coolingSound.update(speed,distance);
       const n=station(),atMap=near(0,35);
       prompt.hidden=!n && !atMap;
-      if(!prompt.hidden)prompt.textContent=n?'E · '+n.name:'E · Схема платы';
+      if(!prompt.hidden)prompt.textContent=n?'E · '+n.name:'E · Диагностика';
       const reading=hud();if(reading!==lastHud){lastHud=reading;changed()}
     },
     shoveVelocity(dt){

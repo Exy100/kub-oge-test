@@ -639,3 +639,16 @@ body.shuttle-flying > :not(#world):not(#shuttle-flight){visibility:hidden}
 
 .kit-slot:has(.kit-talisman-icon) { grid-template-columns: 40px 1fr; align-items: center; }
 .kit-talisman-icon { width: 40px; height: 44px; object-fit: contain; grid-row: span 2; }
+
+#workshop-dialog:has(.board-dashboard){width:min(680px,94vw);max-height:90dvh;overflow:auto;box-sizing:border-box}
+.board-overview{display:grid;grid-template-columns:minmax(100px,32%) 1fr;align-items:center;gap:1rem;background:#23483f;padding:.7rem 1rem;border-radius:.65rem;color:#fff3d7}
+.board-overview .board-schematic{height:100px}
+.board-overview p{color:#d1e8db}
+.board-node-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}
+.board-node-list button{display:grid;gap:.2rem;align-content:center}
+.board-node-list small{font-size:.78rem;font-weight:500}
+.board-node-list button[aria-pressed=true]{background:#315b4e;color:#fff5df}
+.board-report{padding:.85rem 1rem;border:1px solid #9db5a7;border-radius:.6rem;background:#f2f5ea}
+.board-report h3{margin:0 0 .4rem}
+.board-report button{margin:.4rem .4rem 0 0}
+@media(max-width:440px){.board-overview{grid-template-columns:1fr}.board-overview .board-schematic{display:none}.board-node-list button{padding:.55rem}}
