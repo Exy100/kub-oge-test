@@ -1,8 +1,9 @@
 import {serviceTasks,submitCard} from './board-service-tasks.js';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=3';
-import {boardCreatures} from '../world/board-creatures.js?v=4';
-import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=3';
+import {boardCreatures} from '../world/board-creatures.js?v=5';
+import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=4';
+import {minerFinish} from '../world/miner-finish.js';
 import {cardRoof} from '../world/miner-card.js?v=2';
 import {inWandArc} from './workshop.js';
 import {adjacentCells} from '../world/bug-encounter.js';
@@ -12,7 +13,8 @@ import {BOARD_KEY,nodes,threats,createBoardState,stepBoard,track,diagnose,damage
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
   const state=stage.board??=createBoardState(),cx=stage.center;
-  const art=buildDangerBoard({island,box,center:cx}),creature=boardCreatures(island);
+  const snailFinish=minerFinish();
+  const art=buildDangerBoard({island,box,center:cx}),creature=boardCreatures(island,snailFinish);
   const actors=threats.map(([id,, ,color])=>creature(id,color));
   const ghostFinishes=new Map();
   actors[5].body.traverse(obj=>{
@@ -44,7 +46,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   const miner=state.enemies.find(e=>e.id==='miner'),dock=track(miner);
   const snail=actors[state.enemies.indexOf(miner)];
   snail.body.scale.setScalar(MINER_SCALE);snail.hp.position.y*=MINER_SCALE;
-  const cable=buildMinerLead(island,cx+dock.x,cardRoof(false),dock.z,cx+gpu.x,gpu.z);
+  const cable=buildMinerLead(island,cx+dock.x,cardRoof(false),dock.z,cx+gpu.x,gpu.z,snailFinish);
   const spark=new T.Mesh(new T.OctahedronGeometry(.18),new T.MeshBasicMaterial({color:0xffce78}));island.add(spark);
   const pulse=new T.Mesh(new T.RingGeometry(.88,1,32),new T.MeshBasicMaterial({color:0xffce73,side:T.DoubleSide,transparent:true,depthWrite:false}));
   pulse.rotation.x=-Math.PI/2;island.add(pulse);
@@ -181,7 +183,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
         a.root.rotation.y=MINER_YAW;
         const near=adjacentCells(player.position,{x:cx+p.x,z:p.z});
         const angle=Math.atan2(dx,dz)-MINER_YAW;
-        a.animateMiner(phase,!state.broken && !e.hold,reduced,near?Math.atan2(Math.sin(angle),Math.cos(angle)):0);
+        a.animateMiner(phase,!state.broken && !e.hold,reduced,near?Math.atan2(Math.sin(angle),Math.cos(angle)):null,e.hp);
       }else if((id==='locker' && dx*dx+dz*dz<25) || adjacentCells(player.position,{x:cx+p.x,z:p.z}))a.root.rotation.y=Math.atan2(player.position.x-cx-p.x,player.position.z-p.z);
       else if(old.x!==cx+p.x || old.z!==p.z)a.root.rotation.y=Math.atan2(cx+p.x-old.x,p.z-old.z);
       a.root.position.set(cx+p.x,id==='miner'?cardRoof(state.broken):0,p.z);

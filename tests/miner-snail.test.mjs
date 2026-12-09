@@ -32,3 +32,26 @@ test('09 pulse travels along both cheeks and the optical head can turn without u
   assert.ok(tail.distanceTo(curve.getPoint(0))<1e-6);
   assert.ok(curve.getPoint(1).distanceTo(lead.getObjectByName('miner-gpu-plug').parent.position)<1e-6);
 });
+
+test('miner inspects the card, blinks, recoils and settles without moving its dock',()=>{
+  const body=new T.Group(),pose=buildMinerSnail(body);
+  const eyes=body.getObjectsByProperty('name','miner-eye-pixels').map(mesh=>mesh.parent);
+  const head=body.getObjectByName('miner-optics').parent;
+  pose(0,true,false,null,10);
+  pose(3.24,true,false,null,10);
+  assert.ok(head.rotation.x>.08 && eyes[0].scale.y<.2 && eyes[1].scale.y>.9);
+  pose(5,true,false,null,10);
+  assert.ok(eyes[0].parent.rotation.y*eyes[1].parent.rotation.y<0);
+  pose(6,true,false,0,9);
+  pose(6.21,true,false,0,9);
+  assert.ok(head.rotation.x>.20);
+  const frozen=head.rotation.toArray();
+  pose(6.21,false,false,1,9);
+  assert.deepEqual(head.rotation.toArray(),frozen);
+  pose(8.43,true,true,0,9);
+  for(const eye of eyes){
+    assert.equal(eye.scale.y,1);
+    assert.equal(eye.parent.rotation.x,0);
+  }
+  assert.equal(head.rotation.x,0);
+});
