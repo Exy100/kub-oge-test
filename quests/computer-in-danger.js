@@ -1,0 +1,271 @@
+import {serviceTasks,submitCard} from './board-service-tasks.js';
+import * as T from '../vendor/three.module.js';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js';
+import {boardCreatures} from '../world/board-creatures.js';
+import {inWandArc} from './workshop.js';
+import {adjacentCells} from '../world/bug-encounter.js';
+import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
+import {BOARD_KEY,nodes,threats,createBoardState,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js';
+
+export const boardExit={x:40,z:-37};
+export function createComputerDefense({stage,island,box,player,camera,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
+  const state=stage.board??=createBoardState(),cx=stage.center;
+  const art=buildDangerBoard({island,box,center:cx}),creature=boardCreatures(island);
+  const actors=threats.map(([id,, ,color])=>creature(id,color));
+  const ghostFinishes=new Map();
+  actors[5].body.traverse(obj=>{
+    if(!obj.material)return;
+    const source=obj.material;
+    if(!ghostFinishes.has(source)){
+      const veil=source.clone();veil.transparent=true;veil.depthWrite=false;ghostFinishes.set(source,veil);
+    }
+    obj.material=ghostFinishes.get(source);
+  });
+  const crab=creature('antivirus',0xf09832);
+  const disk=nodes[0],gpu=nodes[1];
+  const reachArm=new T.Mesh(new T.CylinderGeometry(.105,.14,1,8),new T.MeshStandardMaterial({color:0xf1aa52,metalness:.38,roughness:.46}));
+  const gripper=new T.Group();island.add(reachArm,gripper);
+  for(const side of [-1,1]){
+    const tooth=new T.Mesh(new T.BoxGeometry(.13,.21,.34),reachArm.material);tooth.position.x=side*.13;gripper.add(tooth);
+  }
+  const socket=new T.Vector3(cx+disk.x+.55,2.55,disk.z+2.5),tip=new T.Vector3(),armDirection=new T.Vector3(),up=new T.Vector3(0,1,0);
+  const crabHome=new T.Vector3(cx+disk.x,1.6,disk.z+1.9);
+  crab.root.position.copy(crabHome);crab.root.scale.setScalar(1.48);
+  boardLabel(island,'АНТИВИРУС',cx+disk.x,4.2,disk.z,5);
+  boardLabel(island,'ДИАГНОСТИКА',cx,3,35,5);
+  boardLabel(island,'ВЫХОД',cx+boardExit.x,4.2,boardExit.z,4.5);
+  box(cx, .78,35,1.7,1.56,.8,0x34564c,true);box(cx,1.37,35.45,1.34,.49,.12,0x7ddcc7);
+  const prompt=document.querySelector('#field-action'),title=dialog.querySelector('h2'),body=dialog.querySelector('.field-body');
+  const gpuGauge=boardLabel(island,'НАГРЕВ GPU',cx+gpu.x,5.9,gpu.z,5);
+  const heat=new T.Sprite(new T.SpriteMaterial({color:0xe8a953}));
+  heat.center.x=0;heat.position.set(cx+gpu.x-2.5,5.28,gpu.z);island.add(heat);
+  const cablePoints=[new T.Vector3(cx+gpu.x+2,1.28,gpu.z+3.1),new T.Vector3(cx+gpu.x+2.8,.83,gpu.z+2.5),new T.Vector3(cx+gpu.x+3.35,.9,gpu.z+1.4),new T.Vector3(cx+gpu.x+3.35,1.65,gpu.z+.74)];
+  const cable=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(cablePoints),16,.075,6,false),new T.MeshStandardMaterial({color:0xb0834d,metalness:.34,roughness:.55}));
+  island.add(cable);
+  const spark=new T.Mesh(new T.OctahedronGeometry(.18),new T.MeshBasicMaterial({color:0xffce78}));island.add(spark);
+  const pulse=new T.Mesh(new T.RingGeometry(.88,1,32),new T.MeshBasicMaterial({color:0xffce73,side:T.DoubleSide,transparent:true,depthWrite:false}));
+  pulse.rotation.x=-Math.PI/2;island.add(pulse);
+  const packet=new T.Mesh(new T.BoxGeometry(.62,.42,.54),new T.MeshStandardMaterial({color:0xffc169,emissive:0x664619}));
+  island.add(packet);
+  const copy=creature('worm',0x65dfca);copy.root.scale.setScalar(.58);copy.hp.visible=false;
+  const marker=new T.Mesh(new T.OctahedronGeometry(.42),new T.MeshStandardMaterial({color:0x9bf2da,emissive:0x387f72}));
+  island.add(marker);
+  let goal=state.goal??'disk',lastHud='',lastHit=-1,shove=null,intervals=state.enemies.map(e=>e.cycles);
+  const bounds=new T.Box3(),size=new T.Vector3(),worldRotation=new T.Quaternion();
+  const hud=()=>`Секторы диска: ${state.sectors}/12 · GPU: ${Math.floor(state.temperature)}%`;
+  function brief(){
+    if(stage.unlocked)return 'Защитный ключ получен. Северо-восточные врата ведут на Остров трёх арок.';
+    if(state.fixed.length===nodes.length)return 'Освободи ячейку для ключа и вернись к пульту.';
+    const n=nodes.find(n=>n.id===goal);
+    const live=threats.some((threat,i)=>threat[2]===n.id && state.enemies[i].hp);
+    return live?'Отключи зловредов у маяка «'+n.name+'». Затем подойди к пульту.':'Подойди к маяку «'+n.name+'» и нажми E, чтобы восстановить узел.';
+  }
+  function syncGoal(){
+    if(state.fixed.includes(goal))goal=nodes.find(n=>!state.fixed.includes(n.id))?.id??'cpu';
+    state.goal=goal;
+    const n=nodes.find(n=>n.id===goal);
+    marker.position.set(cx+n.x+5,3.9,n.z+4.3);marker.visible=state.fixed.length<nodes.length;
+    for(const n of nodes)art.signs.get(n.id).material.color.setHex(state.fixed.includes(n.id)?0x84f8a1:0xffffff);
+  }
+  function claim(){
+    if(stage.unlocked || state.fixed.length!==nodes.length)return;
+    if(!bag.items().some(item=>item.id===BOARD_KEY) && !bag.add({id:BOARD_KEY,quantity:1})){
+      notify('Все узлы исправны. Для защитного ключа нужна ячейка.');return;
+    }
+    stage.unlocked=true;notify('Компьютер восстановлен! Ключ в рюкзаке, северо-восточные врата открыты.');
+  }
+  function near(x,z){return Math.hypot(player.position.x-cx-x,player.position.z-z)<2.75 && player.position.y<2.4}
+  function station(){return nodes.find(n=>near(n.x+5,n.z+4.8))}
+  function button(label,click){
+    const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=click;return b;
+  }
+  function line(text){const p=document.createElement('p');p.textContent=text;body.append(p);return p}
+  function openPanel(n){
+    if(!dialog.open)pause();
+    title.textContent=n?n.code+' · '+n.name:'Маршруты сервисной шины';
+    body.className='field-body board-service';body.replaceChildren();
+    if(!dialog.open)dialog.showModal();
+    if(!n){
+      const schematic=document.createElement('img');schematic.className='board-schematic';
+      schematic.src=new URL('../assets/atlas/computer-in-danger.webp',import.meta.url).href;
+      schematic.alt='План платы. Вход на юге, диск слева, процессор в центре, видеокарта и выход на северо-востоке.';
+      body.append(schematic);
+      line('Оранжевый краб защищает диск. Майнер на северо-востоке нагревает видеокарту. Выбери узел — над его пультом зажжётся бирюзовый маяк.');
+      for(const node of nodes)body.append(button((state.fixed.includes(node.id)?'✓ ':'')+node.name,()=>{
+        if(!state.fixed.includes(node.id)){goal=state.goal=node.id;syncGoal();changed()}
+        dialog.close();
+      }));
+      return;
+    }
+    line(n.fault);
+    if(n.id==='disk')line('Исправных секторов: '+state.sectors+' из 12. Перехвати зловреда, пока он несёт блок, и сектор вернётся на диск.');
+    if(n.id==='ram')line('Банки памяти в сети: '+state.ramBanks+' из 3.');
+    if(n.id==='gpu')line(state.broken?'Видеокарта развалилась. После отключения майнера пульт восстановит её из запаса.':'Индикатор нагрева: '+Math.floor(state.temperature)+'% из 120%.');
+    const live=threats.filter((t,i)=>t[2]===n.id && state.enemies[i].hp>0);
+    if(state.fixed.includes(n.id)){line('Проверка пройдена. Узел работает.');return}
+    if(live.length){line('Сначала отключи угрозы: '+live.map(t=>t[1]).join(', ')+'. Для атаки нажми L и используй выбранное оружие.');return}
+    const task=serviceTasks[n.id],progress=state.traces[n.id]??0;
+    if(progress<task.cards.length){
+      line(task.trace);
+      const trace=line(progress?task.cards.slice(0,progress).join(' → '):'Выбери первый этап.');
+      trace.className='board-readout';trace.setAttribute('role','status');
+      const positions=task.cards.length===4?[2,0,3,1]:[1,2,0];
+      for(const index of positions){
+        const card=button(task.cards[index],()=>{
+          if(submitCard(state,n.id,index)){openPanel(n);body.querySelector('button:not(:disabled)')?.focus()}
+          else trace.textContent='Сигнал здесь пока не проходит. '+(progress?'Последнее звено: '+task.cards[progress-1]+'.':'Начни с источника.');
+        });
+        card.disabled=index<progress;body.append(card);
+      }
+      return;
+    }
+    line(n.question);
+    const feedback=line('');feedback.setAttribute('role','status');
+    n.answers.forEach((a,i)=>body.append(button(a,()=>{
+      const result=diagnose(state,n,i);
+      if(result==='retry'){feedback.textContent='Проверка не прошла. Подумай, какую задачу выполняет этот компонент.';return}
+      if(result==='fixed'){dialog.close();notify(n.name+' — узел исправен.');syncGoal();claim();changed()}
+    })));
+  }
+  function interact(){
+    if(!near(0,35) && !station())return false;
+    if(!stage.unlocked && state.fixed.length===nodes.length){claim();changed();return true}
+    openPanel(station());return true;
+  }
+  function hit(i,amount){
+    if(!damageEnemy(state.enemies[i],amount))return false;
+    const a=actors[i];a.fill.scale.x=Math.max(.001,state.enemies[i].hp/10);
+    a.fill.position.x=(a.fill.scale.x-1)/2;
+    if(!state.enemies[i].hp){
+      const e=state.enemies[i];a.root.visible=false;
+      notify(threats[i][1]+(e.carrying?' отключён. Украденный сектор возвращён на диск.':' отключён.'));
+      returnSector(state,e);
+    }
+    changed();return true;
+  }
+  function attack(tool=false,amount=1,contact){
+    if(state.clock-lastHit<.28)return false;
+    let best=-1,min=Infinity;
+    actors.forEach((a,i)=>{
+      const p=a.root.position,d=p.distanceToSquared(player.position);
+      if(targetable(state.enemies[i]) && (tool?inWandArc(player.position,player.rotation.y,p):adjacentCells(player.position,p)) && Math.abs(player.position.y-p.y)<1.8 && d<min){best=i;min=d}
+    });
+    if(best<0)return false;
+    lastHit=state.clock;contact?.(actors[best].body);if(!tool)onPunch();return hit(best,amount);
+  }
+  function pulseHit(caster,damage){
+    let best=-1,distance=caster.far;
+    actors.forEach((a,i)=>{
+      if(!targetable(state.enemies[i]))return;
+      a.body.updateWorldMatrix(true,true);bounds.setFromObject(a.body);
+      const point=caster.ray.intersectBox(bounds,size);if(!point)return;
+      const d=point.distanceTo(caster.ray.origin);if(d<distance){distance=d;best=i}
+    });
+    if(best>=0 && damage)hit(best,STAFF_ATTACK.damage);
+    return distance;
+  }
+  function scriptHit(contains,hold,damage,resonant){
+    actors.forEach((a,i)=>{const e=state.enemies[i];if(contains(a.root.position) && hit(i,damage)){e.hold=hold;e.resonant=resonant}});
+  }
+  function pose(reduced){
+    const t=state.clock;
+    actors.forEach((a,i)=>{
+      const e=state.enemies[i],p=track(e),id=e.id;
+      a.root.visible=targetable(e);if(!a.root.visible)return;
+      const phase=e.clock,old=a.root.position;
+      const dx=player.position.x-cx-p.x,dz=player.position.z-p.z;
+      if((id==='locker' && dx*dx+dz*dz<25) || adjacentCells(player.position,{x:cx+p.x,z:p.z}))a.root.rotation.y=Math.atan2(player.position.x-cx-p.x,player.position.z-p.z);
+      else if(old.x!==cx+p.x || old.z!==p.z)a.root.rotation.y=Math.atan2(cx+p.x-old.x,p.z-old.z);
+      a.root.position.set(cx+p.x,id==='miner'?.66:0,p.z);
+      const moving=!reduced && !e.hold;
+      const walk=moving?Math.sin(phase*8):0;
+      a.body.position.y=id==='ghost'?.42+(moving?.12*Math.sin(phase*3):0):Math.abs(walk)*.05;
+      a.legs.forEach((leg,j)=>leg.rotation.x=walk*(j%2?.4:-.4));
+      for(const [j,segment] of a.segments.entries()){
+        segment.position.x=.16*Math.sin(phase*3-j*.75);segment.rotation.y=.18*Math.cos(phase*3-j*.75);
+      }
+      if(id==='ghost'){
+        const visiblePhase=phase%15;
+        const opacity=reduced?1:Math.min(1,.16+visiblePhase*2,(10-visiblePhase)*2);
+        for(const mat of ghostFinishes.values())mat.opacity=opacity;
+      }
+      if(id==='rootkit'){
+        const fold=T.MathUtils.smoothstep(phase%9,3,4.5)*(1-T.MathUtils.smoothstep(phase%9,7.5,9));
+        a.body.scale.y=.42+.58*fold;
+        const dash=Math.max(0,1-Math.abs(phase%10-6)/1.45);
+        a.body.position.y+=Math.sin(dash*Math.PI)*4;
+      }
+      a.parcel.visible=e.carrying || (id==='logger' && phase%20>4);
+      if(id==='logger' && a.parcel.visible)a.parcel.scale.y=.17+.045*(phase%20);
+      a.fill.scale.x=e.hp/10;a.fill.position.x=(e.hp/10-1)/2;
+      a.root.getWorldQuaternion(worldRotation);a.hp.quaternion.copy(worldRotation.invert()).multiply(camera.quaternion);
+      a.lock(e.resonant?e.hold:0,reduced);
+      if(e.cycles!==intervals[i]){
+        intervals[i]=e.cycles;
+        if(id==='locker'){
+          const dx=player.position.x-a.root.position.x,dz=player.position.z-a.root.position.z,d=Math.hypot(dx,dz);
+          if(d>.01 && d<3.8 && Math.sin(a.root.rotation.y)*dx+Math.cos(a.root.rotation.y)*dz>d*.45){
+            shove={vx:dx/d*8,vz:dz/d*8,time:.35};onPlayerHit()
+          }
+        }
+      }
+    });
+    const locker=state.enemies[3],worm=state.enemies[6],logger=state.enemies[8];
+    pulse.visible=!!locker.hp;
+    pulse.position.copy(actors[3].root.position);pulse.position.y=.04;
+    pulse.scale.setScalar(.7+2.7*(locker.clock%5)/5);pulse.material.opacity=.22+.59*(locker.clock%5)/5;
+    const flight=(worm.clock%7)/1.3;
+    copy.root.visible=!!worm.hp && worm.cycles>0 && flight<1;
+    if(copy.root.visible){
+      copy.root.position.copy(actors[6].root.position);
+      copy.root.position.lerp(new T.Vector3(cx+nodes[3].x,1.7,nodes[3].z+2.4),flight);
+      copy.root.position.y+=Math.sin(flight*Math.PI)*1.4;
+    }
+    const packetT=(logger.clock%20)/1.7;
+    packet.visible=!!logger.hp && logger.cycles>0 && packetT<1;
+    if(packet.visible){
+      packet.position.copy(actors[8].root.position);packet.position.lerp(new T.Vector3(cx+nodes[3].x,1.7,nodes[3].z+2.4),packetT);
+      packet.position.y+=1+Math.sin(packetT*Math.PI)*4;
+    }
+    const reach=state.crabReach,age=reach?t-reach.at:2;
+    const extension=age<1?Math.sin(age*Math.PI):0;
+    reachArm.visible=gripper.visible=extension>.02;
+    if(reachArm.visible){
+      tip.set(cx+reach.x,.73,reach.z).lerp(socket,1-extension);
+      armDirection.subVectors(tip,socket);
+      reachArm.position.copy(socket).lerp(tip,.5);
+      reachArm.scale.y=armDirection.length();reachArm.quaternion.setFromUnitVectors(up,armDirection.normalize());gripper.position.copy(tip);
+    }
+    crab.body.rotation.x=reduced?0:.18*extension;
+    crab.legs.forEach((l,i)=>l.rotation.x=reduced?0:Math.sin(t*2+i)*.09);
+    art.ramLamps.forEach((lamp,i)=>lamp.material.color.setHex(i<state.ramBanks?0x89d6aa:0xdb694c));
+    art.sectors.forEach((s,i)=>s.visible=i<state.sectors);
+    art.fans.forEach((f,i)=>{f.rotation.z=reduced?0:t*(state.broken?0:.8+i*.25);f.position.y=state.broken?.55:2.85;f.rotation.x=state.broken?-.8:0});
+    art.gpuParts[0].scale.y=state.broken?.85:4.45;art.gpuParts[0].position.y=state.broken?1.1:2.85;
+    cable.visible=state.enemies[4].hp>0 && !state.broken;
+    spark.visible=!reduced && state.enemies[4].hp>0 && !state.broken && t%2.2<.22;
+    spark.position.set(cx+gpu.x+Math.sin(Math.floor(t)*3)*3,3.1+(t%2.2)*2,gpu.z+1);
+    heat.scale.set(5*state.temperature/120,.21,1);heat.material.color.setHex(state.temperature>90?0xff774d:0xfac167);
+    gpuGauge.material.color.setHex(state.broken?0xec9780:0xffffff);
+    marker.position.y=3.9+(reduced?0:Math.sin(t*2)*.15);marker.rotation.y=reduced?0:t*.9;
+  }
+  syncGoal();pose(true);
+  prompt.onclick=interact;
+  return {brief,hud,interact,attack,pulseHit,scriptHit,
+    tick(dt,active,reduced){
+      if(!active){prompt.hidden=true;return}
+      const note=stepBoard(state,dt);if(note)notify(note);
+      pose(reduced);
+      const n=station(),atMap=near(0,35);
+      prompt.hidden=!n && !atMap;
+      if(!prompt.hidden)prompt.textContent=n?'E · '+n.name:'E · Схема платы';
+      const reading=hud();if(reading!==lastHud){lastHud=reading;changed()}
+    },
+    shoveVelocity(dt){
+      if(!shove || !dt)return null;
+      const fraction=Math.min(dt,shove.time)/dt,result={vx:shove.vx*fraction,vz:shove.vz*fraction};
+      shove.time-=dt;if(shove.time<=0)shove=null;return result;
+    },
+    dispose(){prompt.hidden=true;prompt.onclick=null;body.classList.remove('board-service')}
+  };
+}

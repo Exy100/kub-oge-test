@@ -626,3 +626,13 @@ body.shuttle-flying > :not(#world):not(#shuttle-flight){visibility:hidden}
 .shuttle-strip{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:94%;box-sizing:border-box;display:flex;align-items:center;gap:16px;padding:8px 10px 8px 18px;background:#223b3cf2;border:1px solid #92ae9a;border-radius:12px;font-weight:600}
 .shuttle-strip button{flex:none;background:#f0e7c9;color:#243e3c;border:0;border-radius:8px;padding:9px 12px;cursor:pointer;font:inherit}
 @media(max-width:550px){.shuttle-strip{gap:9px;padding-left:10px;font-size:13px}}
+
+.board-service { display:grid; gap:.55rem; }
+.board-service p { margin:.25rem 0; }
+.board-service button { text-align:left; padding:.7rem 1rem; background:#dae8dd; color:#254d46; border:1px solid #98b4a6; border-radius:.5rem; }
+.board-service button:is(:hover,:focus-visible) { background:#c0dfcd; }
+
+.board-service .board-readout { padding:.65rem .8rem; background:#24453f; color:#b9eee0; border-radius:.4rem; font:500 .9rem/1.5 monospace; }
+.board-service button:disabled { opacity:.55; }
+
+.board-schematic { display:block; width:min(100%, 340px); height:150px; object-fit:contain; margin:auto; }

@@ -1,5 +1,6 @@
 // Coordinates on the illustrated 1200 × 675 world sheet, independent of island scene coordinates.
 const places = {
+  'island.computer-in-danger': {x:911,y:300,width:156,height:110,icon:'M4 5h16v14H4z M8 9h8v6H8z M2 9h2m16 0h2M2 15h2m16 0h2'},
   'island.dreamers': {x:95,y:578,width:153,height:116,icon:'M5 21V10l7-6 7 6v11h-4V11l-3-3-3 3v10z'},
   'island.turtle': {x:219,y:444,width:151,height:119,icon:'M3 15c0-5 3-8 8-8s8 4 8 8zm3 0-2 4m10-4 2 4m3-7 2-2 2 1-1 3-3 1M7 12l3-3 4 1 2 3'},
   'island.processor-lab': {x:366,y:584,width:158,height:112,icon:'M6 6h12v12H6z M9 9h6v6H9z M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3'},
@@ -13,7 +14,8 @@ const routes = [
   ['island.dreamers','island.turtle'], ['island.turtle','island.processor-lab'],
   ['island.processor-lab','island.data-forge'], ['island.data-forge','island.meteor-meadow'],
   ['island.three-arches','island.meteor-meadow','one-way'], ['island.three-arches','island.discovery-garden'],
-  ['island.meteor-meadow','island.master-x'],
+  ['island.meteor-meadow','island.master-x'], ['island.meteor-meadow','island.computer-in-danger'],
+  ['island.computer-in-danger','island.three-arches'],
 ];
 const width=1200, height=675, storageKey='kub.world-atlas.visits.v1';
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
