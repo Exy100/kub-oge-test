@@ -1,6 +1,6 @@
 import { catalog } from '../catalog/index.js';
 
-export function installCheatMenu({locations, currentIsland, getScanner, travel, account, bag, weaponIds, grantWeapon, canOpen, pause, resetScanLimits, reset}) {
+export function installCheatMenu({locations, currentIsland, getScanner, travel, account, bag, weaponIds, grantWeapon, grantMaterial, canOpen, pause, resetScanLimits, reset}) {
   const dialog = document.createElement('dialog');
   dialog.id = 'cheat-menu';
   dialog.className = 'panel-dialog';
@@ -20,6 +20,7 @@ export function installCheatMenu({locations, currentIsland, getScanner, travel, 
     <h3>Награды</h3><div class="cheat-actions"><button data-coins>+100 монет</button><button data-keys>Выдать все ключи</button></div>
     <output data-balance></output>
     <h3>Выдать оружие</h3><div class="cheat-actions" data-weapons></div>
+    <h3>Выдать материалы</h3><div class="cheat-actions" data-materials></div>
     <h3>Сканирование</h3><div class="cheat-actions"><button data-scan></button><button data-reset-scans>Сбросить суточный лимит на всех островах</button></div>
     <button id="cheat-reset">Сбросить прогресс и монеты</button>
     <output aria-live="polite" data-status></output>`;
@@ -56,6 +57,19 @@ export function installCheatMenu({locations, currentIsland, getScanner, travel, 
     dialog.querySelector('[data-weapons]').append(button);
     return {id, name, button};
   });
+  for (const id of ['rgb-block','plastic']) {
+    const button = document.createElement('button');
+    const name = catalog.get(id).name;
+    button.type = 'button';
+    button.textContent = name + ' +1';
+    button.onclick = () => {
+      clearConfirmation();
+      status.textContent = grantMaterial(id)
+        ? name + ' · в рюкзаке ' + bag.items().find(item=>item.id===id).quantity
+        : 'Рюкзак заполнен. Освободи одну ячейку для материала.';
+    };
+    dialog.querySelector('[data-materials]').append(button);
+  }
   function refresh() {
     const owned = new Set(bag.equipmentItems().map(item => item.id));
     for (const {id, name, button} of weapons) {
