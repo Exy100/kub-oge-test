@@ -100,13 +100,13 @@ const {chromium}=require('playwright');
     assert.match(await dialog.textContent(),/Попроси у Антивируса амулет/);
     await dialog.getByRole('button',{name:'Дальше'}).click();
     await dialog.getByRole('button',{name:'В путь'}).click();
-    await page.evaluate(()=>trip.routeGate());await page.keyboard.press('KeyE');
-    assert.equal((await page.evaluate(()=>trip.state())).stage,'island.meteor-meadow');
-    assert.equal((await page.evaluate(()=>trip.state())).story,'welcomed');
     const light=await page.evaluate(()=>trip.indicator());
     assert.ok(light.low>0 && light.high>light.low);
     assert.equal(light.loop,light.low);
     assert.equal(light.still[0],light.still[1]);
+    await page.evaluate(()=>trip.routeGate());await page.keyboard.press('KeyE');
+    assert.equal((await page.evaluate(()=>trip.state())).stage,'island.computer-in-danger');
+    assert.equal((await page.evaluate(()=>trip.state())).story,'welcomed');
     assert.deepEqual(errors,[]);
     console.log('PASS: collect all prizes, master farewell, manual boarding, return flight, proximity greeting, four voiced lines and repaired gate');
   } finally {await browser?.close();server.kill()}
