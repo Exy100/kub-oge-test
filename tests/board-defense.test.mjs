@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createBoardState,stepBoard,track,targetable,returnSector,damageEnemy,nodes,diagnose} from '../quests/board-defense.js';
+import {createBoardState,stepBoard,restoreBoardParts,chipOffset,track,targetable,returnSector,damageEnemy,nodes,diagnose} from '../quests/board-defense.js';
 import {serviceTasks,submitCard} from '../quests/board-service-tasks.js';
 import {createStage} from '../progression.js';
 import {LOCATIONS} from '../locations/index.js';
@@ -55,4 +55,35 @@ test('a recovered stolen sector is credited only once and a RAM diagnosis revive
   const ram=nodes.find(n=>n.id==='ram');
   serviceTasks.ram.cards.forEach((_,i)=>submitCard(s,'ram',i));diagnose(s,ram,ram.correct);
   assert.equal(s.ramBanks,3);
+});
+
+test('CPU theft happens on the tile, pauses under capture and returns only an intercepted block',()=>{
+  const s=createBoardState(),cpu=nodes.find(n=>n.id==='cpu'),e=s.enemies.find(e=>e.id==='cpu-virus');
+  run(s,5.8);assert.equal(s.cpuChips,8);
+  e.hold=2;run(s,2);assert.equal(s.cpuChips,8);
+  run(s,.4);assert.equal(s.cpuChips,7);assert.ok(e.carrying);
+  const slot=chipOffset(7),p=track(e);
+  assert.equal(p.x,cpu.x+slot.x);assert.equal(p.z,cpu.z+slot.z);
+  run(s,6);assert.ok(!e.carrying && track(e).z-p.z>6);
+  returnSector(s,e);assert.equal(s.cpuChips,7);
+  run(s,12);assert.ok(e.carrying);assert.equal(s.cpuChips,6);
+  const disk=s.sectors;
+  damageEnemy(e,10);returnSector(s,e);returnSector(s,e);
+  assert.equal(s.cpuChips,7);assert.equal(s.sectors,disk);
+  serviceTasks.cpu.cards.forEach((_,i)=>submitCard(s,'cpu',i));
+  assert.equal(diagnose(s,cpu,cpu.correct),'fixed');assert.equal(s.cpuChips,8);
+});
+
+test('older boards keep their disk damage and completed CPU repair when reopened',()=>{
+  const s=createBoardState();s.enemies.pop();delete s.cpuChips;delete s.lostSectors;s.sectors=3;s.fixed.push('cpu');
+  restoreBoardParts(s);restoreBoardParts(s);
+  assert.equal(s.enemies.filter(e=>e.id==='cpu-virus').length,1);
+  run(s,8);assert.equal(s.cpuChips,8);assert.equal(s.enemies.at(-1).hp,0);
+});
+
+test('intercepting one disk carrier returns its own wedge even after another sector was lost',()=>{
+  const s=createBoardState(),virus=s.enemies[0];
+  run(s,4);const held=virus.sector;run(s,3);
+  const other=s.lostSectors.filter(index=>index!==held);assert.ok(other.length);
+  returnSector(s,virus);assert.deepEqual(s.lostSectors,other);assert.equal(s.sectors,12-other.length);
 });

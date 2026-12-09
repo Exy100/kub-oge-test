@@ -1,6 +1,8 @@
 import {buildMinerCard} from './miner-card.js?v=4';
+import {buildDamagedDrive} from './damaged-drive.js';
+import {paintedPart} from './painted-part.js';
 import * as T from '../vendor/three.module.js';
-import {nodes} from '../quests/board-defense.js';
+import {nodes,chipOffset} from '../quests/board-defense.js?v=4';
 
 const brass=0xd6aa58, graphite=0x35414c, steel=0x95a4ae, ivory=0xe4dec5;
 function surface(){
@@ -78,8 +80,8 @@ export function buildDangerBoard({island,box,center}){
     const pose=new T.Object3D();pose.position.set(center+x,y,z);pose.scale.set(w,h,d);pose.rotation.set(rx,ry,rz);pose.updateMatrix();list.push([pose.matrix,color]);
   }
   // The solid bodies use the same footprint as their visible cases; decorative details never obstruct paths.
-  let poseCard;
-  const sectors=[],ramLamps=[];
+  let poseCard,poseDrive;
+  const cpuTiles=[],ramLamps=[];
   const signs=new Map();
   for(const n of nodes){
     const {x,z}=n;
@@ -89,15 +91,25 @@ export function buildDangerBoard({island,box,center}){
     solid(0,.32,0,12,.64,7.5,0x386552);
     for(const dx of [-5.6,5.6])for(const dz of [-3.3,3.3])disc(dx,.69,dz,.38,.12,.38,brass);
     if(n.id==='disk'){
-      solid(0,1,0,10,.8,6.7,graphite);disc(-.8,1.45,0,5.9,.14,5.9,steel);
-      for(const size of [5,4.2,3.5,2.8])part('ring',x-.8,1.54,z,size,size,.28,0xc0ccd2,-Math.PI/2);
-      disc(-.8,1.6,0,.95,.2,.95,brass);
-      part('block',x+2,1.7,z+.2,3,.28,.45,brass,0,-.62);
-      for(let i=0;i<12;i++)sectors.push(box(center+x-4.5+i*.8,1.2,z+3.4,.62,.38,.2,0x73dfbc));
+      poseDrive=buildDamagedDrive(island,solid,center+x,z);
     }else if(n.id==='cpu'){
       solid(0,1,0,8,.8,6,ivory);
+      const finish=new T.MeshStandardMaterial({vertexColors:true,roughness:.39,metalness:.28});
       for(const dx of [-1.8,1.8])for(const dz of [-1.35,1.35]){
-        block(dx,1.6,dz,3.2,.54,2.35,0x86789c);block(dx,1.91,dz,2.25,.14,1.6,0x93d6dc);
+        block(dx,1.53,dz,3.2,.26,2.35,0x5c506c);
+        for(let k=0;k<5;k++)block(dx-.93+k*.46,1.68,dz,.15,.04,1.42,0xa28059);
+      }
+      const die=paintedPart(island,'cpu-die-tile',finish,({block})=>{
+          block(0,.14,0,1.21,.26,1.91,0x537f92,.06);
+          block(0,.29,0,1.15,.11,1.79,0x87d7cf,.035);
+          for(let row=0;row<3;row++)block(-.14,.352,(row-1)*.41,.60,.028,.31,0x6ab3b3,.01);
+          block(.36,.352,0,.14,.028,1.23,0xe0b674,.012);
+      });
+      for(let i=0;i<8;i++){
+        const tile=i?die.clone():die;
+        if(i)island.add(tile);
+        const offset=chipOffset(i);
+        tile.position.set(center+x+offset.x,1.66,z+offset.z);cpuTiles.push(tile);
       }
       for(let i=-4;i<=4;i++){block(i,1,3.22,.34,.18,.5,brass);block(i,1,-3.22,.34,.18,.5,brass)}
     }else if(n.id==='ram'){
@@ -160,5 +172,5 @@ export function buildDangerBoard({island,box,center}){
     const mesh=new T.InstancedMesh(shapes[type],new T.MeshStandardMaterial({roughness:.6,metalness:.22}),list.length);
     list.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color))});mesh.receiveShadow=true;island.add(mesh);
   }
-  return {poseCard,sectors,signs,ramLamps};
+  return {poseCard,poseDrive,cpuTiles,signs,ramLamps};
 }

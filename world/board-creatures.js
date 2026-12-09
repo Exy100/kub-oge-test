@@ -21,7 +21,7 @@ export function boardCreatures(island,snailFinish){
       body.add(batch);
     }
   }
-  return function build(id,color){
+  return function build(id,color,carriedTile){
     const root=new T.Group(),body=new T.Group(),legs=[],segments=[];
     root.name='board-'+id;root.add(body);island.add(root);
     const block=(...v)=>mesh(body,cube,...v),orb=(...v)=>mesh(body,gem,...v);
@@ -64,12 +64,12 @@ export function boardCreatures(island,snailFinish){
       }
       block(ink,0,.72,.30,.47,.27,.07);
       for(let k=0;k<3;k++)block(color,-.13+k*.13,.73,.35,.06,.12,.05);
-      if(id==='virus'){
+      if(id==='virus' || id==='cpu-virus'){
         const card=block(cream,.58,.58,.39,.42,.47,.09);card.rotation.z=-.15;
         block(color,.58,.59,.445,.25,.08,.04);
       }
       if(id==='logger')for(let j=0;j<3;j++)block(j%2?gold:ink,0,.49+j*.13,.29,.34,.06,.11);
-      if(id==='virus')for(const s of [-1,1]){
+      if(id==='virus' || id==='cpu-virus')for(const s of [-1,1]){
         const antenna=block(ink,s*.24,1.67,0,.065,.4,.065);antenna.rotation.z=-s*.35;
         block(color,s*.31,1.89,0,.14,.14,.14);
       }
@@ -95,7 +95,9 @@ export function boardCreatures(island,snailFinish){
       }
     }
     if(!worm)batchShell(body);
-    const parcel=block(id==='logger'?cream:gold,.55,.79,.54,.36,.34,.36);parcel.visible=false;
+    const parcel=carriedTile?carriedTile.clone():block(id==='logger'?cream:gold,.55,.79,.54,.36,.34,.36);
+    if(carriedTile){parcel.name='cpu-stolen-tile';body.add(parcel)}
+    parcel.visible=false;
     const hp=new T.Group();hp.position.y=tall?2.2:1.96;root.add(hp);
     mesh(hp,cube,ink,0,0,0,1.05,.16,.08);
     const fill=mesh(hp,cube,0x7bd59a,0,0,.055,1,.10,.04);
