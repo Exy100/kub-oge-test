@@ -1,9 +1,9 @@
 import {serviceTasks,submitCard} from './board-service-tasks.js';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=2';
-import {boardCreatures} from '../world/board-creatures.js?v=3';
-import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=2';
-import {cardRoof} from '../world/miner-card.js';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=3';
+import {boardCreatures} from '../world/board-creatures.js?v=4';
+import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=3';
+import {cardRoof} from '../world/miner-card.js?v=2';
 import {inWandArc} from './workshop.js';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';

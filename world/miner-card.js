@@ -5,8 +5,8 @@ import {paintedPart} from './painted-part.js';
 const foot=.66, height=2.42, collapsed=.50;
 export const cardRoof=broken=>foot+(broken?collapsed:height);
 export function buildMinerCard(island,solid,x,z){
-  const graphite=0x303541,alloy=0x969594,edge=0xc2b5a0,base=0x293f3c;
-  const finish=new T.MeshStandardMaterial({vertexColors:true,metalness:.42,roughness:.46});
+  const graphite=0x373243,alloy=0xb5aeb4,edge=0xe2c9b5,base=0x293f3c;
+  const finish=new T.MeshStandardMaterial({vertexColors:true,metalness:.26,roughness:.39});
   const collider=solid(0,foot+height/2,0,7.3,height,2.45,graphite);
   collider.name='gpu-shroud';
   const trim=new T.Group();trim.position.set(x,foot,z);island.add(trim);
@@ -28,6 +28,14 @@ export function buildMinerCard(island,solid,x,z){
         const k=(j+1)%8;face([rings[i-1][j],rings[i-1][k],rings[i][k],rings[i][j]],i===2?0x53535f:i===1?alloy:edge);
       }
     }
+    // Thin inlaid magenta stripes turn the front corners of the cooling shroud.
+    for(const side of [-1,1])for(const [y,sign] of [[.34,1],[2.09,-1]]){
+      const ribbon=[[-.02,0],[.27,0],[.50,.21],[.72,.21],[.72,.28],[.46,.28],[.23,.07],[-.02,.07]];
+      for(let i=0;i<3;i++){
+        const quad=[ribbon[i],ribbon[i+1],ribbon[6-i],ribbon[7-i]].map(([u,v])=>[side*(3.55-u),y+sign*v,1.357]);
+        face(side*sign<0?quad:quad.reverse(),0xfa479e);
+      }
+    }
     for(const sx of [-3.27,3.27])for(const y of [.44,2.10]){
       block(sx,y,1.26,.19,.19,.09,alloy);
       block(sx,y,1.312,.092,.025,.025,graphite,.005,.6);
@@ -37,16 +45,22 @@ export function buildMinerCard(island,solid,x,z){
   });
   const rotors=[-1.67,1.67].map(cx=>{
     const rotor=new T.Group();island.add(rotor);
-    paintedPart(rotor,'gpu-impeller',finish,({face,block})=>{
-      for(let j=0;j<9;j++){
-        const angle=j*Math.PI*2/9;
+    paintedPart(rotor,'gpu-impeller',finish,({face})=>{
+      const count=7;
+      for(let j=0;j<count;j++){
+        const angle=j*Math.PI*2/count;
         const point=(r,a,d)=>[r*Math.cos(angle+a),r*Math.sin(angle+a),d];
-        const A=point(.22,0,0),B=point(.91,.13,-.016),C=point(.95,.42,.014),D=point(.64,.52,.076),E=point(.23,.40,.045);
-        face([A,B,C,D,E],j%2?0x696975:0x73737c);
-        face([C,point(.95,.42,-.05),point(.64,.52,-.05),D],0x444652);
+        const stations=[[.21,-.11,.31,.065],[.48,-.03,.48,.111],[.74,.13,.56,.09],[.94,.35,.49,.008]];
+        for(let i=1;i<stations.length;i++){
+          const [r,a,w,d]=stations[i-1],[r2,a2,w2,d2]=stations[i];
+          face([point(r,a,d),point(r2,a2,d2),point(r2,a2+w2*.55,d2+.047),point(r,a+w*.55,d+.047)],0x88818b);
+          face([point(r,a+w*.55,d+.047),point(r2,a2+w2*.55,d2+.047),point(r2,a2+w2,d2),point(r,a+w,d)],0x726e78);
+        }
       }
-      block(0,0,.06,.46,.46,.15,0xb4a58d,.067);
-      block(0,0,.145,.27,.27,.05,graphite,.037);
+      const hub=(r,d)=>Array.from({length:16},(_,j)=>[r*Math.cos(j*Math.PI/8),r*Math.sin(j*Math.PI/8),d]);
+      const rear=hub(.27,.12),front=hub(.22,.21);
+      rear.forEach((v,i)=>{const j=(i+1)%rear.length;face([v,rear[j],front[j],front[i]],edge)});
+      face(front,0x998a95);
     });
     return {rotor,cx};
   });

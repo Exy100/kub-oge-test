@@ -2,30 +2,34 @@ import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js';
 
 // The tail stays docked; only the optical head turns to watch a nearby player.
-export const MINER_YAW=-1.08;
+export const MINER_YAW=-.82;
 export const MINER_SCALE=1.24;
 const socketZ=-1.04;
-const plum=0x532d63, shadow=0x291d37, violet=0x71407c, copper=0xa86134, lip=0xdd9958;
-const turquoise=0x57ffdf, glass=0x172d39;
-const shellY=1.02,shellZ=-.21;
+const plum=0x633967, shadow=0x302039, violet=0x925692, copper=0xc68048, lip=0xf4b86d;
+const turquoise=0x5affec, glass=0x111829;
+const shellY=1.05,shellZ=-.23;
 
-// Points on the shell cheek, listed from the rim to the hub in (z,y).
-const spiral=[[.02,-.63],[.35,-.63],[.47,-.51],[.47,-.32],[.58,-.23],[.58,.18],
-  [.44,.29],[.44,.45],[.27,.55],[-.17,.55],[-.32,.44],[-.32,.34],[-.48,.22],
-  [-.48,-.15],[-.34,-.28],[-.34,-.38],[.10,-.38],[.24,-.27],[.24,-.18]];
+// The side plate carries a stepped bus, two taps and a short lower return.
+// Their UVs share one clock, so a packet reaches a junction before it lights its tap.
+const traces=[
+  {start:0,end:1,points:[[.40,-.53],[.40,-.40],[.50,-.32],[.50,.02],[.39,.09],[.39,.33],[.25,.39],[.25,.52],[-.06,.52]]},
+  {start:.48,end:.83,points:[[.39,.09],[.25,.16],[.25,.30],[-.24,.30]]},
+  {start:.28,end:.57,points:[[.50,-.17],[.35,-.17],[.35,.06],[.39,.09]]},
+  {start:.06,end:.5,points:[[.25,-.54],[.16,-.45],[.16,-.34],[.09,-.30]]},
+  {start:.2,end:.55,points:[[.16,-.45],[-.23,-.45]]}
+];
 function buildSpiral(body){
   const positions=[],uvs=[],indices=[];
-  const points=spiral.map(([z,y])=>new T.Vector2(z,y));
-  const path=[0];
-  for(let i=1;i<points.length;i++)path.push(path[i-1]+points[i-1].distanceTo(points[i]));
-  for(const side of [-1,1]){
-    const base=positions.length/3;
+  for(const side of [-1,1])for(const trace of traces){
+    const points=trace.points.map(([z,y])=>new T.Vector2(z,y));
+    const path=[0],base=positions.length/3;
+    for(let i=1;i<points.length;i++)path.push(path[i-1]+points[i-1].distanceTo(points[i]));
     for(let i=0;i<points.length;i++){
       const tangent=points[Math.min(i+1,points.length-1)].clone().sub(points[Math.max(0,i-1)]).normalize();
       for(const edge of [-1,1]){
-        const w=.048*edge;
-        positions.push(side*.455,shellY+points[i].y+tangent.x*w,shellZ+points[i].x-tangent.y*w);
-        uvs.push(path[i]/path.at(-1),(edge+1)/2);
+        const w=.024*edge;
+        positions.push(side*.586,shellY+points[i].y+tangent.x*w,shellZ+points[i].x-tangent.y*w);
+        uvs.push(trace.start+(trace.end-trace.start)*path[i]/path.at(-1),(edge+1)/2);
       }
       if(i){const k=base+2*i;indices.push(k-2,k-1,k,k,k-1,k+1)}
     }
@@ -50,7 +54,7 @@ function buildSpiral(body){
   return uniforms;
 }
 export function buildMinerSnail(body){
-  const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.33,roughness:.47});
+  const metal=new T.MeshStandardMaterial({vertexColors:true,metalness:.25,roughness:.36});
   // A soft enamel gradient catches the light across the broad, flat shell panels.
   // Object-space grain fades before it can shimmer at gameplay distances.
   metal.onBeforeCompile=shader=>{
@@ -60,66 +64,121 @@ export function buildMinerSnail(body){
       float stroke=dot(armourPos,vec3(3.,145.,22.));
       float brush=sin(stroke)*sin(stroke*.37+.7)*(1.-smoothstep(.5,2.,fwidth(stroke)));
       diffuseColor.rgb*=.86+.15*smoothstep(.08,1.65,armourPos.y)+.033*brush;
+    `).replace('#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      // Lenses and phosphor remain legible in the shadow of the cooling shroud.
+      float lens=step(.65,vColor.g)*step(.55,vColor.b)*(1.-step(.55,vColor.r));
+      float phosphor=step(.85,vColor.r)*(1.-step(.18,vColor.g))*step(.24,vColor.b);
+      totalEmissiveRadiance+=vColor*(lens*.77+phosphor*.64);
+      float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+      vec3 refl=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+      float softbox=smoothstep(.15,.89,dot(refl,normalize(vec3(-.45,.85,.32))));
+      float brass=step(.32,vColor.r)*step(vColor.b*1.8,vColor.g);
+      totalEmissiveRadiance+=vColor*(.085+.13*rim);
+      totalEmissiveRadiance+=softbox*(1.-max(lens,phosphor))*mix(vec3(.056,.031,.064),vec3(.29,.16,.067),brass);
     `);
   };
   paintedPart(body,'miner-armour',metal,({block,face})=>{
     block(0,.16,0,.83,.29,1.96,shadow,.085);
     block(0,.32,-.05,.95,.28,1.81,plum,.09);
     for(const side of [-1,1]){
-      for(const z of [-.63,.61])block(side*.43,.14,z,.17,.23,.31,lip,.035);
-      for(const z of [-.32,-.06,.20])block(side*.476,.32,z,.018,.18,.016,shadow,.004);
+      for(const z of [-.70,.65]){
+        block(side*.44,.110,z,.23,.21,.34,copper,.042);
+        block(side*.46,.135,z,.22,.19,.32,lip,.041);
+      }
+      // Segmented runners taper up under the head at the front of the chassis.
+      for(const z of [-.58,-.29,0,.29]){
+        block(side*.445,.28,z,.09,.22,.275,plum,.022);
+      }
+      const cheek=[[.22,.38],[.62,.64],[.78,.60],[.77,.32]];
+      const outer=cheek.map(([z,y])=>[side*.418,y,z]);
+      const inner=cheek.map(([z,y])=>[side*.32,y,z]);
+      face(side<0?outer.slice().reverse():outer,0x77497b);
+      for(let i=0;i<cheek.length;i++){
+        const j=(i+1)%cheek.length,quad=[inner[i],outer[i],outer[j],inner[j]];
+        face(side<0?quad.reverse():quad,plum);
+      }
     }
     block(0,.28,-.91,.32,.22,.26,copper);
     block(0,.28,socketZ,.23,.17,.09,shadow);
-    // Successive octagonal courses leave a stepped bronze shoulder and a recessed enamel cheek.
-    const profile=[[-.448,.91],[-.42,.96],[-.37,.96],[-.33,1],[-.26,1],[-.22,.98],
-      [.22,.98],[.26,1],[.33,1],[.37,.96],[.42,.96],[.448,.91]];
-    // Square armour tiles climb the edge in short steps, like the approved voxel shell.
-    const contour=[[.64,.31],[.52,.35],[.52,.48],[.37,.51],[.37,.64],[-.34,.64],
-      [-.34,.52],[-.49,.52],[-.49,.38],[-.63,.33],[-.69,-.32],[-.54,-.36],
-      [-.54,-.50],[-.37,-.52],[-.37,-.64],[.32,-.64],[.37,-.52],[.51,-.50],
-      [.51,-.37],[.64,-.32]];
-    // The profile is written in (z,y) order.
-    const rings=profile.map(([x,r])=>contour.map(([z,y])=>[x,shellY+y*1.17*r,shellZ+z*1.18*r]));
-    // The stepped contour is concave, so triangulate the cheeks instead of using a triangle fan.
-    const tris=T.ShapeUtils.triangulateShape(contour.map(([z,y])=>new T.Vector2(z,y)),[]);
-    for(const [a,b,c] of tris){
-      face([rings[0][a],rings[0][b],rings[0][c]],plum);
-      face([rings.at(-1)[c],rings.at(-1)[b],rings.at(-1)[a]],plum);
-    }
-    const courses=[violet,shadow,lip,copper,shadow,plum,shadow,copper,lip,shadow,violet];
+    // The brass strap stands proud of the tread. Each cheek steps back into
+    // a smaller bevel so the edge reads as gold from both front and side views.
+    const contour=[[.68,.23],[.59,.32],[.59,.46],[.45,.49],[.42,.61],[.25,.64],
+      [.21,.73],[-.24,.73],[-.28,.64],[-.45,.61],[-.47,.49],[-.60,.44],
+      [-.61,.30],[-.72,.23],[-.74,-.25],[-.62,-.35],[-.55,-.51],[-.40,-.63],
+      [-.22,-.71],[.26,-.71],[.43,-.63],[.55,-.50],[.62,-.34],[.68,-.29]];
+    const ring=(x,scale)=>contour.map(([z,y])=>[x,shellY+y*scale,shellZ+z*scale]);
+    const sections=[[-.573,.82],[-.55,.87],[-.52,.87],[-.51,.935],[-.46,.98],
+      [-.34,.98],[-.31,.94],[-.27,.965],[.27,.965],[.31,.94],[.34,.98],
+      [.46,.98],[.51,.935],[.52,.87],[.55,.87],[.573,.82]];
+    const finishes=[violet,plum,shadow,lip,copper,lip,shadow,plum,shadow,lip,copper,lip,shadow,plum,violet];
+    const rings=sections.map(([x,r])=>ring(x,r));
     for(let i=1;i<rings.length;i++)for(let j=0;j<contour.length;j++){
       const k=(j+1)%contour.length;
-      face([rings[i-1][j],rings[i][j],rings[i][k],rings[i-1][k]],courses[i-1]);
+      face([rings[i-1][j],rings[i][j],rings[i][k],rings[i-1][k]],finishes[i-1]);
     }
-    for(const s of [-1,1]){
-      // Paired slots run outside the spiral on the broad side plate.
-      for(const z of [-.17,-.03,.11])block(s*.45,shellY+.63,shellZ+z,.014,.025,.072,shadow,.004);
-      for(const [yy,zz] of [[.42,.31],[-.46,-.24],[.18,-.34]]){
-        block(s*.450,shellY+yy,shellZ+zz,.003,.013,.13,0x39213e,.001);
+    // Clip horizontal enamel courses to the silhouette. A narrow bevel at each
+    // joint catches the light and still leaves a continuous backing behind the seams.
+    const cheek=contour.map(([z,y])=>new T.Vector2(z*.82,y*.82));
+    function clip(points,level,above){
+      const out=[];
+      points.forEach((v,i)=>{
+        const prev=points[(i+points.length-1)%points.length];
+        if((prev.y>level)!==(v.y>level))out.push(prev.clone().lerp(v,(level-prev.y)/(v.y-prev.y)));
+        if(above?v.y>=level:v.y<=level)out.push(v);
+      });
+      return out;
+    }
+    const seams=[-.65,-.39,-.15,.10,.35,.51,.65];
+    const enamels=[0x613367,0x69376e,0x774078,0x824783,0x894c89,0x93528e];
+    for(const side of [-1,1]){
+      const point=(x,v)=>[side*x,shellY+v.y,shellZ+v.x];
+      function cap(points,x,color){
+        for(const tri of T.ShapeUtils.triangulateShape(points,[])){
+          const vertices=tri.map(i=>point(x,points[i]));
+          face(side<0?vertices:vertices.reverse(),color);
+        }
       }
-      block(s*.473,shellY+.015,shellZ,.10,.43,.44,copper,.045);
-      block(s*.518,shellY+.015,shellZ,.055,.38,.39,lip,.030);
-      block(s*.553,shellY+.015,shellZ,.028,.274,.28,shadow,.028);
-      block(s*.572,shellY+.015,shellZ,.021,.175,.173,turquoise,.018);
+      cap(cheek,.573,shadow);
+      for(let row=0;row<enamels.length;row++){
+        const panel=clip(clip(cheek,seams[row]+.006,true),seams[row+1]-.006,false);
+        const mid=panel.reduce((sum,p)=>sum.add(p),new T.Vector2()).multiplyScalar(1/panel.length);
+        const inset=panel.map(p=>p.clone().lerp(mid,.046));
+        cap(inset,.584,enamels[row]);
+        panel.forEach((p,i)=>{
+          const j=(i+1)%panel.length;
+          const quad=[point(.573,p),point(.584,inset[i]),point(.584,inset[j]),point(.573,panel[j])];
+          face(side>0?quad:quad.reverse(),enamels[row]);
+        });
+      }
+      for(const [z,y] of [[-.06,.52],[-.24,.30],[-.23,-.45]]){
+        block(side*.587,shellY+y,shellZ+z,.021,.055,.040,0xff4eb0,.009);
+      }
+      // The offset, raised bezel has a black gasket and a faceted cyan lens.
+      const z=shellZ-.18,y=shellY-.055;
+      block(side*.59,y,z,.09,.58,.57,shadow,.07);
+      block(side*.646,y,z,.15,.53,.52,copper,.065);
+      block(side*.721,y+.015,z,.07,.48,.47,lip,.045);
+      block(side*.760,y+.013,z,.037,.35,.34,shadow,.028);
+      block(side*.786,y+.010,z,.028,.212,.201,0x18c7c7,.017);
+      block(side*.802,y+.023,z+.012,.012,.17,.161,turquoise,.008);
     }
   });
-  const head=new T.Group();head.position.set(0,.29,.65);body.add(head);
+  const head=new T.Group();head.position.set(0,.31,.73);body.add(head);
   paintedPart(head,'miner-optics',metal,({block})=>{
-    block(0,.17,.12,.80,.58,.69,violet,.075);
-    block(0,.18,.462,.69,.42,.055,shadow);
-    block(0,.18,.492,.61,.345,.022,glass);
-    block(0,.102,.509,.105,.032,.015,turquoise,.004);
+    block(0,.19,.13,.91,.65,.74,violet,.105);
+    block(0,.19,.498,.79,.47,.052,shadow,.026);
+    block(0,.19,.525,.72,.395,.020,glass,.014);
+    block(0,.098,.54,.133,.035,.015,turquoise,.005);
     for(const s of [-1,1]){
-      for(const h of [.16,.29])block(s*.401,h,.14,.018,.055,.23,0xff4eb0,.008);
-      block(s*.065,.126,.51,.034,.035,.015,turquoise,.004);
-      block(s*.15,.226,.51,.174,.062,.020,turquoise,.005,s*.46);
-      block(s*.205,.256,.51,.054,.061,.019,0xb2ffe6,.008,s*.32);
-      block(s*.225,.61,.02,.105,.79,.13,shadow,.02,-s*.15);
-      block(s*.27,.96,.02,.325,.33,.34,plum);
-      block(s*.27,.96,.195,.255,.24,.03,glass);
-      block(s*.27,.924,.214,.102,.036,.021,turquoise,.005);
-      for(const dx of [-.05,.05])block(s*.27+dx,.96,.214,.038,.081,.022,turquoise,.006);
+      for(const h of [.17,.30])block(s*.455,h,.12,.021,.052,.22,0xff4eb0,.008);
+      block(s*.083,.126,.54,.036,.042,.015,turquoise,.004);
+      for(let i=0;i<3;i++)block(s*(.132+i*.052),.216+i*.029,.54,.056,.052+i*.014,.016,turquoise,.003);
+      block(s*.285,.64,.095,.112,.80,.135,shadow,.025,-s*.19);
+      block(s*.355,1.035,.095,.33,.35,.35,plum,.054);
+      block(s*.355,1.035,.269,.26,.248,.029,glass,.018);
+      block(s*.355,.994,.289,.109,.037,.018,turquoise,.004);
+      for(const dx of [-.055,.055])block(s*.355+dx,1.035,.289,.038,.087,.018,turquoise,.004);
     }
   });
   const signal=buildSpiral(body);
@@ -138,15 +197,27 @@ export function buildMinerLead(island,baseX,baseY,baseZ,gpuX,gpuZ){
   const curve=new T.CatmullRomCurve3([start,start.clone().add(new T.Vector3(.27,.055,-.13)),
     new T.Vector3(gpuX+.83,baseY+.09,gpuZ-.35),end.clone().add(new T.Vector3(-.35,0,0)),end]);
   const lead=new T.Group();lead.name='miner-lead';island.add(lead);
-  lead.add(new T.Mesh(new T.TubeGeometry(curve,20,.080,8,false),new T.MeshStandardMaterial({color:0x383042,roughness:.76})));
+  const rubber=new T.MeshStandardMaterial({color:0x3d3441,roughness:.58});
+  lead.add(new T.Mesh(new T.TubeGeometry(curve,24,.076,8,false),rubber));
+  // Crimped rubber at each bend gives the cable the jointed silhouette of the drawing.
+  const collars=new T.InstancedMesh(new T.CylinderGeometry(.091,.092,1,8),rubber,5);
+  const axis=new T.Vector3(0,1,0),pose=new T.Object3D();
+  [.08,.16,.53,.82,.91].forEach((u,i)=>{
+    pose.position.copy(curve.getPointAt(u));
+    pose.quaternion.setFromUnitVectors(axis,curve.getTangentAt(u));
+    pose.scale.y=.085;pose.updateMatrix();collars.setMatrixAt(i,pose.matrix);
+  });
+  lead.add(collars);
   const plug=new T.MeshStandardMaterial({vertexColors:true,metalness:.38,roughness:.42});
   const housing=new T.Group();housing.position.copy(end);lead.add(housing);
   paintedPart(housing,'miner-gpu-plug',plug,({block})=>{
     block(.18,-.13,0,.71,.08,.52,shadow);
-    block(.17,.025,0,.55,.33,.42,copper);
+    block(.17,.025,0,.55,.33,.42,copper,.046);
     block(.20,.048,0,.48,.30,.43,lip,.04);
     block(.19,.055,.218,.31,.18,.023,shadow);
     block(.19,.055,.234,.23,.092,.016,turquoise,.008);
+    block(.17,.201,0,.16,.018,.12,shadow,.012);
+    block(.17,.211,0,.103,.011,.064,turquoise,.006);
     for(const dx of [-.16,-.24])block(dx,0,0,.065,.18,.20,shadow,.012);
   });
   return lead;
