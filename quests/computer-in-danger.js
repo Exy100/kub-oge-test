@@ -2,7 +2,7 @@ import {DRIVE_SCALE,DRIVE_CAPACITY,consoleOffset} from '../catalog/board-drive.j
 import {gpuCoolers} from '../audio/gpu-coolers.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=7';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=8';
 import {boardCreatures} from '../world/board-creatures.js?v=7';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=5';
 import {minerFinish} from '../world/miner-finish.js?v=2';
@@ -11,7 +11,7 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=5';
+import {BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=6';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){

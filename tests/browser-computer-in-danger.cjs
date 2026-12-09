@@ -55,7 +55,8 @@ const {chromium}=require('playwright');
           const count=name=>island.getObjectsByProperty('name',name).filter(o=>o.visible).length;
           const stack=island.getObjectByName('hdd-platter-sectors'),matrix=new THREE.Matrix4(),levels=new Set();
           for(let i=0;i<stack.count;i++){stack.getMatrixAt(i,matrix);levels.add(matrix.elements[13].toFixed(3))}
-          return {disk:stack.count,levels:levels.size,cpu:count('cpu-die-tile'),crabY:island.getObjectByName('board-antivirus').position.y};
+          const base=island.getObjectByName('hdd-baseplate').scale;
+          return {width:base.x,depth:base.z,covers:count('hdd-actuator-cover'),panels:island.getObjectByName('hdd-case-panels').count,disk:stack.count,levels:levels.size,cpu:count('cpu-die-tile'),crabY:island.getObjectByName('board-antivirus').position.y};
         },
         pauseTime(){const before=stage.board.clock;computer.tick(10,false,true);return stage.board.clock-before},
         bolt(id){
@@ -132,6 +133,9 @@ const {chromium}=require('playwright');
     await page.evaluate(()=>{boardTest.go();boardTest.at(0,36)});
     await page.waitForFunction(()=>boardTest.atlasReady());
     assert.equal(await page.evaluate(()=>boardTest.pauseTime()),0);
+    const drive=await page.evaluate(()=>boardTest.parts());
+    assert.equal(drive.width,22.5);assert.ok(Math.abs(drive.depth-15.075)<.001);
+    assert.equal(drive.panels,48);assert.equal(drive.covers,2);
     if(process.env.BOARD_OVERVIEW){
       const png=await page.evaluate(()=>boardTest.overview());
       fs.writeFileSync(process.env.BOARD_OVERVIEW,Buffer.from(png.split(',')[1],'base64'));
@@ -186,20 +190,22 @@ const {chromium}=require('playwright');
     const miner=(await page.evaluate(()=>boardTest.state())).enemies[4];
     assert.equal(miner.hp,7);assert.ok(miner.hold>6);
     assert.ok(await page.evaluate(points=>boardTest.reachable(points),[
-      [-4,38],[40,-37],...nodes.map(n=>[n.x+5,n.z+(n.id==='disk'?8:6)])
+      [-4,38],[40,-37],...nodes.map(n=>[n.x+5,n.z+(n.id==='disk'?11:6)])
     ]),'every console and both portals are walkable from the entrance');
     const collapsed=await page.evaluate(()=>boardTest.overheat());
     assert.ok(await page.evaluate(()=>fanClip.paused),'a broken card makes no fan noise');
     assert.ok(collapsed.roof<intact.roof && Math.abs(collapsed.roof-collapsed.feet)<.001 && !collapsed.plugged);
-    const damaged=await page.evaluate(()=>boardTest.parts(300));
-    assert.equal(damaged.disk,0);assert.equal(damaged.cpu,0);
+    const bitten=await page.evaluate(()=>boardTest.parts(8));
+    assert.ok(bitten.panels>0 && bitten.panels<48);assert.equal(bitten.panels,bitten.disk);
+    const damaged=await page.evaluate(()=>boardTest.parts(292));
+    assert.equal(damaged.covers,0);assert.equal(damaged.panels,0);assert.equal(damaged.disk,0);assert.equal(damaged.cpu,0);
     for(const [id] of threats){
       for(let n=0;n<5;n++)await page.evaluate(id=>boardTest.bolt(id),id);
     }
     assert.deepEqual((await page.evaluate(()=>boardTest.state())).enemies.filter(e=>e.hp>0).map(e=>[e.id,e.hp]),[]);
     await page.evaluate(()=>boardTest.full(true));
     for(const n of nodes){
-      await page.evaluate(n=>boardTest.at(n.x+5,n.z+(n.id==='disk'?8:5)),n);await page.keyboard.press('KeyE');
+      await page.evaluate(n=>boardTest.at(n.x+5,n.z+(n.id==='disk'?11:5)),n);await page.keyboard.press('KeyE');
       const cards=serviceTasks[n.id].cards;
       await dialog.getByRole('button',{name:cards[1],exact:true}).click();
       assert.match(await dialog.innerText(),/пока не проходит/);
@@ -218,7 +224,7 @@ const {chromium}=require('playwright');
       }
     }
     const restored=await page.evaluate(()=>boardTest.parts());
-    assert.equal(restored.disk,48);assert.equal(restored.levels,4);assert.equal(restored.cpu,8);
+    assert.equal(restored.covers,2);assert.equal(restored.panels,48);assert.equal(restored.disk,48);assert.equal(restored.levels,4);assert.equal(restored.cpu,8);
     assert.ok(restored.crabY>damaged.crabY+.45);
     assert.equal((await page.evaluate(()=>boardTest.thermalPose())).roof,intact.roof);
     assert.ok(!await page.evaluate(()=>boardTest.unlocked()),'the key can be claimed later when a slot is free');
