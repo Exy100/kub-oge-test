@@ -1,5 +1,5 @@
-// A single seamless recording carries both motors and their overlapping air noise.
-export function gpuCoolers(){
+// Each cooler plays the same seamless fan loop at its own distance and gain.
+export function createCoolerSound(gain=1){
   let clip=null,audible=false,attempt=0;
   function clearRetry(){
     window.removeEventListener('pointerdown',start);
@@ -27,7 +27,7 @@ export function gpuCoolers(){
         clip.loop=true;clip.preservesPitch=false;
       }
       const load=Math.min(1,Math.max(0,(speed-1)/9));
-      const volume=proximity*proximity*(.19+.25*load),rate=.84+.53*load;
+      const volume=gain*proximity*proximity*(.19+.25*load),rate=.84+.53*load;
       if(Math.abs(clip.volume-volume)>.001)clip.volume=volume;
       if(Math.abs(clip.playbackRate-rate)>.003)clip.playbackRate=rate;
       if(!audible){audible=true;start()}

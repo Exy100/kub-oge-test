@@ -4,7 +4,7 @@ import {guardianAudio} from '../audio/guardian-intercept.js';
 import {makeAntivirusGuardian} from '../world/antivirus-guardian.js?v=3';
 import {AMULET_ID} from '../catalog/antivirus-amulet.js';
 import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
-import {gpuCoolers} from '../audio/gpu-coolers.js';
+import {createCoolerSound} from '../audio/cooler-sound.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=15';
@@ -21,15 +21,17 @@ import {DISK_CHEW_SECONDS,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,res
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
   const state=restoreBoardParts(stage.board??=createBoardState()),cx=stage.center;
-  const coolingSound=gpuCoolers();
+  const gpuSound=createCoolerSound(),cpuSound=createCoolerSound(.32);
+  const cpuSpeed=5.4;
   const crack=new Audio(new URL('../assets/audio/hdd-shear.wav',import.meta.url).href);
   crack.preload='auto';
   let cracked=false;
   const markCrack=()=>{cracked=true};
   const guardianSound=guardianAudio();
-  function pauseAudio(){coolingSound.pause();guardianSound.pause();crack.pause()}
+  function pauseAudio(){gpuSound.pause();cpuSound.pause();guardianSound.pause();crack.pause()}
   const snailFinish=minerFinish();
   const art=buildDangerBoard({island,box,center:cx}),creature=boardCreatures(island,snailFinish);
+  const cpuFanPosition=art.cpuRotor.getWorldPosition(new T.Vector3());
   const actors=threats.map(([id,, ,color])=>creature(id,color,id==='cpu-virus'?art.cpuTiles[0]:null,bitesDisk(id)));
   const ghostFinishes=new Map();
   actors[5].body.traverse(obj=>{
@@ -460,10 +462,12 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
         }
       }
       guardianSound.advance(before,state.clock,state.crabReach,Math.hypot(player.position.x-cx-disk.x,player.position.z-disk.z));
-      if(!reduced)art.cpuRotor.rotation.y=(art.cpuRotor.rotation.y+dt*5.4)%(2*Math.PI);
+      if(!reduced)art.cpuRotor.rotation.y=(art.cpuRotor.rotation.y+dt*cpuSpeed)%(2*Math.PI);
       const speed=pose(reduced);
       const distance=Math.hypot(player.position.x-cx-gpu.x,player.position.y+1.5-cardRoof(false),player.position.z-gpu.z);
-      coolingSound.update(speed,distance);
+      gpuSound.update(speed,distance);
+      const cpuDistance=Math.hypot(player.position.x-cpuFanPosition.x,player.position.y+1.5-cpuFanPosition.y,player.position.z-cpuFanPosition.z);
+      cpuSound.update(cpuSpeed,cpuDistance);
       const n=station(),atMap=near(0,35);
       prompt.hidden=!n && !atMap;
       if(!prompt.hidden)prompt.textContent=n?'E · '+n.name:'E · Диагностика';
@@ -474,6 +478,6 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
       const fraction=Math.min(dt,shove.time)/dt,result={vx:shove.vx*fraction,vz:shove.vz*fraction};
       shove.time-=dt;if(shove.time<=0)shove=null;return result;
     },
-    dispose(){guardianSound.dispose();coolingSound.dispose();crack.pause();crack.removeAttribute('src');crack.load();prompt.hidden=true;prompt.onclick=null;body.classList.remove('board-service')}
+    dispose(){guardianSound.dispose();gpuSound.dispose();cpuSound.dispose();crack.pause();crack.removeAttribute('src');crack.load();prompt.hidden=true;prompt.onclick=null;body.classList.remove('board-service')}
   };
 }

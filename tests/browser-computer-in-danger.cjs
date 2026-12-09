@@ -21,7 +21,8 @@ const {chromium}=require('playwright');
       HTMLMediaElement.prototype.play=function(){
         if(this.src.endsWith('/hdd-shear.wav')){window.cracks++;window.crackClip=this}
         if(this.src.endsWith('/gpu-coolers.wav')){
-          window.fanClip=this;
+          if(!window.fanClip)window.fanClip=this;
+          else if(this!==window.fanClip)window.cpuClip=this;
           if(!window.fanAttempts++)return Promise.reject(new DOMException('Gesture required','NotAllowedError'));
         }
         return play.call(this);
@@ -267,8 +268,22 @@ const {chromium}=require('playwright');
     await page.evaluate(()=>{fanClip.currentTime=7.95});
     await page.waitForFunction(()=>!fanClip.paused && fanClip.currentTime<.6,null,{polling:40});
     const nearVolume=await page.evaluate(()=>fanClip.volume);
+    await page.evaluate(()=>boardTest.at(33,-27));
+    const gpuAtSource=await page.evaluate(()=>fanClip.volume);
+    await page.evaluate(()=>boardTest.at(0,-6));
+    await page.waitForFunction(()=>window.cpuClip?.currentTime>0 && !cpuClip.paused,null,{polling:50});
+    const cpuAtSource=await page.evaluate(()=>cpuClip.volume);
+    assert.ok(cpuAtSource>0 && cpuAtSource<gpuAtSource);
+    assert.ok(await page.evaluate(()=>cpuClip.loop && fanClip.paused));
+    await page.evaluate(()=>boardTest.at(0,3));
+    assert.ok(await page.evaluate(()=>cpuClip.volume)<cpuAtSource);
+    await page.evaluate(()=>boardTest.pauseTime());
+    assert.ok(await page.evaluate(()=>cpuClip.paused));
+    await page.evaluate(()=>boardTest.at(0,-6));
+    await page.waitForFunction(()=>!cpuClip.paused,null,{polling:50});
     await page.evaluate(()=>boardTest.at(46,-27));
     assert.ok(await page.evaluate(()=>fanClip.volume)<nearVolume);
+    assert.ok(await page.evaluate(()=>cpuClip.paused));
     await page.evaluate(()=>boardTest.at(0,36));
     assert.ok(await page.evaluate(()=>fanClip.paused));
     await page.evaluate(()=>boardTest.at(38,-22));
@@ -366,7 +381,7 @@ const {chromium}=require('playwright');
     await page.keyboard.press('KeyL');assert.ok(await page.evaluate(()=>boardTest.worn()));
     await page.evaluate(()=>boardTest.exit());await page.keyboard.press('KeyE');
     assert.equal(await page.evaluate(()=>boardTest.id()),'island.three-arches');
-    assert.ok(await page.evaluate(()=>fanClip.paused && !fanClip.hasAttribute('src')));
+    assert.ok(await page.evaluate(()=>[fanClip,cpuClip].every(clip=>clip.paused && !clip.hasAttribute('src'))));
     await page.evaluate(()=>boardTest.at(6,6));await page.keyboard.press('KeyE');
     assert.equal(await page.evaluate(()=>boardTest.id()),'island.computer-in-danger');
     assert.equal((await page.evaluate(()=>boardTest.state())).fixed.length,8);
