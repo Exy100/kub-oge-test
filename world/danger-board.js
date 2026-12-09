@@ -1,3 +1,4 @@
+import {buildMinerCard} from './miner-card.js';
 import * as T from '../vendor/three.module.js';
 import {nodes} from '../quests/board-defense.js';
 
@@ -77,7 +78,8 @@ export function buildDangerBoard({island,box,center}){
     const pose=new T.Object3D();pose.position.set(center+x,y,z);pose.scale.set(w,h,d);pose.rotation.set(rx,ry,rz);pose.updateMatrix();list.push([pose.matrix,color]);
   }
   // The solid bodies use the same footprint as their visible cases; decorative details never obstruct paths.
-  const fans=[],gpuParts=[],sectors=[],ramLamps=[];
+  let poseCard;
+  const sectors=[],ramLamps=[];
   const signs=new Map();
   for(const n of nodes){
     const {x,z}=n;
@@ -107,21 +109,7 @@ export function buildDangerBoard({island,box,center}){
         for(const side of [-1,1])block(5.35*side,1.25,dz,.4,1.3,.65,ivory);
       }
     }else if(n.id==='gpu'){
-      gpuParts.push(solid(0,2.85,0,10.8,4.45,1.4,graphite));
-      for(const dx of [-2.62,2.62]){
-        const rotor=new T.Group();rotor.position.set(center+x+dx,2.85,z+.84);
-        island.add(rotor);fans.push(rotor);gpuParts.push(rotor);
-        const hub=new T.Mesh(new T.CylinderGeometry(.46,.46,.24,14),new T.MeshStandardMaterial({color:brass}));
-        hub.rotation.x=Math.PI/2;rotor.add(hub);
-        for(let i=0;i<8;i++){
-          const a=i*Math.PI/4;
-          const blade=new T.Mesh(new T.BoxGeometry(.52,1.25,.2),new T.MeshStandardMaterial({color:steel}));
-          blade.position.set(-Math.sin(a)*.94,Math.cos(a)*.94,0);blade.rotation.z=a+.25;rotor.add(blade);
-        }
-        const rim=new T.Mesh(new T.TorusGeometry(1.75,.19,8,28),new T.MeshStandardMaterial({color:steel,metalness:.35,roughness:.52}));
-        rotor.add(rim);
-      }
-      for(let i=-5;i<=5;i++)block(i*.85,.83,.88,.42,.32,.16,brass);
+      poseCard=buildMinerCard(island,solid,center+x,z);
     }else if(n.id==='psu'){
       solid(0,2.2,0,7.7,3.2,5.8,graphite);
       for(let i=1;i<=4;i++)part('ring',x,3.84,z,i*1.28,i*1.28,.8,steel,-Math.PI/2);
@@ -172,5 +160,5 @@ export function buildDangerBoard({island,box,center}){
     const mesh=new T.InstancedMesh(shapes[type],new T.MeshStandardMaterial({roughness:.6,metalness:.22}),list.length);
     list.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color))});mesh.receiveShadow=true;island.add(mesh);
   }
-  return {fans,gpuParts,sectors,signs,ramLamps};
+  return {poseCard,sectors,signs,ramLamps};
 }

@@ -1,12 +1,13 @@
 import {serviceTasks,submitCard} from './board-service-tasks.js';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js';
-import {boardCreatures} from '../world/board-creatures.js?v=2';
-import {MINER_YAW,buildMinerLead} from '../world/miner-snail.js';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=2';
+import {boardCreatures} from '../world/board-creatures.js?v=3';
+import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=2';
+import {cardRoof} from '../world/miner-card.js';
 import {inWandArc} from './workshop.js';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {BOARD_KEY,nodes,threats,createBoardState,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=2';
+import {BOARD_KEY,nodes,threats,createBoardState,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=3';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
@@ -37,11 +38,13 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   boardLabel(island,'ВЫХОД',cx+boardExit.x,4.2,boardExit.z,4.5);
   box(cx, .78,35,1.7,1.56,.8,0x34564c,true);box(cx,1.37,35.45,1.34,.49,.12,0x7ddcc7);
   const prompt=document.querySelector('#field-action'),title=dialog.querySelector('h2'),body=dialog.querySelector('.field-body');
-  const gpuGauge=boardLabel(island,'НАГРЕВ GPU',cx+gpu.x,5.9,gpu.z,5);
+  const gpuGauge=boardLabel(island,'НАГРЕВ GPU',cx+gpu.x+4.55,4.6,gpu.z-1.7,3.5);
   const heat=new T.Sprite(new T.SpriteMaterial({color:0xe8a953}));
-  heat.center.x=0;heat.position.set(cx+gpu.x-2.5,5.28,gpu.z);island.add(heat);
+  heat.position.set(gpuGauge.position.x,gpuGauge.position.y-.48,gpuGauge.position.z);island.add(heat);
   const miner=state.enemies.find(e=>e.id==='miner'),dock=track(miner);
-  const cable=buildMinerLead(island,cx+dock.x,.66,dock.z,cx+gpu.x,gpu.z);
+  const snail=actors[state.enemies.indexOf(miner)];
+  snail.body.scale.setScalar(MINER_SCALE);snail.hp.position.y*=MINER_SCALE;
+  const cable=buildMinerLead(island,cx+dock.x,cardRoof(false),dock.z,cx+gpu.x,gpu.z);
   const spark=new T.Mesh(new T.OctahedronGeometry(.18),new T.MeshBasicMaterial({color:0xffce78}));island.add(spark);
   const pulse=new T.Mesh(new T.RingGeometry(.88,1,32),new T.MeshBasicMaterial({color:0xffce73,side:T.DoubleSide,transparent:true,depthWrite:false}));
   pulse.rotation.x=-Math.PI/2;island.add(pulse);
@@ -181,7 +184,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
         a.animateMiner(phase,!state.broken && !e.hold,reduced,near?Math.atan2(Math.sin(angle),Math.cos(angle)):0);
       }else if((id==='locker' && dx*dx+dz*dz<25) || adjacentCells(player.position,{x:cx+p.x,z:p.z}))a.root.rotation.y=Math.atan2(player.position.x-cx-p.x,player.position.z-p.z);
       else if(old.x!==cx+p.x || old.z!==p.z)a.root.rotation.y=Math.atan2(cx+p.x-old.x,p.z-old.z);
-      a.root.position.set(cx+p.x,id==='miner'?.66:0,p.z);
+      a.root.position.set(cx+p.x,id==='miner'?cardRoof(state.broken):0,p.z);
       const moving=!reduced && !e.hold;
       const walk=moving?Math.sin(phase*8):0;
       a.body.position.y=id==='ghost'?.42+(moving?.12*Math.sin(phase*3):0):id==='miner'?0:Math.abs(walk)*.05;
@@ -245,12 +248,11 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     crab.legs.forEach((l,i)=>l.rotation.x=reduced?0:Math.sin(t*2+i)*.09);
     art.ramLamps.forEach((lamp,i)=>lamp.material.color.setHex(i<state.ramBanks?0x89d6aa:0xdb694c));
     art.sectors.forEach((s,i)=>s.visible=i<state.sectors);
-    art.fans.forEach((f,i)=>{f.rotation.z=reduced?0:t*(state.broken?0:.8+i*.25);f.position.y=state.broken?.55:2.85;f.rotation.x=state.broken?-.8:0});
-    art.gpuParts[0].scale.y=state.broken?.85:4.45;art.gpuParts[0].position.y=state.broken?1.1:2.85;
+    art.poseCard(t,state.broken,reduced);
     cable.visible=miner.hp>0 && !state.broken;
     spark.visible=!reduced && !miner.hold && miner.hp>0 && !state.broken && t%2.2<.22;
-    spark.position.set(cx+gpu.x+Math.sin(Math.floor(t)*3)*3,3.1+(t%2.2)*2,gpu.z+1);
-    heat.scale.set(5*state.temperature/120,.21,1);heat.material.color.setHex(state.temperature>90?0xff774d:0xfac167);
+    spark.position.set(cx+gpu.x+1.80,cardRoof(false)+.30+(t%2.2)*2,gpu.z+.15);
+    heat.scale.set(gpuGauge.scale.x*state.temperature/120,.21,1);heat.material.color.setHex(state.temperature>90?0xff774d:0xfac167);
     gpuGauge.material.color.setHex(state.broken?0xec9780:0xffffff);
     marker.position.y=3.9+(reduced?0:Math.sin(t*2)*.15);marker.rotation.y=reduced?0:t*.9;
   }

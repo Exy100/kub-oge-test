@@ -48,7 +48,7 @@ export function track(enemy){
     const outward=phase<3?0:phase<10?(phase-3)/7:phase<12?1:(18-phase)/6;
     x+=i-1+(i-1)*outward*5;z+=outward*11;
   }else if(enemy.id==='locker'){x+=4;z+=3}
-  else if(enemy.id==='miner'){x+=2;z-=1.95}
+  else if(enemy.id==='miner'){x-=1.35;z=n.z+.06}
   else if(enemy.id==='rootkit'){
     const dash=Math.max(0,1-Math.abs((t%10)-6)/1.45);
     x+=(nodes[0].x-x)*dash;z+=(nodes[0].z+4.6-z)*dash;
