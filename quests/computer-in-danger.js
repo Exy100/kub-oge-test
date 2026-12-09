@@ -6,7 +6,7 @@ import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 import {gpuCoolers} from '../audio/gpu-coolers.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=12';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=13';
 import {boardCreatures} from '../world/board-creatures.js?v=10';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=5';
 import {minerFinish} from '../world/miner-finish.js?v=2';
@@ -15,7 +15,7 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {DISK_CHEW_SECONDS,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=11';
+import {DISK_CHEW_SECONDS,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=12';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
@@ -417,6 +417,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
         }
       }
       guardianSound.advance(before,state.clock,state.crabReach,Math.hypot(player.position.x-cx-disk.x,player.position.z-disk.z));
+      if(!reduced)art.cpuRotor.rotation.y=(art.cpuRotor.rotation.y+dt*5.4)%(2*Math.PI);
       const speed=pose(reduced);
       const distance=Math.hypot(player.position.x-cx-gpu.x,player.position.y+1.5-cardRoof(false),player.position.z-gpu.z);
       coolingSound.update(speed,distance);

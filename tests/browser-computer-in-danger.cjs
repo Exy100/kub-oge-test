@@ -177,6 +177,15 @@ const {chromium}=require('playwright');
         },
         field(id){const obj=island.getObjectByName('board-'+id);computer.scriptHit(p=>p.distanceTo(obj.position)<.5,7,1,true);computer.tick(.04,true,false)},
         exit:()=>{player.position.set(stage.center+boardExit.x,0,boardExit.z)},
+        cpuCooling(dt,active,reduced){
+          computer.tick(dt,active,reduced);
+          const cooler=island.getObjectByName('cpu-top-flow-cooler');
+          const rotor=cooler.getObjectByName('cpu-downdraft-rotor');
+          const housing=new THREE.Box3().setFromObject(cooler);
+          const tiles=island.getObjectsByProperty('name','cpu-die-tile');
+          return {angle:rotor.rotation.y,clear:tiles.length===8 && tiles.every(t=>
+            new THREE.Box3().setFromObject(t).min.z>housing.max.z)};
+        },
         wormFrame(dt=0,reduced=false){
           computer.tick(dt,true,reduced);
           const source=island.getObjectByName('board-worm'),copy=island.getObjectByName('board-worm-copy');
@@ -363,6 +372,12 @@ const {chromium}=require('playwright');
     assert.equal((await frame(.15)).copy,false);
     const still=await frame(0,true);
     assert.equal((await frame(.15,true)).joint,still.joint);
+    const cooling=(active,reduced)=>page.evaluate(([a,r])=>boardTest.cpuCooling(.1,a,r),[active,reduced]);
+    const running=await cooling(true,false);
+    assert.ok(running.clear,'all eight service tiles are accessible in front of the cooler');
+    assert.equal((await cooling(true,true)).angle,running.angle);
+    assert.equal((await cooling(false,false)).angle,running.angle);
+    assert.notEqual((await cooling(true,false)).angle,running.angle);
     assert.deepEqual(errors,[]);
     console.log('PASS board combat, component diagnostics, recovery, key, exit and return');
   }finally{await browser?.close();server.kill()}
