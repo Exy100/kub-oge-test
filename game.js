@@ -2,7 +2,7 @@ import {buildOakGate} from './world/oak-gate.js?v=2';
 import {createMaryaShuttle} from './world/marya-shuttle.js?v=4';
 import {AMULET_ID} from './catalog/antivirus-amulet.js';
 import {makeAntivirusAmulet} from './world/antivirus-amulet.js';
-import {createComputerDefense,boardExit} from './quests/computer-in-danger.js?v=17';
+import {createComputerDefense,boardExit} from './quests/computer-in-danger.js?v=18';
 import {createWorldAtlas} from './world-atlas.js?v=4';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=3';
 import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=15';
@@ -25,7 +25,7 @@ import { createSignalStation } from './quests/signal.js?v=2';
 import { pcParts } from './catalog/pc-parts.js';
 import { createScanStore, resetDailyFindings } from './skills/explorer-scan.js?v=3';
 import { createScanInteraction } from './skills/scan-interaction.js?v=3';
-import { installCheatMenu } from './dev/cheat-menu.js?v=2';
+import { installCheatMenu } from './dev/cheat-menu.js?v=3';
 import { BUILD_MATERIALS } from './catalog/index.js';
 import { LOCATIONS } from './locations/index.js?v=18';
 import { createSimpleArchEffect } from './world/simple-arch.js';
@@ -208,15 +208,17 @@ let order={},masterStation,playerScript,playerScriptSound,playResonanceLanding;
 const masterIndex=LOCATIONS.findIndex(l=>l.id==='island.master-x');
 const meadowIndex=LOCATIONS.findIndex(l=>l.id==='island.meteor-meadow');
 const testerWeapons=new Set();
+const testerMaterials=new Map();
 const bag=createPlayerInventory(()=>[
   ...commissionItems(order),
-  {id:'rgb-block',quantity:order.playerLoot?.filter(id=>id.startsWith('rgb')).length??0},
+  {id:RESONANT,quantity:testerWeapons.has(RESONANT) && !order.finished?1:0},
+  {id:'rgb-block',quantity:(testerMaterials.get('rgb-block')??0)+(order.playerLoot?.filter(id=>id.startsWith('rgb')).length??0)},
   {id:BLOCKER_ID,quantity:(forgeState.rewardEarned || testerWeapons.has(BLOCKER_ID))?1:0},
   {id:STAFF_ID,quantity:(labRewardEarned() || testerWeapons.has(STAFF_ID))?1:0},
   {id:'wood-axe',quantity:stages.some(s=>s.repair?.axe)?1:0},
   ...pcParts.map((part,i)=>({id:part.id,quantity:stages.some(s=>s.repair?.parts[i]==='bag')?1:0})),
   ...BUILD_MATERIALS.map((item,i)=>({id:item.id,quantity:stages.reduce((sum,island)=>sum+island.inventory[i],0)})),
-  {id:'plastic',quantity:stages.reduce((sum,s)=>sum+(s.defense?.plasticDrops?.filter(drop=>drop.collected).length??0),0)},
+  {id:'plastic',quantity:(testerMaterials.get('plastic')??0)+stages.reduce((sum,s)=>sum+(s.defense?.plasticDrops?.filter(drop=>drop.collected).length??0),0)},
   {id:'bit',quantity:forgeState.bits},
   {id:'byte',quantity:forgeState.bytes},
 ]);
@@ -1057,7 +1059,12 @@ extraDialog = installCheatMenu({
     dragging = jumpRequested = false;
   },
   travel: index => goToIsland(index, LOCATIONS[index].name),
-  weaponIds: [STAFF_ID, BLOCKER_ID],
+  weaponIds: [STAFF_ID, BLOCKER_ID, RESONANT],
+  grantMaterial(id) {
+    if (!bag.canStore(id)) return false;
+    testerMaterials.set(id,(testerMaterials.get(id)??0)+1);
+    return true;
+  },
   grantWeapon(id) {
     if (!bag.canStore(id)) return false;
     testerWeapons.add(id);
@@ -1068,6 +1075,7 @@ extraDialog = installCheatMenu({
     await scanStore.change(save => {save.coins=0});
     if(bag.loadouts.build.tool==='wood-axe')bag.equip('build','tool','wand');
     atlas.reset();
+    testerMaterials.clear();
     resetHouseVisit();
     order={};
     stages = LOCATIONS.map((_, index) => createStage(index));

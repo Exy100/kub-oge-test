@@ -177,6 +177,14 @@ const {chromium}=require('playwright');
         },
         field(id){const obj=island.getObjectByName('board-'+id);computer.scriptHit(p=>p.distanceTo(obj.position)<.5,7,1,true);computer.tick(.04,true,false)},
         exit:()=>{player.position.set(stage.center+boardExit.x,0,boardExit.z)},
+        wormFrame(dt=0,reduced=false){
+          computer.tick(dt,true,reduced);
+          const source=island.getObjectByName('board-worm'),copy=island.getObjectByName('board-worm-copy');
+          const state=stage.board.enemies.find(e=>e.id==='worm');
+          return {time:state.clock,source:source.visible,copy:copy.visible,scale:copy.scale.x,
+            joint:source.getObjectByName('worm-plate-5').position.x,
+            face:!!source.getObjectByName('worm-visor'),copyFace:!!copy.getObjectByName('worm-visor')};
+        },
         overview(){
           const view=new THREE.OrthographicCamera(-70,70,53,-53,.1,500);
           view.position.set(stage.center+52,98,116);view.lookAt(stage.center,0,0);
@@ -344,6 +352,17 @@ const {chromium}=require('playwright');
       if(a.id==='rootkit')assert.notEqual(swallowed[i].sector,a.sector);
       else assert.ok(!swallowed[i].jaw && !swallowed[i].fragment,a.id);
     });
+    const frame=(dt,reduced=false)=>page.evaluate(([dt,reduced])=>boardTest.wormFrame(dt,reduced),[dt,reduced]);
+    const current=await frame(0);
+    const beforeCopy=await frame(7-current.time%7-.01);
+    assert.ok(beforeCopy.face && beforeCopy.source && !beforeCopy.copy);
+    const launch=await frame(.12),arrival=await frame(1.08);
+    assert.ok(launch.copy && launch.copyFace && arrival.source && arrival.copy);
+    assert.notEqual(launch.joint,arrival.joint);
+    assert.ok(arrival.scale<launch.scale);
+    assert.equal((await frame(.15)).copy,false);
+    const still=await frame(0,true);
+    assert.equal((await frame(.15,true)).joint,still.joint);
     assert.deepEqual(errors,[]);
     console.log('PASS board combat, component diagnostics, recovery, key, exit and return');
   }finally{await browser?.close();server.kill()}
