@@ -1,6 +1,6 @@
 import {buildMinerCard} from './miner-card.js?v=4';
 import {loadDriveAtlas} from './hdd-surfaces.js';
-import {buildDamagedDrive} from './damaged-drive.js?v=6';
+import {buildDamagedDrive} from './damaged-drive.js?v=7';
 import {paintedPart} from './painted-part.js';
 import * as T from '../vendor/three.module.js';
 import {nodes,chipOffset} from '../quests/board-defense.js?v=12';
