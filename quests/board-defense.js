@@ -1,3 +1,4 @@
+import {DRIVE_CAPACITY,DRIVE_SCALE,PLATTERS,SECTORS_PER_PLATTER,DRIVE_APPROACH} from '../catalog/board-drive.js';
 import {serviceTasks} from './board-service-tasks.js';
 // Local coordinates mark the centres of the components. Each service pad is on its south side.
 export const nodes = [
@@ -36,7 +37,7 @@ export const threats=[
 export const BOARD_KEY='key.computer-in-danger';
 export const nodeFor=id=>nodes.find(n=>n.id===id);
 export function createBoardState(){
-  return {clock:0,crabTime:0,crabReach:null,temperature:49,broken:false,sectors:12,lostSectors:[],cpuChips:8,ramBanks:3,traces:{},fixed:[],enemies:threats.map(([id],i)=>({
+  return {clock:0,crabTime:0,crabReach:null,temperature:49,broken:false,sectors:DRIVE_CAPACITY,lostSectors:[],cpuChips:8,ramBanks:3,traces:{},fixed:[],enemies:threats.map(([id],i)=>({
     id,hp:10,clock:id==='cpu-virus'?0:i===1?15:i===2?11.6:i*.74,hold:0,resonant:false,carrying:false,cycles:0,
   }))};
 }
@@ -47,6 +48,13 @@ export function restoreBoardParts(s){
     s.lostSectors=Array.from({length:12-s.sectors},(_,i)=>11-i);
     const carriers=s.enemies.filter(e=>e.carrying);
     carriers.forEach((e,i)=>{e.sector=s.lostSectors[i]});
+  }
+  // Preserve the proportion of damage on a legacy single-platter drive. The
+  // original top IDs stay valid, including a wedge currently held by a thief.
+  if(s.sectors+s.lostSectors.length===SECTORS_PER_PLATTER){
+    const old=s.lostSectors;
+    s.lostSectors=Array.from({length:PLATTERS},(_,layer)=>old.map(id=>id+layer*SECTORS_PER_PLATTER)).flat();
+    s.sectors=DRIVE_CAPACITY-s.lostSectors.length;
   }
   if(!s.enemies.some(e=>e.id==='cpu-virus')){
     s.enemies.push({id:'cpu-virus',hp:s.fixed.includes('cpu')?0:10,clock:0,hold:0,resonant:false,carrying:false,cycles:0});
@@ -61,7 +69,7 @@ export function chipOffset(index){
 export function track(enemy){
   const i=threats.findIndex(t=>t[0]===enemy.id),n=nodeFor(threats[i][2]);
   const t=enemy.clock, phase=t%18;
-  let x=n.x,z=n.z+4.6;
+  let x=n.x,z=n.z+(n.id==='disk'?DRIVE_APPROACH:4.6);
   if(enemy.id==='cpu-virus'){
     const slot=chipOffset(enemy.chipTarget??7);
     const approach=phase<5?Math.max(0,(phase-1)/4):phase<=6.4?1:Math.max(0,1-(phase-6.4)/5);
@@ -75,7 +83,7 @@ export function track(enemy){
   else if(enemy.id==='miner'){x-=1.35;z=n.z+.06}
   else if(enemy.id==='rootkit'){
     const dash=Math.max(0,1-Math.abs((t%10)-6)/1.45);
-    x+=(nodes[0].x-x)*dash;z+=(nodes[0].z+4.6-z)*dash;
+    x+=(nodes[0].x-x)*dash;z+=(nodes[0].z+DRIVE_APPROACH-z)*dash;
   }else{x+=3.3*Math.sin(t*.38);z+=1.4*(1-Math.cos(t*.38))}
   return {x,z};
 }
@@ -86,14 +94,15 @@ export function damageEnemy(e,damage){
   return true;
 }
 export function sectorOffset(index){
-  const angle=(index+.5)*Math.PI/6;
-  return {x:-.8+2.2*Math.cos(angle),z:-2.2*Math.sin(angle)};
+  const angle=(index%SECTORS_PER_PLATTER+.5)*2*Math.PI/SECTORS_PER_PLATTER;
+  return {x:(-.8+2.2*Math.cos(angle))*DRIVE_SCALE,z:-2.2*Math.sin(angle)*DRIVE_SCALE};
 }
 function removeSector(s,preferred){
   if(!s.sectors)return;
-  let slot=preferred;
-  while(s.lostSectors.includes(slot))slot=(slot+1)%12;
-  s.lostSectors.push(slot);s.sectors--;return slot;
+  for(let layer=0;layer<PLATTERS;layer++)for(let i=0;i<SECTORS_PER_PLATTER;i++){
+    const slot=layer*SECTORS_PER_PLATTER+(preferred+i)%SECTORS_PER_PLATTER;
+    if(!s.lostSectors.includes(slot)){s.lostSectors.push(slot);s.sectors--;return slot}
+  }
 }
 export function returnSector(s,e){
   if(!e.carrying)return;
@@ -139,7 +148,7 @@ export function stepBoard(s,dt,random=Math.random){
   if(s.crabTime>=10){
     s.crabTime%=10;
     const cell=Math.floor(random()*3)-1;
-    s.crabReach={x:nodes[0].x+cell,z:nodes[0].z+4.6,at:s.clock};
+    s.crabReach={x:nodes[0].x+cell,z:nodes[0].z+DRIVE_APPROACH,at:s.clock};
     const victim=s.enemies.find(e=>targetable(e) && Math.round(track(e).x)===s.crabReach.x && Math.abs(track(e).z-s.crabReach.z)<.6);
     if(victim && random()<.1){victim.hp=0;returnSector(s,victim);return 'Антивирус перехватил зловреда у диска!'}
   }
@@ -150,7 +159,7 @@ export function diagnose(s,n,answer){
   if((s.traces[n.id]??0)<serviceTasks[n.id].cards.length)return 'trace';
   if(answer!==n.correct)return 'retry';
   s.fixed.push(n.id);
-  if(n.id==='disk'){s.sectors=12;s.lostSectors=[]}
+  if(n.id==='disk'){s.sectors=DRIVE_CAPACITY;s.lostSectors=[]}
   if(n.id==='cpu')s.cpuChips=8;
   if(n.id==='ram')s.ramBanks=3;
   if(n.id==='gpu'){s.broken=false;s.temperature=49}
