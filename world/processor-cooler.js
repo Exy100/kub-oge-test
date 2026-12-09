@@ -157,3 +157,61 @@ export function buildProcessorCooler(box,x,z,baseY) {
   addScrewHeads(model,screws);
   return rotors;
 }
+
+// Low-profile top-flow cooler. Air enters along Y and escapes between the upright fins.
+export function buildDowndraftCooler(box,x,z,lidY){
+  const contact=box(x,lidY+.09,z,1.68,.18,1.56,0xc98859,true);
+  const model=new THREE.Group();contact.parent.add(model);
+  model.name='cpu-top-flow-cooler';model.position.set(x,lidY,z);
+  const frame=metal(0x273b40,.28,.43),nickel=metal(0xc0c8c4,.56,.34);
+  const copper=metal(0xca8756,.52,.32), rubber=metal(0x1d2c30,.04,.72);
+  const rows=n=>Array.from({length:n},(_,i)=>i);
+  const fins=polygon([[-1.85,.25],[-1.72,.18],[1.70,.18],[1.85,.30],[1.85,.69],[1.72,.81],[-1.74,.81],[-1.85,.70]]);
+  // Each fin spans X; two pressed pipes weave through the stack on their way to the base.
+  const radiator=new THREE.Group();model.add(radiator);radiator.rotation.y=Math.PI/2;
+  copies(radiator,plate(fins,.043,.007),nickel,rows(27).map(i=>[0,0,(i-13)*.129]));
+  for(const side of [-1,1]){
+    const pipe=new THREE.CatmullRomCurve3([
+      [-.57,.13,-.63],[-.96,.13,-.85],[-1.44,.24,-1.63],[-1.44,.46,-1.87],
+      [-1.35,.55,-1.66],[-1.35,.55,1.56],[-1.25,.55,1.86],[-.94,.55,1.88],[-.84,.55,1.58],[-.84,.55,-1.68]
+    ].map(([px,y,pz])=>new THREE.Vector3(side*px,y,pz)),false,'centripetal');
+    copies(radiator,new THREE.TubeGeometry(pipe,64,.079,10,false),copper,[[0,0,0]]);
+  }
+
+  const rim=polygon([[-1.52,-1.88],[1.52,-1.88],[1.88,-1.52],[1.88,1.52],[1.52,1.88],[-1.52,1.88],[-1.88,1.52],[-1.88,-1.52]]);
+  const hole=new THREE.Path();hole.absarc(0,0,1.67,0,TAU,true);rim.holes.push(hole);
+  copies(model,plate(rim,.25,.024),frame,[[0,.88,0,-Math.PI/2]]);
+  copies(model,new THREE.TorusGeometry(1.705,.021,8,64),nickel,[[0,1.15,0,-Math.PI/2]]);
+  const mounts=[];
+  for(const dx of [-1.55,1.55])for(const dz of [-1.55,1.55])mounts.push([dx,1.162,dz,-Math.PI/2,0,dx*.45]);
+  copies(model,new THREE.CylinderGeometry(.107,.133,.69,12),nickel,mounts.map(([a,,b])=>[a,.535,b]));
+  copies(model,new THREE.CylinderGeometry(.18,.20,.18,16),rubber,mounts.map(([a,,b])=>[a,.105,b]));
+  copies(model,new THREE.CylinderGeometry(.236,.21,.08,12),rubber,mounts.map(([a,y,b])=>[a,y-.025,b]));
+  addScrewHeads(model,mounts.map(([a,y,...rest])=>[a,y+.032,...rest]));
+  const angles=rows(4).map(i=>Math.PI/4+i*TAU/4);
+  copies(model,new THREE.BoxGeometry(1.68,.076,.10),frame,angles.map(a=>[.91*Math.cos(a),.86,.91*Math.sin(a),0,-a,0]));
+  const rotor=new THREE.Group();model.add(rotor);rotor.name='cpu-downdraft-rotor';
+  rotor.position.y=1.01;
+  // Reuse the laboratory's twisted airfoil. Its local spin axis points up after mounting.
+  const blade=sweptBlade();blade.scale(1.66,1.66,1.1);blade.rotateX(-Math.PI/2);
+  const enamel=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.34,metalness:.19});
+  copies(rotor,blade,enamel,rows(9).map(i=>[0,0,0,0,i*TAU/9]));
+  copies(rotor,new THREE.CylinderGeometry(.451,.43,.24,40),frame,[[0,.023,0]]);
+  copies(rotor,new THREE.CylinderGeometry(.32,.37,.042,40),nickel,[[0,.157,0]]);
+  copies(rotor,new THREE.TorusGeometry(.21,.014,6,32),copper,[[0,.182,0,-Math.PI/2]]);
+  const wire=new THREE.CatmullRomCurve3([[1.81,1.0,-.70],[2.11,.90,-.63],[2.37,.19,-.69],
+    [2.59,-.49,-.63],[2.85,-.76,-.58],[3.23,-.95,-.26]].map(v=>new THREE.Vector3(...v)));
+  copies(model,new THREE.TubeGeometry(wire,36,.059,10,false),rubber,[[0,0,0]]);
+  const plugX=x+3.4,plugZ=z+.06;
+  box(plugX,lidY-1.18,plugZ,.54,.22,.34,0xd1cbb4);
+  box(plugX,lidY-1.045,plugZ,.43,.105,.26,0x38444a);
+  for(let i=0;i<4;i++){
+    const pin=(i-1.5)*.079;
+    const lead=new THREE.CatmullRomCurve3([[3.23+pin*.24,-.95,-.26],[3.32+pin,-.93,-.13],[3.4+pin,-.99,.02]]
+      .map(v=>new THREE.Vector3(...v)));
+    copies(model,new THREE.TubeGeometry(lead,8,.019,6,false),metal([0x39474a,0xc7a65d,0x718c73,0x4a7e85][i],.06,.54),[[0,0,0]]);
+  }
+  // One solid envelope supports the player across the intake opening.
+  box(x,lidY+.68,z,3.74,1.03,3.74,frame,true).visible=false;
+  return rotor;
+}

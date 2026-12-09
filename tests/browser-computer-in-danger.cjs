@@ -21,7 +21,8 @@ const {chromium}=require('playwright');
       HTMLMediaElement.prototype.play=function(){
         if(this.src.endsWith('/hdd-shear.wav')){window.cracks++;window.crackClip=this}
         if(this.src.endsWith('/gpu-coolers.wav')){
-          window.fanClip=this;
+          if(!window.fanClip)window.fanClip=this;
+          else if(this!==window.fanClip)window.cpuClip=this;
           if(!window.fanAttempts++)return Promise.reject(new DOMException('Gesture required','NotAllowedError'));
         }
         return play.call(this);
@@ -177,6 +178,32 @@ const {chromium}=require('playwright');
         },
         field(id){const obj=island.getObjectByName('board-'+id);computer.scriptHit(p=>p.distanceTo(obj.position)<.5,7,1,true);computer.tick(.04,true,false)},
         exit:()=>{player.position.set(stage.center+boardExit.x,0,boardExit.z)},
+        socketContacts(){
+          const lod=island.getObjectByName('cpu-socket-contacts');
+          const pins=lod.getObjectByName('cpu-copper-pins'),holes=lod.getObjectByName('cpu-pin-recesses');
+          const a=new THREE.Matrix4(),b=new THREE.Matrix4();
+          let aligned=pins.count===holes.count;
+          for(let i=0;i<pins.count;i++){
+            pins.getMatrixAt(i,a);holes.getMatrixAt(i,b);
+            aligned &&=a.elements[12]===b.elements[12] && a.elements[14]===b.elements[14]
+              && a.elements[13]-pins.geometry.parameters.height/2<b.elements[13];
+          }
+          const view=camera.clone();
+          function detail(distance){
+            lod.getWorldPosition(view.position);view.position.x+=distance;view.updateMatrixWorld();
+            lod.update(view);return pins.parent.visible;
+          }
+          return {count:pins.count,aligned,near:detail(4),far:detail(40),nearAgain:detail(4)};
+        },
+        cpuCooling(dt,active,reduced){
+          computer.tick(dt,active,reduced);
+          const cooler=island.getObjectByName('cpu-top-flow-cooler');
+          const rotor=cooler.getObjectByName('cpu-downdraft-rotor');
+          const housing=new THREE.Box3().setFromObject(cooler);
+          const tiles=island.getObjectsByProperty('name','cpu-die-tile');
+          return {angle:rotor.rotation.y,clear:tiles.length===8 && tiles.every(t=>
+            new THREE.Box3().setFromObject(t).min.z>housing.max.z)};
+        },
         wormFrame(dt=0,reduced=false){
           computer.tick(dt,true,reduced);
           const source=island.getObjectByName('board-worm'),copy=island.getObjectByName('board-worm-copy');
@@ -241,8 +268,22 @@ const {chromium}=require('playwright');
     await page.evaluate(()=>{fanClip.currentTime=7.95});
     await page.waitForFunction(()=>!fanClip.paused && fanClip.currentTime<.6,null,{polling:40});
     const nearVolume=await page.evaluate(()=>fanClip.volume);
+    await page.evaluate(()=>boardTest.at(33,-27));
+    const gpuAtSource=await page.evaluate(()=>fanClip.volume);
+    await page.evaluate(()=>boardTest.at(0,-6));
+    await page.waitForFunction(()=>window.cpuClip?.currentTime>0 && !cpuClip.paused,null,{polling:50});
+    const cpuAtSource=await page.evaluate(()=>cpuClip.volume);
+    assert.ok(cpuAtSource>0 && cpuAtSource<gpuAtSource);
+    assert.ok(await page.evaluate(()=>cpuClip.loop && fanClip.paused));
+    await page.evaluate(()=>boardTest.at(0,3));
+    assert.ok(await page.evaluate(()=>cpuClip.volume)<cpuAtSource);
+    await page.evaluate(()=>boardTest.pauseTime());
+    assert.ok(await page.evaluate(()=>cpuClip.paused));
+    await page.evaluate(()=>boardTest.at(0,-6));
+    await page.waitForFunction(()=>!cpuClip.paused,null,{polling:50});
     await page.evaluate(()=>boardTest.at(46,-27));
     assert.ok(await page.evaluate(()=>fanClip.volume)<nearVolume);
+    assert.ok(await page.evaluate(()=>cpuClip.paused));
     await page.evaluate(()=>boardTest.at(0,36));
     assert.ok(await page.evaluate(()=>fanClip.paused));
     await page.evaluate(()=>boardTest.at(38,-22));
@@ -340,7 +381,7 @@ const {chromium}=require('playwright');
     await page.keyboard.press('KeyL');assert.ok(await page.evaluate(()=>boardTest.worn()));
     await page.evaluate(()=>boardTest.exit());await page.keyboard.press('KeyE');
     assert.equal(await page.evaluate(()=>boardTest.id()),'island.three-arches');
-    assert.ok(await page.evaluate(()=>fanClip.paused && !fanClip.hasAttribute('src')));
+    assert.ok(await page.evaluate(()=>[fanClip,cpuClip].every(clip=>clip.paused && !clip.hasAttribute('src'))));
     await page.evaluate(()=>boardTest.at(6,6));await page.keyboard.press('KeyE');
     assert.equal(await page.evaluate(()=>boardTest.id()),'island.computer-in-danger');
     assert.equal((await page.evaluate(()=>boardTest.state())).fixed.length,8);
@@ -379,6 +420,14 @@ const {chromium}=require('playwright');
     assert.equal((await frame(.15)).copy,false);
     const still=await frame(0,true);
     assert.equal((await frame(.15,true)).joint,still.joint);
+    assert.deepEqual(await page.evaluate(()=>boardTest.socketContacts()),
+      {count:348,aligned:true,near:true,far:false,nearAgain:true});
+    const cooling=(active,reduced)=>page.evaluate(([a,r])=>boardTest.cpuCooling(.1,a,r),[active,reduced]);
+    const running=await cooling(true,false);
+    assert.ok(running.clear,'all eight service tiles are accessible in front of the cooler');
+    assert.equal((await cooling(true,true)).angle,running.angle);
+    assert.equal((await cooling(false,false)).angle,running.angle);
+    assert.notEqual((await cooling(true,false)).angle,running.angle);
     assert.deepEqual(errors,[]);
     console.log('PASS board combat, component diagnostics, recovery, key, exit and return');
   }finally{await browser?.close();server.kill()}
