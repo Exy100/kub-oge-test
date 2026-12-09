@@ -1,0 +1,154 @@
+import * as T from '../vendor/three.module.js';
+
+// Concept 08. Local +Z faces the service console. Each rigid assembly shares one draw call.
+const enamel=0xd56c26, rim=0xee9140, ivory=0xead0a0, graphite=0x333c3d;
+const steel=0x586367, bronze=0xaf7950, brass=0xe7b974;
+
+function assembly(parent,name,material,build){
+  const positions=[],normals=[],colors=[],uvs=[];
+  function piece(shape,color,x,y,z,rx=0,ry=0,rz=0){
+    const geo=shape.index?shape.toNonIndexed():shape;
+    geo.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(rx,ry,rz)));
+    geo.translate(x,y,z);
+    const p=geo.attributes.position,n=geo.attributes.normal,c=new T.Color(color);
+    for(let i=0;i<p.count;i++){
+      const a=p.getX(i),b=p.getY(i),d=p.getZ(i);
+      positions.push(a,b,d);normals.push(n.getX(i),n.getY(i),n.getZ(i));colors.push(c.r,c.g,c.b);
+      uvs.push(Math.abs(n.getX(i))>.68?d:a,Math.abs(n.getY(i))>.68?d:b);
+    }
+  }
+  function plate(points,depth,bevel,color,x,y,z,rx=0,ry=0,rz=0){
+    const path=new T.Shape(points.map(([a,b])=>new T.Vector2(a,b)));
+    const geo=new T.ExtrudeGeometry(path,{depth,bevelSize:bevel,bevelThickness:bevel,bevelSegments:1,steps:1});
+    piece(geo.translate(0,0,-depth/2),color,x,y,z,rx,ry,rz);
+  }
+  function panel(w,h,d,cut,color,x,y,z,rz=0){
+    const a=w/2,b=h/2,k=Math.min(cut,a*.6,b*.6);
+    plate([[-a+k,b],[a-k,b],[a,b-k],[a,-b+k],[a-k,-b],[-a+k,-b],[-a,-b+k],[-a,b-k]],d,Math.min(.025,d*.16,k*.38),color,x,y,z,0,0,rz);
+  }
+  function wheel(r,d,color,x,y,z){
+    piece(new T.CylinderGeometry(r,r,d,16),color,x,y,z,Math.PI/2);
+  }
+  build({piece,plate,panel,wheel});
+  const geo=new T.BufferGeometry();
+  for(const [key,values,width] of [['position',positions,3],['normal',normals,3],['color',colors,3],['uv',uvs,2]]){
+    geo.setAttribute(key,new T.Float32BufferAttribute(values,width));
+  }
+  const mesh=new T.Mesh(geo,material);mesh.name=name;mesh.castShadow=mesh.receiveShadow=true;parent.add(mesh);
+  return mesh;
+}
+
+export function makeAntivirusGuardian(island){
+  const root=new T.Group();root.name='board-antivirus';island.add(root);
+  const grain=new T.TextureLoader().load(new URL('../assets/oak-gate/brushed-copper.webp',import.meta.url).href);
+  grain.wrapS=grain.wrapT=T.RepeatWrapping;
+  const metal=new T.MeshStandardMaterial({vertexColors:true,roughness:.44,metalness:.24,bumpMap:grain,bumpScale:.004});
+  const light=new T.MeshStandardMaterial({vertexColors:true,emissive:0x2cc5a4,emissiveIntensity:.5,roughness:.23});
+  const chassis=new T.Group();root.add(chassis);
+  assembly(chassis,'guardian-vault',metal,({panel,wheel,piece})=>{
+    panel(1.53,.55,.96,.19,graphite,0,.60,0);
+    panel(1.91,.94,1.10,.22,enamel,0,1.14,-.07);
+    panel(1.87,.80,.06,.18,rim,0,1.17,.50);
+    panel(1.77,.73,.05,.14,enamel,0,1.17,.544);
+    for(const s of [-1,1]){
+      for(const z of [-.51,.49]){
+        panel(.36,.19,.26,.06,ivory,s*.65,1.58,z,-s*.12);
+        panel(.26,.22,.25,.05,ivory,s*.83,.86,z);
+      }
+      for(const y of [.93,1.44])wheel(.028,.018,bronze,s*.71,y,.586);
+      for(let i=0;i<2;i++)panel(.28,.042,.017,.012,graphite,s*.53,1.08+i*.11,.588);
+      // Recessed cooling slots continue onto the cheek facing the side camera.
+      for(let j=0;j<3;j++)panel(.038,.068,.31,.012,graphite,s*.969,1.07+j*.115,-.025);
+      panel(.045,.29,.15,.04,ivory,s*.966,1.40,-.33);
+    }
+    panel(1.44,.34,.15,.13,steel,0,.68,.46);
+    panel(1.30,.25,.11,.09,0x1b3339,0,.70,.57);
+    panel(.87,.047,.038,.015,bronze,0,.53,.52);
+    wheel(.298,.06,graphite,0,1.20,.607);
+    wheel(.261,.07,bronze,0,1.20,.66);
+    piece(new T.TorusGeometry(.191,.028,6,24),brass,0,1.20,.711);
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3+.20;
+      panel(.050,.19,.057,.013,brass,-Math.sin(a)*.20,1.20+Math.cos(a)*.20,.726,a);
+    }
+    wheel(.134,.051,ivory,0,1.20,.759);
+    panel(.047,.078,.012,.01,0x3a8753,-.034,1.185,.793,.75);
+    panel(.045,.133,.012,.01,0x3a8753,.022,1.204,.794,-.65);
+  });
+  const eyes=assembly(chassis,'guardian-optics',light,({panel})=>{
+    for(const s of [-1,1])panel(.104,.131,.021,.03,0xa5ffdf,s*.30,.705,.64,-s*.04);
+  });
+  const legs=[];
+  for(const s of [-1,1])for(let i=0;i<3;i++){
+    const leg=assembly(root,'guardian-leg',metal,({panel,wheel,plate})=>{
+      panel(.53,.16,.19,.05,bronze,s*.20,-.03,0,-s*.20);
+      wheel(.132,.24,graphite,s*.43,-.09,.006);
+      wheel(.070,.03,brass,s*.43,-.09,.143);
+      plate([[.36,-.07],[.49,-.04],[.61,-.23],[.55,-.31],[.43,-.22]].map(([x,y])=>[s*x,y]),.18,.016,enamel,0,0,0);
+      plate([[.48,-.21],[.60,-.22],[.66,-.55],[.56,-.52]].map(([x,y])=>[s*x,y]),.12,.011,graphite,0,0,0);
+    });
+    leg.position.set(s*.66,.56,-.48+i*.40);leg.rotation.y=s*(i-1)*.47;legs.push(leg);
+  }
+  const arms=[-1,1].map(s=>{
+    const base=new T.Vector3(s*.66,.56,.30),rest=new T.Vector3(s*.82,.45,.84);
+    const link=new T.Group();root.add(link);
+    // Two sliding steel sections inside a fixed bronze cuff; endpoint is the palm pivot.
+    assembly(link,'guardian-cuff',metal,({piece})=>{
+      piece(new T.CylinderGeometry(.116,.132,.30,10),bronze,0,.15,0);
+      piece(new T.CylinderGeometry(.143,.143,.055,10),brass,0,.29,0);
+    });
+    const elbow=new T.Group();root.add(elbow);
+    assembly(elbow,'guardian-elbow',metal,({wheel})=>wheel(.10,.18,bronze,0,0,0));
+    const upper=assembly(link,'guardian-upper-piston',metal,({piece})=>{
+      piece(new T.CylinderGeometry(.086,.099,1,12),bronze,0,.5,0);
+    });
+    const piston=assembly(elbow,'guardian-piston',metal,({piece})=>{
+      piece(new T.CylinderGeometry(.075,.092,1,10),steel,0,.5,0);
+    });
+    const hand=new T.Group();root.add(hand);
+    assembly(hand,'guardian-palm',metal,({panel,wheel})=>{
+      panel(.32,.33,.30,.08,enamel,0,0,0);
+      wheel(.091,.04,bronze,0,.02,.17);wheel(.047,.02,brass,0,.02,.199);
+    });
+    const fingers=[-1,1].map(top=>{
+      const finger=assembly(hand,'guardian-jaw',metal,({plate,panel})=>{
+        const outline=[[-.07,-.06],[.05,-.14],[.28,-.135],[.45,-.065],[.53,.067],[.30,.035],[.09,.09],[-.055,.08]];
+        plate(outline.map(([x,y])=>[-s*x,-top*y]),.22,.024,top>0?rim:enamel,0,0,0);
+        panel(.080,.045,.15,.012,brass,-s*.27,-top*.064,.012,-s*top*.24);
+      });
+      finger.position.set(-s*.08,top*.142,.025);return finger;
+    });
+    return {s,base,rest,hand,link,upper,elbow,piston,fingers};
+  });
+  const up=new T.Vector3(0,1,0),axis=new T.Vector3(),target=new T.Vector3();
+  function pose(time,reach,worldTarget,reduced){
+    const age=reach?time-reach.at:2;
+    const active=age>=0&&age<1;
+    const amount=active?T.MathUtils.smoothstep(age,0,.46)*(1-T.MathUtils.smoothstep(age,.58,1)):0;
+    if(active){target.copy(worldTarget);root.worldToLocal(target)}
+    chassis.rotation.y=active?T.MathUtils.clamp(Math.atan2(target.x,target.z),-.4,.4)*amount:0;
+    chassis.position.y=reduced?0:.012*Math.sin(time*2)-.055*amount;
+    legs.forEach((leg,i)=>leg.rotation.z=reduced?0:.024*Math.sin(time*1.8+i)*amount);
+    eyes.material.emissiveIntensity=reach?.caught && active && age>.40?1.65:.5;
+    for(const {s,base,rest,hand,link,upper,elbow,piston,fingers} of arms){
+      const travel=active && s===(target.x<0?-1:1)?amount:0;
+      hand.position.copy(rest);
+      if(travel){
+        hand.position.lerp(target,travel);
+        hand.position.z+=Math.sin(travel*Math.PI)*.26;
+      }
+      elbow.position.copy(base).lerp(hand.position,.64);
+      // Carry the forearm over the platter rim before lowering the claw to the cell.
+      elbow.position.y=T.MathUtils.lerp(.52,base.y+.13,travel);
+      elbow.position.z+=.46*travel;
+      axis.subVectors(elbow.position,base);
+      upper.scale.y=axis.length();link.position.copy(base);link.quaternion.setFromUnitVectors(up,axis.normalize());
+      axis.subVectors(hand.position,elbow.position);
+      piston.scale.y=axis.length();elbow.quaternion.setFromUnitVectors(up,axis.normalize());
+      hand.rotation.y=s*(.55-.23*travel);
+      const close=reach?.caught && active?T.MathUtils.smoothstep(age,.38,.52)*(1-T.MathUtils.smoothstep(age,.77,1)):0;
+      fingers.forEach((finger,i)=>finger.rotation.z=-s*(i?1:-1)*(.12+.12*travel-.40*close*Number(travel>0)));
+    }
+  }
+  return {root,pose};
+}

@@ -184,7 +184,7 @@ export function stepBoard(s,dt,random=Math.random){
     const cell=Math.floor(random()*3)-1;
     s.crabReach={x:nodes[0].x+cell,z:nodes[0].z+4.6,at:s.clock};
     const victim=s.enemies.find(e=>targetable(e) && Math.round(track(e).x)===s.crabReach.x && Math.abs(track(e).z-s.crabReach.z)<.6);
-    if(victim && random()<.1){victim.hp=0;returnSector(s,victim);return 'Антивирус перехватил зловреда у диска!'}
+    if(victim && random()<.1){s.crabReach.caught=true;victim.hp=0;returnSector(s,victim);return 'Антивирус перехватил зловреда у диска!'}
   }
 }
 export function diagnose(s,n,answer){

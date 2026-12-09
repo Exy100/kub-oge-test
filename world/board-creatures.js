@@ -25,7 +25,7 @@ export function boardCreatures(island,snailFinish){
     const root=new T.Group(),body=new T.Group(),legs=[],segments=[];
     root.name='board-'+id;root.add(body);island.add(root);
     const block=(...v)=>mesh(body,cube,...v),orb=(...v)=>mesh(body,gem,...v);
-    const crab=id==='antivirus'||id==='cipher', snail=id==='miner',worm=id==='worm';
+    const crab=id==='cipher', snail=id==='miner',worm=id==='worm';
     const tall=!crab && !snail && !worm;
     const faceY=tall?1.18:.76;
     let animateMiner;
@@ -33,15 +33,11 @@ export function boardCreatures(island,snailFinish){
       orb(color,0,.73,0,1.55,.98,1.27);
       orb(color,0,.93,-.09,1.20,.66,1.04);
       for(const s of [-1,1]){
-        const ridge=block(id==='cipher'?0xceb2e9:gold,s*.39,.99,.04,.075,.17,.73);ridge.rotation.z=-s*.18;
+        const ridge=block(0xceb2e9,s*.39,.99,.04,.075,.17,.73);ridge.rotation.z=-s*.18;
       }
       block(ink,0,.99,.63,.48,.36,.10);
-      if(id==='cipher'){
-        mesh(body,ring,gold,0,1.08,.71,.35,.38,.2);
-        block(gold,0,.95,.72,.29,.18,.07);
-      }else{
-        block(cream,0,.99,.71,.27,.08,.07);block(cream,0,.99,.72,.08,.26,.07);
-      }
+      mesh(body,ring,gold,0,1.08,.71,.35,.38,.2);
+      block(gold,0,.95,.72,.29,.18,.07);
       for(const s of [-1,1]){
         orb(color,s*.91,.66,.38,.54,.5,.62);
         for(const j of [-1,1])block(gold,s*.91+j*.16,.73,.69,.17,.23,.4);
@@ -111,7 +107,6 @@ export function boardCreatures(island,snailFinish){
     const hp=new T.Group();hp.position.y=tall?2.2:1.96;root.add(hp);
     mesh(hp,cube,ink,0,0,0,1.05,.16,.08);
     const fill=mesh(hp,cube,0x7bd59a,0,0,.055,1,.10,.04);
-    hp.visible=id!=='antivirus';
     return {root,body,legs,segments,parcel,jaw,keyBuffer,hp,fill,animateMiner,lock:createResonanceLock(hp)};
   };
 }

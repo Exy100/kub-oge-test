@@ -1,10 +1,11 @@
+import {makeAntivirusGuardian} from '../world/antivirus-guardian.js';
 import {AMULET_ID} from '../catalog/antivirus-amulet.js';
 import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 import {gpuCoolers} from '../audio/gpu-coolers.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=11';
-import {boardCreatures} from '../world/board-creatures.js?v=8';
+import {boardCreatures} from '../world/board-creatures.js?v=9';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=5';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -12,7 +13,7 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {DISK_CHEW_SECONDS,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=9';
+import {DISK_CHEW_SECONDS,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=10';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
@@ -30,14 +31,9 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     }
     obj.material=ghostFinishes.get(source);
   });
-  const crab=creature('antivirus',0xf09832);
+  const crab=makeAntivirusGuardian(island);
   const disk=nodes[0],gpu=nodes[1];
-  const reachArm=new T.Mesh(new T.CylinderGeometry(.105,.14,1,8),new T.MeshStandardMaterial({color:0xf1aa52,metalness:.38,roughness:.46}));
-  const gripper=new T.Group();island.add(reachArm,gripper);
-  for(const side of [-1,1]){
-    const tooth=new T.Mesh(new T.BoxGeometry(.13,.21,.34),reachArm.material);tooth.position.x=side*.13;gripper.add(tooth);
-  }
-  const socket=new T.Vector3(cx+disk.x+.55,2.55,disk.z+1.9+.6),tip=new T.Vector3(),armDirection=new T.Vector3(),up=new T.Vector3(0,1,0);
+  const tip=new T.Vector3();
   const crabHome=new T.Vector3(cx+disk.x,1.6,disk.z+1.9);
   crab.root.position.copy(crabHome);crab.root.scale.setScalar(1.48);
   const crabLabel=boardLabel(island,'АНТИВИРУС',cx+disk.x,4.2,disk.z,5);
@@ -215,7 +211,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   function pose(reduced){
     const t=state.clock;
     crab.root.position.y=art.drive.pose(state.lostSectors,t,reduced);
-    socket.y=crab.root.position.y+.95;crabLabel.position.y=crab.root.position.y+2.55;
+    crabLabel.position.y=crab.root.position.y+2.55;
     art.cpuTiles.forEach((tile,i)=>tile.visible=i<state.cpuChips);
     actors.forEach((a,i)=>{
       const e=state.enemies[i],p=track(e),id=e.id;
@@ -315,17 +311,9 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
       packet.position.copy(actors[8].root.position);packet.position.lerp(new T.Vector3(cx+nodes[3].x,1.7,nodes[3].z+2.4),packetT);
       packet.position.y+=1+Math.sin(packetT*Math.PI)*4;
     }
-    const reach=state.crabReach,age=reach?t-reach.at:2;
-    const extension=age<1?Math.sin(age*Math.PI):0;
-    reachArm.visible=gripper.visible=extension>.02;
-    if(reachArm.visible){
-      tip.set(cx+reach.x,.73,reach.z).lerp(socket,1-extension);
-      armDirection.subVectors(tip,socket);
-      reachArm.position.copy(socket).lerp(tip,.5);
-      reachArm.scale.y=armDirection.length();reachArm.quaternion.setFromUnitVectors(up,armDirection.normalize());gripper.position.copy(tip);
-    }
-    crab.body.rotation.x=reduced?0:.18*extension;
-    crab.legs.forEach((l,i)=>l.rotation.x=reduced?0:Math.sin(t*2+i)*.09);
+    const reach=state.crabReach;
+    if(reach)tip.set(cx+reach.x,.73,reach.z);
+    crab.pose(t,reach,tip,reduced);
     art.ramLamps.forEach((lamp,i)=>lamp.material.color.setHex(i<state.ramBanks?0x89d6aa:0xdb694c));
     const phase=loadPhase(miner.clock);
     cable.visible=miner.hp>0 && !state.broken;
