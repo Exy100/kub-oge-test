@@ -1,8 +1,8 @@
 import {buildMinerCard} from './miner-card.js?v=4';
-import {buildDamagedDrive} from './damaged-drive.js?v=4';
+import {buildDamagedDrive} from './damaged-drive.js?v=5';
 import {paintedPart} from './painted-part.js';
 import * as T from '../vendor/three.module.js';
-import {nodes,chipOffset} from '../quests/board-defense.js?v=7';
+import {nodes,chipOffset} from '../quests/board-defense.js?v=8';
 
 const brass=0xd6aa58, graphite=0x35414c, steel=0x95a4ae, ivory=0xe4dec5;
 function surface(){

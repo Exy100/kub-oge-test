@@ -35,7 +35,7 @@ test('component checks support mistakes, retries, any service order and a deplet
     assert.equal(diagnose(s,n,(n.correct+1)%3),'retry');
     assert.equal(diagnose(s,n,n.correct),'fixed');assert.equal(diagnose(s,n,n.correct),'done');
   }
-  assert.equal(s.fixed.length,8);assert.equal(s.sectors,48);
+  assert.equal(s.fixed.length,8);assert.equal(s.sectors,72);
 });
 test('ghost hides for five seconds, all patrols fit the expanded island',()=>{
   const s=createBoardState(),ghost=s.enemies.find(e=>e.id==='ghost');
@@ -85,24 +85,24 @@ test('intercepting one disk carrier returns its own wedge even after another sec
   const s=createBoardState(),virus=s.enemies[0];
   run(s,4);const held=virus.sector;run(s,3);
   const other=s.lostSectors.filter(index=>index!==held);assert.ok(other.length);
-  returnSector(s,virus);assert.deepEqual(s.lostSectors,other);assert.equal(s.sectors,48-other.length);
+  returnSector(s,virus);assert.deepEqual(s.lostSectors,other);assert.equal(s.sectors,72-other.length);
 });
 
-test('the drive has four independently stealable layers, with an intercepted block restored to its own layer',()=>{
+test('the drive has six independently stealable layers, with an intercepted block restored to its own layer',()=>{
   const s=createBoardState(),thief=s.enemies[0],taken=[];
   for(const enemy of s.enemies)if(enemy!==thief)enemy.hp=0;
   const steal=()=>{thief.clock=2.95;stepBoard(s,.1,()=>.99);return thief.sector};
-  for(let i=0;i<48;i++){
+  for(let i=0;i<72;i++){
     const id=steal();
     assert.equal(Math.floor(id/12),Math.floor(i/12));
-    if(i===25){
+    if(i===68){
       returnSector(s,thief);assert.ok(!s.lostSectors.includes(id));
       assert.equal(steal(),id);
     }
     taken.push(id);
     thief.clock=10.95;stepBoard(s,.1,()=>.99);
   }
-  assert.equal(new Set(taken).size,48);assert.equal(s.sectors,0);
+  assert.equal(new Set(taken).size,72);assert.equal(s.sectors,0);
   steal();assert.ok(!thief.carrying);
 });
 
@@ -110,11 +110,33 @@ test('migration preserves the damage proportion, carried sector and repaired leg
   const s=createBoardState(),carrier=s.enemies[0];
   s.sectors=10;s.lostSectors=[8,3];carrier.carrying=true;carrier.sector=8;
   restoreBoardParts(s);restoreBoardParts(s);
-  assert.equal(s.sectors,40);assert.equal(s.lostSectors.length,8);
-  returnSector(s,carrier);assert.equal(s.sectors,41);assert.ok(s.lostSectors.includes(20));
+  assert.equal(s.sectors,60);assert.equal(s.lostSectors.length,12);
+  returnSector(s,carrier);assert.equal(s.sectors,61);assert.ok(s.lostSectors.includes(20));
   for(const remaining of [0,12]){
     const legacy=createBoardState();legacy.sectors=remaining;delete legacy.lostSectors;
     if(remaining===12)legacy.fixed.push('disk');
-    restoreBoardParts(legacy);assert.equal(legacy.sectors,remaining*4);
+    restoreBoardParts(legacy);assert.equal(legacy.sectors,remaining*6);
+  }
+});
+
+test('48-fragment saves preserve damage and carried IDs when upgraded to 72',()=>{
+  for(let count=0;count<=48;count++){
+    const s=createBoardState(),carrier=s.enemies[0];
+    // Coprime stride covers every ID, including gaps in partially repaired wedges.
+    s.lostSectors=Array.from({length:count},(_,i)=>(i*17+47)%48);
+    s.sectors=48-count;
+    if(count){carrier.carrying=true;carrier.sector=s.lostSectors[0]}
+    restoreBoardParts(s);
+    const lost=[...s.lostSectors];
+    assert.equal(new Set(lost).size,Math.round(count*1.5));
+    assert.ok(lost.every(id=>id>=0 && id<72));
+    assert.equal(s.sectors,72-lost.length);
+    restoreBoardParts(s);
+    assert.deepEqual(s.lostSectors,lost);
+    if(count){
+      returnSector(s,carrier);
+      assert.deepEqual(s.lostSectors,lost.filter(id=>id!==47));
+      assert.equal(s.sectors,73-lost.length);
+    }
   }
 });
