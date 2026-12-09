@@ -38,7 +38,7 @@ test('guardian contacts the live cell once, including when the player interrupts
   stepBoard(s,.7,noRoll);assert.equal(scan.outcome,'miss');
   stepBoard(s,.4,noRoll);
   s.crabTime=9.99;s.enemies.forEach(e=>e.hp=0);
-  stepBoard(s,.02,()=>.60);stepBoard(s,1,noRoll);assert.equal(s.crabReach.outcome,'empty');
+  stepBoard(s,.02,noRoll);stepBoard(s,1,noRoll);assert.equal(s.crabReach,null);
 });
 test('carried sector is credited at contact once, including a large catch-up frame',()=>{
   function sample(frames){
@@ -200,4 +200,35 @@ test('a legacy thief resumes the chew in progress and a repaired disk clears rem
   const disk=nodes[0];serviceTasks.disk.cards.forEach((_,i)=>submitCard(s,'disk',i));
   assert.equal(diagnose(s,disk,disk.correct),'fixed');
   assert.equal(s.sectors,72);assert.ok(!root.carrying);assert.equal(root.sector,null);
+});
+
+test('guardian stays idle without a disk threat in the selected cell',()=>{
+  const s=createBoardState(),noRoll=()=>assert.fail('no eligible target');
+  for(const e of s.enemies)if(['virus','wiper','cipher','rootkit','logger'].includes(e.id))e.hp=0;
+  s.crabTime=9.99;stepBoard(s,.02,noRoll);
+  assert.equal(s.crabReach,null);
+  const virus=s.enemies[0];virus.hp=10;s.crabTime=9.99;
+  stepBoard(s,.02,()=>.9);assert.equal(s.crabReach,null);
+  s.fixed.push('disk');s.crabTime=9.99;stepBoard(s,.02,noRoll);
+  assert.equal(s.crabReach,null);
+});
+
+test('guardian can still recover the final HDD fragment until it is swallowed',()=>{
+  const s=createBoardState(),virus=s.enemies[0];
+  s.enemies.forEach(e=>{if(e!==virus)e.hp=0});
+  s.lostSectors=Array.from({length:72},(_,i)=>i);s.sectors=0;s.crabTime=9.99;
+  stepBoard(s,.02,()=>assert.fail('empty disk with no carried fragment'));
+  assert.equal(s.crabReach,null);
+  Object.assign(virus,{carrying:true,sector:71,chewUntil:10});
+  s.crabTime=9.99;const note=stepBoard(s,.8,()=>0);
+  assert.match(note,/Вирус пойман.*Сектор возвращён/);
+  assert.equal(s.crabReach.outcome,'caught');assert.equal(s.sectors,1);
+});
+
+test('catching a disk attacker before it bites only disables the attacker',()=>{
+  const s=createBoardState();s.crabTime=9.99;
+  const note=stepBoard(s,.8,()=>0);
+  assert.equal(note,'Антивирус: Вирус пойман.');
+  assert.equal(s.enemies[0].hp,0);assert.equal(s.sectors,72);
+  assert.equal(s.crabReach.fragment,undefined);
 });

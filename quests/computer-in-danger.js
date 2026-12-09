@@ -1,4 +1,4 @@
-import {inspectBoard} from './board-diagnostics.js';
+import {inspectBoard} from './board-diagnostics.js?v=2';
 import {GUARDIAN_CONTACT,GUARDIAN_RELEASE,FRAGMENT_ARRIVAL} from '../world/guardian-motion.js';
 import {guardianAudio} from '../audio/guardian-intercept.js';
 import {makeAntivirusGuardian} from '../world/antivirus-guardian.js?v=3';
@@ -7,7 +7,7 @@ import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 import {gpuCoolers} from '../audio/gpu-coolers.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=14';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=15';
 import {boardCreatures} from '../world/board-creatures.js?v=10';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=5';
 import {minerFinish} from '../world/miner-finish.js?v=2';
@@ -187,7 +187,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     }
     if(state.fixed.includes(n.id)){line('Проверка пройдена. Узел работает.');return}
     if(n.id!=='gpu' || miner.hp && !state.broken)line(n.fault);
-    if(n.id==='disk')line('Исправных секторов: '+state.sectors+' из '+DRIVE_CAPACITY+'. Перехвати зловреда, пока он пережёвывает фрагмент, и сектор вернётся на диск.');
+    if(n.id==='disk')line('Исправных секторов: '+state.sectors+' из '+DRIVE_CAPACITY+'. Антивирус ловит зловреда. Если ты или Антивирус перехватите его во время жевания, сектор вернётся на диск.');
     if(n.id==='cpu')line('Целых блоков на четырёх ядрах: '+state.cpuChips+' из 8.');
     if(n.id==='ram')line('Банки памяти в сети: '+state.ramBanks+' из 3.');
     if(n.id==='gpu'){

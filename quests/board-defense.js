@@ -183,9 +183,13 @@ function advanceEnemies(s,dt,onDiskBite){
 
 // Resolve against the live contents of the cell at contact. A player can defeat
 // a marked thief or free its fragment during the wind-up.
+function threatensDrive(s,e){
+  return targetable(e) && bitesDisk(e.id) && !s.fixed.includes('disk') &&
+    (s.sectors>0 || (e.carrying && s.lostSectors.includes(e.sector)));
+}
 function occupant(s,reach){
   return s.enemies.find(e=>{
-    if(!targetable(e))return false;
+    if(!threatensDrive(s,e))return false;
     const p=track(e);
     return Math.round(p.x)===reach.x && Math.abs(p.z-reach.z)<.6;
   });
@@ -199,7 +203,8 @@ function contact(s,reach,random){
   reach.outcome='caught';
   if(victim.carrying && s.lostSectors.includes(victim.sector))reach.fragment=victim.sector;
   victim.hp=0;returnSector(s,victim);
-  return 'Антивирус перехватил зловреда у диска!';
+  const name=threats.find(([id])=>id===victim.id)[1];
+  return 'Антивирус: '+name+' пойман.'+(reach.fragment!=null?' Сектор возвращён на HDD (+1).':'');
 }
 export function stepBoard(s,dt,random=Math.random,onDiskBite){
   // Split long frames at the two game events so the same roll sees the same target.
@@ -217,10 +222,12 @@ export function stepBoard(s,dt,random=Math.random,onDiskBite){
     if(pending)note=contact(s,reach,random)??note;
     else{
       s.crabTime=0;
+      s.crabReach=null;
+      if(!s.enemies.some(e=>threatensDrive(s,e)))continue;
       const x=nodes[0].x+Math.floor(random()*3)-1;
       const scan={at:next,x,z:nodes[0].z+4.6,side:x<nodes[0].x?-1:1,outcome:'aim'};
       scan.sighted=occupant(s,scan)?.id;
-      s.crabReach=scan;
+      if(scan.sighted)s.crabReach=scan;
     }
   }
   return note;

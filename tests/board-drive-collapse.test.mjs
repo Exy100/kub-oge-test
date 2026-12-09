@@ -11,11 +11,19 @@ test('the crab rides its support through six smooth collapses, a last-sector rec
   }
   const disk=buildDamagedDrive(island,solid,0,0);
   const perch=island.getObjectByName('hdd-antivirus-perch'),support=island.getObjectByName('hdd-perch-support');
+  const tray=island.getObjectByName('hdd-baseplate'),halves=island.getObjectsByProperty('name','hdd-case-half');
+  assert.equal(halves.length,2);
+  assert.equal(support.visible,false);
   const lost=[];
   const pose=(t,reduced=false)=>{
     const y=disk.pose(lost,t,reduced);
     assert.ok(Math.abs(y-perch.localToWorld(new T.Vector3(0,.135,0)).y)<1e-8);
     assert.ok(Math.abs(y-support.position.y-support.scale.y/2)<1e-8);
+    for(const half of halves){
+      const trayTop=tray.position.y+tray.scale.y/2;
+      assert.ok(half.scale.y>0 && Math.abs(half.position.y-half.scale.y/2-trayTop)<1e-8);
+      assert.ok(Math.abs(half.position.y+half.scale.y/2-perch.parent.position.y)<1e-8);
+    }
     return y;
   };
   const full=pose(0);
