@@ -34,6 +34,27 @@ const {chromium}=require('playwright');
         go:()=>goToIsland(dangerIndex), id:()=>stage.locationId,
         at(x,z){player.position.set(stage.center+x,0,z);island.updateMatrixWorld(true);computer?.tick(.04,true,true)},
         state:()=>stage.board,bag:()=>bag.items(), unlocked:()=>stage.unlocked,
+        guardianFinishReady(){
+          const shell=island.getObjectByName('guardian-vault'),m=shell.material;
+          return m.map===m.bumpMap && m.map.image?.width===768 && m.map.image?.height===768 &&
+            m.envMap.image?.width>0 && shell.geometry.attributes.surfaceFinish.count===shell.geometry.attributes.position.count;
+        },
+        sampleGuardian(disk){
+          const root=island.getObjectByName('board-antivirus'),state=stage.board;
+          const palms=root.getObjectsByProperty('name','guardian-palm');
+          const snapshot=()=>palms.map(p=>p.getWorldPosition(new THREE.Vector3()));
+          const start=snapshot();const x=stage.center+disk.x+1,z=disk.z+4.6;
+          state.crabReach={at:state.clock-.72,x:x-stage.center,z,side:1,outcome:'caught'};
+          computer.tick(0,true,false);const extended=snapshot();
+          const badge=root.getObjectByName('guardian-check').material;const bright=badge.emissiveIntensity;
+          const grip=palms[1].localToWorld(new THREE.Vector3(-.36,0,0));
+          state.crabReach=null;computer.tick(0,true,true);
+          return {legs:root.getObjectsByProperty('name','guardian-leg').length,
+            moving:extended.filter((p,i)=>p.distanceTo(start[i])>.1).length,
+            onTarget:grip.distanceTo(new THREE.Vector3(x,.73,z))<.001,
+            returned:snapshot().every((p,i)=>p.distanceTo(start[i])<.001),
+            signal:bright>badge.emissiveIntensity};
+        },
         worn(){
           frame(last+40);
           return !!player.getObjectByName('antivirus-amulet')?.visible;
@@ -178,7 +199,10 @@ const {chromium}=require('playwright');
     await page.goto('http://127.0.0.1:8592/game.html');await page.locator('#play').click();
     await page.evaluate(()=>{boardTest.go();boardTest.at(0,36)});
     await page.waitForFunction(()=>boardTest.atlasReady());
+    await page.waitForFunction(()=>boardTest.guardianFinishReady());
     assert.equal(await page.evaluate(()=>boardTest.pauseTime()),0);
+    const {nodes,threats}=await import('../quests/board-defense.js');
+    assert.deepEqual(await page.evaluate(disk=>boardTest.sampleGuardian(disk),nodes.find(n=>n.id==='disk')),{legs:6,moving:1,onTarget:true,returned:true,signal:true});
     const drive=await page.evaluate(()=>boardTest.parts());
     assert.equal(drive.width,10);assert.equal(drive.depth,6.7);assert.equal(drive.baseHeight,.11*4);
     assert.equal(drive.shapes,12);assert.equal(drive.disk,72);
@@ -212,7 +236,6 @@ const {chromium}=require('playwright');
     await page.evaluate(()=>boardTest.at(38,-22));
     await page.keyboard.press('KeyE');assert.match(await dialog.innerText(),/Сначала отключи угрозы/);
     await page.keyboard.press('Escape');
-    const {nodes,threats}=await import('../quests/board-defense.js');
     const {serviceTasks}=await import('../quests/board-service-tasks.js');
     const windup=await page.evaluate(()=>boardTest.loadAt(3.6*.28));
     const push=await page.evaluate(()=>boardTest.loadAt(3.6*.44));
