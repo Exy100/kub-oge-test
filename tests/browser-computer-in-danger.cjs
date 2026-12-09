@@ -195,6 +195,24 @@ const {chromium}=require('playwright');
           }
           return {count:pins.count,aligned,near:detail(4),far:detail(40),nearAgain:detail(4)};
         },
+        biteSetup(remaining=10){
+          const e=stage.board.enemies.find(e=>e.id==='cpu-virus');
+          Object.assign(e,{hp:10,hold:0,clock:0,nextBite:0});
+          playerReturn.reset();
+          if(remaining<10){playerReturn.hit(10-remaining);playerReturn.tick(1.01,false)}
+          player.position.set(stage.center+14,0,16);computer.tick(0,true,false);
+        },
+        biteFrames(count,distance=.9,height=0,active=true){
+          const virus=island.getObjectByName('board-cpu-virus');
+          for(let i=0;i<count;i++){
+            player.position.copy(virus.position);player.position.z+=distance;player.position.y+=height;
+            if(active)playerReturn.tick(.05,false);
+            computer.tick(.05,active,true);
+          }
+          return {meter:Number(document.querySelector('#player-stability').getAttribute('aria-valuenow')),
+            warning:virus.visible && virus.getObjectByName('cpu-bite-jaw').visible,returning:playerReturn.active};
+        },
+        holdCpu(){stage.board.enemies.find(e=>e.id==='cpu-virus').hold=1},
         cpuCooling(dt,active,reduced){
           computer.tick(dt,active,reduced);
           const cooler=island.getObjectByName('cpu-top-flow-cooler');
@@ -225,8 +243,8 @@ const {chromium}=require('playwright');
     `}));
     await page.goto('http://127.0.0.1:8592/game.html');await page.locator('#play').click();
     await page.evaluate(()=>{boardTest.go();boardTest.at(0,36)});
-    await page.waitForFunction(()=>boardTest.atlasReady());
-    await page.waitForFunction(()=>boardTest.guardianFinishReady());
+    await page.waitForFunction(()=>boardTest.atlasReady(),null,{polling:50});
+    await page.waitForFunction(()=>boardTest.guardianFinishReady(),null,{polling:50});
     assert.equal(await page.evaluate(()=>boardTest.pauseTime()),0);
     const {serviceTasks}=await import('../quests/board-service-tasks.js');
     const {nodes,threats}=await import('../quests/board-defense.js');
@@ -428,6 +446,21 @@ const {chromium}=require('playwright');
     assert.equal((await cooling(true,true)).angle,running.angle);
     assert.equal((await cooling(false,false)).angle,running.angle);
     assert.notEqual((await cooling(true,false)).angle,running.angle);
+    const bites=(...args)=>page.evaluate(args=>boardTest.biteFrames(...args),args);
+    await page.evaluate(()=>boardTest.biteSetup());
+    assert.deepEqual(await bites(5),{meter:10,warning:true,returning:false});
+    assert.equal((await bites(24,.9,0,false)).meter,10,'paused wind-up cannot land');
+    assert.equal((await bites(10,3)).meter,10,'stepping back interrupts the bite');
+    assert.equal((await bites(64)).meter,10,'a missed bite still has a cooldown');
+    assert.equal((await bites(20)).meter,8,'one bite removes two points');
+    assert.equal((await bites(20)).meter,8,'standing in reach does not cause damage each frame');
+    await page.evaluate(()=>boardTest.biteSetup());
+    assert.equal((await bites(20,.9,2)).warning,false,'out of vertical reach');
+    assert.ok((await bites(2)).warning);
+    await page.evaluate(()=>boardTest.holdCpu());
+    assert.deepEqual(await bites(14),{meter:10,warning:false,returning:false});
+    await page.evaluate(()=>boardTest.biteSetup(1));
+    assert.deepEqual(await bites(13),{meter:0,warning:false,returning:true});
     assert.deepEqual(errors,[]);
     console.log('PASS board combat, component diagnostics, recovery, key, exit and return');
   }finally{await browser?.close();server.kill()}

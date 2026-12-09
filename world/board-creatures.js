@@ -91,8 +91,8 @@ export function boardCreatures(island,snailFinish){
     }
     if(!worm)batchShell(body);
     let jaw=null;
-    if(chewsDisk){
-      jaw=new T.Group();jaw.name='disk-chewing-jaw';jaw.visible=false;
+    if(chewsDisk || id==='cpu-virus'){
+      jaw=new T.Group();jaw.name=chewsDisk?'disk-chewing-jaw':'cpu-bite-jaw';jaw.visible=false;
       jaw.position.set(0,faceY-.14,.57);body.add(jaw);
       mesh(jaw,cube,ink,0,-.035,.11,.47,.115,.26);
       for(const side of [-1,1])mesh(jaw,cube,cream,side*.15,.043,.19,.09,.075,.08);

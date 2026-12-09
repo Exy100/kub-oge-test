@@ -49,9 +49,9 @@ export function createPlayerReturn({scene,player,setStability,returnToGate}){
     if(cloud)cloud.mesh.visible=false;
     setStability(remaining,capacity);
   }
-  function hit(){
+  function hit(amount=1){
     if(elapsed!==null || (remaining<capacity && quiet<1))return;
-    quiet=0;remaining--;setStability(remaining,capacity);
+    quiet=0;remaining=Math.max(0,remaining-amount);setStability(remaining,capacity);
     if(remaining)return;
     cloud??=glassCloud();
     if(!cloud.mesh.parent)scene.add(cloud.mesh);

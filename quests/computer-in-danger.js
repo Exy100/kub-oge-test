@@ -8,7 +8,7 @@ import {createCoolerSound} from '../audio/cooler-sound.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=15';
-import {boardCreatures} from '../world/board-creatures.js?v=10';
+import {boardCreatures} from '../world/board-creatures.js?v=11';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=5';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -18,8 +18,10 @@ import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {DISK_CHEW_SECONDS,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=12';
 
+const cpuBite={reach:1.35,height:.85,windup:.55,cooldown:4,damage:2};
+
 export const boardExit={x:40,z:-37};
-export function createComputerDefense({stage,island,box,player,camera,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
+export function createComputerDefense({stage,island,box,player,camera,solids,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
   const state=restoreBoardParts(stage.board??=createBoardState()),cx=stage.center;
   const gpuSound=createCoolerSound(),cpuSound=createCoolerSound(.32);
   const cpuSpeed=5.4;
@@ -268,7 +270,37 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   function scriptHit(contains,hold,damage,resonant){
     actors.forEach((a,i)=>{const e=state.enemies[i];if(contains(a.root.position) && hit(i,damage)){e.hold=hold;e.resonant=resonant}});
   }
-  function pose(reduced){
+  const biteRay=new T.Raycaster(),biteTarget=new T.Vector3();
+  function clearBitePath(position){
+    biteRay.ray.origin.copy(position).y+=1.16;
+    biteTarget.copy(player.position).y+=1.06;
+    biteRay.ray.direction.subVectors(biteTarget,biteRay.ray.origin);
+    biteRay.far=biteRay.ray.direction.length();
+    biteRay.ray.direction.normalize();
+    return !biteRay.intersectObjects(solids,false).length;
+  }
+  function playerBite(a,e,reduced){
+    const p=a.root.position,dx=player.position.x-p.x,dz=player.position.z-p.z;
+    a.jaw.visible=false;a.body.rotation.x=0;
+    if(e.hold>0 || dx*dx+dz*dz>cpuBite.reach**2 || Math.abs(player.position.y-p.y)>cpuBite.height){
+      a.biteStart=null;return;
+    }
+    if(a.biteStart==null){
+      if(e.clock<(e.nextBite??0) || !clearBitePath(p))return;
+      a.biteStart=e.clock;e.nextBite=e.clock+cpuBite.cooldown;
+    }
+    a.root.rotation.y=Math.atan2(dx,dz);
+    const progress=(e.clock-a.biteStart)/cpuBite.windup;
+    if(progress>=1){
+      a.biteStart=null;
+      if(clearBitePath(p))onPlayerHit(cpuBite.damage);
+      return;
+    }
+    a.jaw.visible=true;
+    a.jaw.rotation.x=reduced ? .65 : .20+.52*progress;
+    if(!reduced)a.body.rotation.x=-.14*Math.sin(progress*Math.PI);
+  }
+  function pose(reduced,allowBites=false){
     const t=state.clock;
     const reach=state.crabReach,age=reach?t-reach.at:Infinity;
     const caught=reach?.outcome==='caught';
@@ -339,6 +371,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
         a.keyBuffer.scale.y=.17+.045*(phase%20);
       }
       if(id==='cpu-virus'){
+        if(allowBites)playerBite(a,e,reduced);
         // Detach the visible tile from its socket, then draw it into the virus's hand.
         const age=phase%18-6;
         const pickup=e.carrying && !reduced?1-T.MathUtils.smoothstep(age,0,.55):0;
@@ -352,7 +385,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
         }
         if(e.carrying && !reduced)a.parcel.scale.multiplyScalar(1-T.MathUtils.smoothstep(age,5.65,6));
       }
-      if(a.jaw){
+      if(a.jaw && id!=='cpu-virus'){
         a.jaw.visible=e.carrying;
         if(e.carrying){
           const age=DISK_CHEW_SECONDS-(e.chewUntil-phase);
@@ -463,7 +496,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
       }
       guardianSound.advance(before,state.clock,state.crabReach,Math.hypot(player.position.x-cx-disk.x,player.position.z-disk.z));
       if(!reduced)art.cpuRotor.rotation.y=(art.cpuRotor.rotation.y+dt*cpuSpeed)%(2*Math.PI);
-      const speed=pose(reduced);
+      const speed=pose(reduced,true);
       const distance=Math.hypot(player.position.x-cx-gpu.x,player.position.y+1.5-cardRoof(false),player.position.z-gpu.z);
       gpuSound.update(speed,distance);
       const cpuDistance=Math.hypot(player.position.x-cpuFanPosition.x,player.position.y+1.5-cpuFanPosition.y,player.position.z-cpuFanPosition.z);
