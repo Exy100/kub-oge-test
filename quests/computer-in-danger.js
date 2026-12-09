@@ -4,7 +4,7 @@ import {gpuCoolers} from '../audio/gpu-coolers.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=12';
-import {boardCreatures} from '../world/board-creatures.js?v=8';
+import {boardCreatures} from '../world/board-creatures.js?v=9';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=5';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -79,7 +79,10 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   pulse.rotation.x=-Math.PI/2;island.add(pulse);
   const packet=new T.Mesh(new T.BoxGeometry(.62,.42,.54),new T.MeshStandardMaterial({color:0xffc169,emissive:0x664619}));
   island.add(packet);
-  const copy=creature('worm',0x65dfca);copy.root.scale.setScalar(.58);copy.hp.visible=false;
+  const copy=creature('worm',0x65dfca);
+  copy.root.name='board-worm-copy';copy.hp.visible=false;
+  const ethernet=nodes.find(n=>n.id==='net');
+  const jack=new T.Vector3(cx+ethernet.x,1.56,ethernet.z+2.04);
   const marker=new T.Mesh(new T.OctahedronGeometry(.42),new T.MeshStandardMaterial({color:0x9bf2da,emissive:0x387f72}));
   island.add(marker);
   let goal=state.goal??'disk',lastHud='',lastHit=-1,shove=null,intervals=state.enemies.map(e=>e.cycles);
@@ -237,11 +240,9 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
       a.root.position.set(cx+p.x,id==='miner'?cardRoof(state.broken):(p.y??0),p.z);
       const moving=!reduced && !e.hold;
       const walk=moving?Math.sin(phase*8):0;
-      a.body.position.y=id==='ghost'?.42+(moving?.12*Math.sin(phase*3):0):id==='miner'?0:Math.abs(walk)*.05;
+      a.body.position.y=id==='ghost'?.42+(moving?.12*Math.sin(phase*3):0):id==='miner' || id==='worm'?0:Math.abs(walk)*.05;
       a.legs.forEach((leg,j)=>leg.rotation.x=walk*(j%2?.4:-.4));
-      for(const [j,segment] of a.segments.entries()){
-        segment.position.x=.16*Math.sin(phase*3-j*.75);segment.rotation.y=.18*Math.cos(phase*3-j*.75);
-      }
+      if(a.animateWorm)a.animateWorm(phase,reduced,T.MathUtils.smoothstep(phase%7,5.9,6.95));
       if(id==='ghost'){
         const visiblePhase=phase%15;
         const opacity=reduced?1:Math.min(1,.16+visiblePhase*2,(10-visiblePhase)*2);
@@ -310,9 +311,18 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     const flight=(worm.clock%7)/1.3;
     copy.root.visible=!!worm.hp && worm.cycles>0 && flight<1;
     if(copy.root.visible){
-      copy.root.position.copy(actors[6].root.position);
-      copy.root.position.lerp(new T.Vector3(cx+nodes[3].x,1.7,nodes[3].z+2.4),flight);
-      copy.root.position.y+=Math.sin(flight*Math.PI)*1.4;
+      const start=actors[6].root.position;
+      const scale=.58*(1-T.MathUtils.smoothstep(flight,.76,1));
+      copy.root.scale.setScalar(scale);
+      copy.root.position.copy(start);
+      copy.root.position.y+=.78;
+      copy.root.position.lerp(jack,flight);
+      if(!reduced)copy.root.position.y+=Math.sin(flight*Math.PI)*.72;
+      const heading=actors[6].root.rotation.y;
+      const turn=Math.atan2(jack.x-start.x,jack.z-start.z)-heading;
+      copy.root.rotation.y=heading+Math.atan2(Math.sin(turn),Math.cos(turn))*T.MathUtils.smoothstep(flight,0,.42);
+      copy.root.rotation.x=reduced?0:-.18*Math.cos(flight*Math.PI);
+      copy.animateWorm(worm.clock,reduced);
     }
     const packetT=(logger.clock%20)/1.7;
     packet.visible=!!logger.hp && logger.cycles>0 && packetT<1;

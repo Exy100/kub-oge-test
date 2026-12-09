@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.js';
+import {createWormBuilder} from './network-worm.js';
 import {buildMinerSnail} from './miner-snail.js?v=5';
 import {createResonanceLock} from './resonance-lock.js';
 
@@ -21,14 +22,15 @@ export function boardCreatures(island,snailFinish){
       body.add(batch);
     }
   }
+  const buildWorm=createWormBuilder();
   return function build(id,color,carriedTile,chewsDisk=false){
-    const root=new T.Group(),body=new T.Group(),legs=[],segments=[];
+    const root=new T.Group(),body=new T.Group(),legs=[];
     root.name='board-'+id;root.add(body);island.add(root);
     const block=(...v)=>mesh(body,cube,...v),orb=(...v)=>mesh(body,gem,...v);
     const crab=id==='antivirus'||id==='cipher', snail=id==='miner',worm=id==='worm';
     const tall=!crab && !snail && !worm;
     const faceY=tall?1.18:.76;
-    let animateMiner;
+    let animateMiner,animateWorm;
     if(crab){
       orb(color,0,.73,0,1.55,.98,1.27);
       orb(color,0,.93,-.09,1.20,.66,1.04);
@@ -49,10 +51,7 @@ export function boardCreatures(island,snailFinish){
     }else if(snail){
       animateMiner=buildMinerSnail(body,snailFinish);
     }else if(worm){
-      for(let j=0;j<5;j++){
-        const segment=orb(j%2?cream:color,0,.43,.48-j*.37,.88,.72,.67);
-        segments.push(segment);
-      }
+      animateWorm=buildWorm(body);
     }else{
       block(color,0,.69,0,.74,.73,.53);
       block(color,0,1.23,.04,id==='logger'?1.08:.93,.69,.7);
@@ -80,7 +79,7 @@ export function boardCreatures(island,snailFinish){
       if(id==='rootkit')orb(0x555264,0,1.4,-.04,1.24,.96,.94);
       if(id==='wiper')block(0xb7c5cd,.55,.69,.37,.36,.67,.15).rotation.z=-.25;
     }
-    if(!snail){
+    if(!snail && !worm){
       block(ink,0,faceY+.015,.53,.78,.37,.19);
       for(const s of [-1,1]){
         const brow=block(ink,s*.22,faceY+.14,.65,.29,.09,.08);brow.rotation.z=s*.17;
@@ -108,10 +107,10 @@ export function boardCreatures(island,snailFinish){
     parcel.visible=false;
     const keyBuffer=id==='logger'?block(cream,.55,.79,.54,.36,.17,.36):null;
     if(keyBuffer)keyBuffer.visible=false;
-    const hp=new T.Group();hp.position.y=tall?2.2:1.96;root.add(hp);
+    const hp=new T.Group();hp.position.y=worm?2.25:tall?2.2:1.96;root.add(hp);
     mesh(hp,cube,ink,0,0,0,1.05,.16,.08);
     const fill=mesh(hp,cube,0x7bd59a,0,0,.055,1,.10,.04);
     hp.visible=id!=='antivirus';
-    return {root,body,legs,segments,parcel,jaw,keyBuffer,hp,fill,animateMiner,lock:createResonanceLock(hp)};
+    return {root,body,legs,animateWorm,parcel,jaw,keyBuffer,hp,fill,animateMiner,lock:createResonanceLock(hp)};
   };
 }
