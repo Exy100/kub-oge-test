@@ -1,8 +1,9 @@
 import {buildMinerCard} from './miner-card.js?v=4';
-import {buildDamagedDrive} from './damaged-drive.js?v=5';
+import {loadDriveAtlas} from './hdd-surfaces.js';
+import {buildDamagedDrive} from './damaged-drive.js?v=6';
 import {paintedPart} from './painted-part.js';
 import * as T from '../vendor/three.module.js';
-import {nodes,chipOffset} from '../quests/board-defense.js?v=8';
+import {nodes,chipOffset} from '../quests/board-defense.js?v=9';
 
 const brass=0xd6aa58, graphite=0x35414c, steel=0x95a4ae, ivory=0xe4dec5;
 function surface(){
@@ -91,7 +92,7 @@ export function buildDangerBoard({island,box,center}){
     solid(0,.32,0,12,.64,7.5,0x386552);
     for(const dx of [-5.6,5.6])for(const dz of [-3.3,3.3])disc(dx,.69,dz,.38,.12,.38,brass);
     if(n.id==='disk'){
-      drive=buildDamagedDrive(island,solid,center+x,z);
+      drive=buildDamagedDrive(island,solid,center+x,z,loadDriveAtlas());
     }else if(n.id==='cpu'){
       solid(0,1,0,8,.8,6,ivory);
       const finish=new T.MeshStandardMaterial({vertexColors:true,roughness:.39,metalness:.28});

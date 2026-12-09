@@ -21,7 +21,7 @@ export function boardCreatures(island,snailFinish){
       body.add(batch);
     }
   }
-  return function build(id,color,carriedTile){
+  return function build(id,color,carriedTile,chewsDisk=false){
     const root=new T.Group(),body=new T.Group(),legs=[],segments=[];
     root.name='board-'+id;root.add(body);island.add(root);
     const block=(...v)=>mesh(body,cube,...v),orb=(...v)=>mesh(body,gem,...v);
@@ -95,13 +95,23 @@ export function boardCreatures(island,snailFinish){
       }
     }
     if(!worm)batchShell(body);
-    const parcel=carriedTile?carriedTile.clone():block(id==='logger'?cream:gold,.55,.79,.54,.36,.34,.36);
+    let jaw=null;
+    if(chewsDisk){
+      jaw=new T.Group();jaw.name='disk-chewing-jaw';jaw.visible=false;
+      jaw.position.set(0,faceY-.14,.57);body.add(jaw);
+      mesh(jaw,cube,ink,0,-.035,.11,.47,.115,.26);
+      for(const side of [-1,1])mesh(jaw,cube,cream,side*.15,.043,.19,.09,.075,.08);
+    }
+    const parcel=carriedTile?carriedTile.clone():block(chewsDisk?0xa4bdc5:gold,.55,.79,.54,.36,.34,.36);
     if(carriedTile){parcel.name='cpu-stolen-tile';body.add(parcel)}
+    if(chewsDisk)parcel.name='disk-bite-fragment';
     parcel.visible=false;
+    const keyBuffer=id==='logger'?block(cream,.55,.79,.54,.36,.17,.36):null;
+    if(keyBuffer)keyBuffer.visible=false;
     const hp=new T.Group();hp.position.y=tall?2.2:1.96;root.add(hp);
     mesh(hp,cube,ink,0,0,0,1.05,.16,.08);
     const fill=mesh(hp,cube,0x7bd59a,0,0,.055,1,.10,.04);
     hp.visible=id!=='antivirus';
-    return {root,body,legs,segments,parcel,hp,fill,animateMiner,lock:createResonanceLock(hp)};
+    return {root,body,legs,segments,parcel,jaw,keyBuffer,hp,fill,animateMiner,lock:createResonanceLock(hp)};
   };
 }

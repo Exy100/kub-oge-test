@@ -1,16 +1,19 @@
 import * as T from '../vendor/three.module.js';
 import {DRIVE_CAPACITY,DRIVE_HEIGHT_SCALE,SECTOR_LAYERS,WEDGES} from '../catalog/board-drive.js?v=4';
+import {finishDrive} from './hdd-surfaces.js';
 import {paintedPart} from './painted-part.js';
 
 // The platter is divided into twelve real annular wedges. The tray and actuator
 // remain visible through missing sectors; the collider follows the buckling chassis.
-export function buildDamagedDrive(island,solid,x,z){
+export function buildDamagedDrive(island,solid,x,z,atlas){
   const base=.64;
   const height=DRIVE_HEIGHT_SCALE;
   const baseplate=solid(0,base+.055*height,0,10,.11*height,6.7,0x335c54);
   baseplate.name='hdd-baseplate';
+  const trayThickness=.11;
   const caseHalves=[-1,1].map(side=>solid(side*2.50,1.02,0,4.98,.76,6.7,0x343f47));
   const support=solid(0,1.02,1.9,2.05,.76,2.02,0x536169);
+  support.name='hdd-perch-support';
   const silver=new T.MeshStandardMaterial({color:0xbdcbd4,metalness:.48,roughness:.32});
   const nickel=new T.MeshStandardMaterial({color:0x727e8b,metalness:.38,roughness:.42});
   const bronze=new T.MeshStandardMaterial({color:0xbd9057,metalness:.42,roughness:.38});
@@ -19,7 +22,7 @@ export function buildDamagedDrive(island,solid,x,z){
     const mesh=new T.Mesh(shape,material);mesh.position.set(dx,y,dz);deck.add(mesh);return mesh;
   }
   // The motor board under the platter becomes exposed sector by sector.
-  paintedPart(deck,'hdd-motor-board',new T.MeshStandardMaterial({vertexColors:true,roughness:.57,metalness:.22}),({block})=>{
+  const motorBoard=paintedPart(deck,'hdd-motor-board',new T.MeshStandardMaterial({vertexColors:true,roughness:.57,metalness:.22}),({block})=>{
     block(-.8,.008,0,5.45,.024,4.20,0x305652,.012);
     for(let row=0;row<5;row++){
       const z=(row-2)*.66;
@@ -39,10 +42,12 @@ export function buildDamagedDrive(island,solid,x,z){
   const arm=mount(new T.BoxGeometry(2.95,.19,.36),bronze,2,.29,.34);arm.rotation.y=-.62;
   mount(new T.CylinderGeometry(.44,.44,.31,16),nickel,3.05,.16,.98);
   const perch=mount(new T.CylinderGeometry(1.20,1.30,.27,16),nickel,0,.16,1.9);
+  perch.name='hdd-antivirus-perch';
   const shape=new T.Shape(),arc=Math.PI/6-.013;
   shape.absarc(0,0,2.94,0,arc,false);shape.absarc(0,0,.54,arc,0,true);shape.closePath();
   const wedge=new T.ExtrudeGeometry(shape,{depth:.125,bevelSize:.012,bevelThickness:.012,bevelSegments:1,curveSegments:8});
   wedge.rotateX(-Math.PI/2);
+  if(atlas)finishDrive(atlas,caseHalves,wedge,silver,motorBoard);
   const grooves=new T.BufferGeometry(),points=[];
   for(const radius of [1.05,1.60,2.24,2.78]){
     for(let j=0;j<10;j++)for(const k of [j,j+1])points.push(radius*Math.cos(arc*k/10),.140,-radius*Math.sin(arc*k/10));
@@ -76,11 +81,12 @@ export function buildDamagedDrive(island,solid,x,z){
   }
   function pose(lost,time,reduced){
     const remaining=DRIVE_CAPACITY-lost.length,initial=last===null;
-    const target=1-remaining/DRIVE_CAPACITY;
+    // The casting bends a little on every bite, then settles as each row of twelve gives way.
+    const target=.36*lost.length/DRIVE_CAPACITY+.64*Math.floor(lost.length/WEDGES)/SECTOR_LAYERS;
     if(last!==remaining){
       fromDamage=initial?target:damage;last=remaining;changeTime=time;
     }
-    damage=T.MathUtils.lerp(fromDamage,target,reduced?1:T.MathUtils.smoothstep(time-changeTime,0,.55));
+    damage=T.MathUtils.lerp(fromDamage,target,reduced?1:T.MathUtils.smoothstep(time-changeTime,0,.75));
     for(let i=0;i<DRIVE_CAPACITY;i++){
       const gone=lost.includes(i);
       if(gone && !missing[i])droppedAt[i]=initial?-Infinity:time;
@@ -102,7 +108,10 @@ export function buildDamagedDrive(island,solid,x,z){
       }
     }
     const split=T.MathUtils.smoothstep(damage,.45,1);
-    const h=.76-.32*damage-.20*split;
+    const h=T.MathUtils.lerp(.76,trayThickness,damage);
+    const retract=T.MathUtils.smoothstep(damage,.68,1);
+    perch.scale.y=1-.72*retract;
+    perch.position.y=T.MathUtils.lerp(.025,.04,retract)+.135*perch.scale.y;
     caseHalves.forEach((half,i)=>{
       half.position.x=x+(i?1:-1)*(2.50+split*.67);
       half.position.z=z+(i?1:-1)*split*.28;
@@ -116,12 +125,13 @@ export function buildDamagedDrive(island,solid,x,z){
       hit.scale.y=Math.max(.001,top*height);
       hit.position.y=top?deck.position.y+hit.scale.y/2:base-.02;
     }
-    support.scale.y=(h+.29)*height;support.position.y=base+support.scale.y/2;
+    const perchTop=deck.position.y+(perch.position.y+.135*perch.scale.y)*height;
+    support.scale.y=perchTop-base;support.position.y=base+support.scale.y/2;
     rails.forEach((rail,i)=>{
       const side=i?1:-1;rail.position.x=side*(4.82+.35*damage);rail.rotation.z=-side*.24*damage;
     });
     arm.rotation.z=-.16*damage;
-    return deck.position.y+(perch.position.y+.135)*height;
+    return perchTop;
   }
   return {pose,sectorY:id=>deck.position.y+(sliceBottom(layerOf(id))+sliceHeight)*height};
 }
