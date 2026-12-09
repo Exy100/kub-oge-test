@@ -14,6 +14,7 @@ const {chromium}=require('playwright');
     page.setDefaultTimeout(12000);
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
+    page.on('console',m=>{if(/Shader Error|VALIDATE_STATUS/.test(m.text()))errors.push(m.text())});
     await page.addInitScript(()=>{requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27')});
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
       window.boardTest={
@@ -48,6 +49,30 @@ const {chromium}=require('playwright');
         thermalPose(){
           const card=island.getObjectByName('gpu-shroud'),snail=island.getObjectByName('board-miner');
           return {roof:card.position.y+card.scale.y/2,feet:snail.position.y,plugged:island.getObjectByName('miner-lead').visible};
+        },
+        loadAt(time,reduced=false){
+          const e=stage.board.enemies.find(e=>e.id==='miner');e.clock=time;
+          computer.tick(0,true,reduced);
+          return {sparks:island.getObjectByName('gpu-socket-sparks').visible,
+            heat:island.getObjectByName('gpu-thermal-arcs').material.color.r,
+            shell:island.getObjectByName('miner-shell-hinge').rotation.x,
+            fans:island.getObjectsByProperty('name','gpu-impeller').map(v=>v.parent.rotation.z)};
+        },
+        rotorStep(hold){
+          const e=stage.board.enemies.find(e=>e.id==='miner');
+          const rotor=island.getObjectByName('gpu-impeller').parent;
+          e.clock=3.6*.71;e.hold=hold;
+          const before=rotor.rotation.z;
+          for(let i=0;i<8;i++)computer.tick(.04,true,false);
+          return Math.abs(rotor.rotation.z-before);
+        },
+        atlasReady(){
+          let ready=false;
+          island.traverse(obj=>{
+            const image=Array.isArray(obj.material) && obj.material[0].map?.image;
+            if(image?.naturalWidth===1024 && image.src?.includes('/gpu/shroud.webp'))ready=true;
+          });
+          return ready;
         },
         overheat(){
           stage.board.enemies.find(e=>e.id==='miner').hold=0;
@@ -86,6 +111,7 @@ const {chromium}=require('playwright');
     `}));
     await page.goto('http://127.0.0.1:8592/game.html');await page.locator('#play').click();
     await page.evaluate(()=>{boardTest.go();boardTest.at(0,36)});
+    await page.waitForFunction(()=>boardTest.atlasReady());
     assert.equal(await page.evaluate(()=>boardTest.pauseTime()),0);
     if(process.env.BOARD_OVERVIEW){
       const png=await page.evaluate(()=>boardTest.overview());
@@ -101,9 +127,22 @@ const {chromium}=require('playwright');
     await page.keyboard.press('Escape');
     const {nodes,threats}=await import('../quests/board-defense.js');
     const {serviceTasks}=await import('../quests/board-service-tasks.js');
+    const windup=await page.evaluate(()=>boardTest.loadAt(3.6*.28));
+    const push=await page.evaluate(()=>boardTest.loadAt(3.6*.44));
+    const peak=await page.evaluate(()=>boardTest.loadAt(3.6*.71));
+    assert.ok(windup.shell<0 && push.shell>0 && !push.sparks && peak.sparks);
+    assert.ok(peak.heat>windup.heat+.55);
+    const quiet=await page.evaluate(()=>boardTest.loadAt(3.6*.71,true));
+    assert.ok(!quiet.sparks && quiet.shell===0 && quiet.heat<peak.heat);
+    const fast=await page.evaluate(()=>boardTest.rotorStep(0));
+    const slowing=await page.evaluate(()=>boardTest.rotorStep(2));
+    const idle=await page.evaluate(()=>boardTest.rotorStep(2));
+    assert.ok(fast>slowing && slowing>idle,'fans coast back to idle during capture');
     const intact=await page.evaluate(()=>boardTest.thermalPose());
     assert.ok(intact.plugged && Math.abs(intact.roof-intact.feet)<.001);
     await page.evaluate(()=>boardTest.field('miner'));
+    const held=await page.evaluate(()=>boardTest.loadAt(3.6*.71));
+    assert.ok(!held.sparks && held.heat<peak.heat);
     assert.ok(await page.evaluate(()=>boardTest.climbAndStrike()),'jump from the board onto the GPU and land a melee hit');
     const miner=(await page.evaluate(()=>boardTest.state())).enemies[4];
     assert.equal(miner.hp,7);assert.ok(miner.hold>6);
@@ -127,6 +166,12 @@ const {chromium}=require('playwright');
       assert.match(await dialog.innerText(),/Проверка не прошла/);
       await dialog.getByRole('button',{name:n.answers[n.correct],exact:true}).click();
       assert.ok(!await dialog.isVisible());
+      if(n.id==='gpu'){
+        await page.keyboard.press('KeyE');
+        assert.match(await dialog.innerText(),/Узел работает/);
+        assert.doesNotMatch(await dialog.innerText(),/подключился|развалилась/);
+        await page.keyboard.press('Escape');
+      }
     }
     assert.equal((await page.evaluate(()=>boardTest.thermalPose())).roof,intact.roof);
     assert.ok(!await page.evaluate(()=>boardTest.unlocked()),'the key can be claimed later when a slot is free');

@@ -1,10 +1,11 @@
-import {serviceTasks,submitCard} from './board-service-tasks.js';
+import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=3';
-import {boardCreatures} from '../world/board-creatures.js?v=5';
-import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=4';
-import {minerFinish} from '../world/miner-finish.js';
-import {cardRoof} from '../world/miner-card.js?v=2';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=4';
+import {boardCreatures} from '../world/board-creatures.js?v=6';
+import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=5';
+import {minerFinish} from '../world/miner-finish.js?v=2';
+import {loadPhase} from '../world/miner-load.js';
+import {cardRoof} from '../world/miner-card.js?v=3';
 import {inWandArc} from './workshop.js';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
@@ -40,14 +41,31 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
   boardLabel(island,'ВЫХОД',cx+boardExit.x,4.2,boardExit.z,4.5);
   box(cx, .78,35,1.7,1.56,.8,0x34564c,true);box(cx,1.37,35.45,1.34,.49,.12,0x7ddcc7);
   const prompt=document.querySelector('#field-action'),title=dialog.querySelector('h2'),body=dialog.querySelector('.field-body');
-  const gpuGauge=boardLabel(island,'НАГРЕВ GPU',cx+gpu.x+4.55,4.6,gpu.z-1.7,3.5);
-  const heat=new T.Sprite(new T.SpriteMaterial({color:0xe8a953}));
-  heat.position.set(gpuGauge.position.x,gpuGauge.position.y-.48,gpuGauge.position.z);island.add(heat);
+  const meterCanvas=document.createElement('canvas');meterCanvas.width=384;meterCanvas.height=98;
+  const meterMap=new T.CanvasTexture(meterCanvas);meterMap.colorSpace=T.SRGBColorSpace;
+  const meter=new T.Sprite(new T.SpriteMaterial({map:meterMap}));meter.name='gpu-heat-meter';
+  meter.scale.set(3.9,3.9*98/384,1);meter.position.set(cx+gpu.x+4.55,4.57,gpu.z-1.7);island.add(meter);
+  let meterReading='';
+  function updateMeter(){
+    const percent=Math.floor(state.temperature),label=state.broken?'ПЕРЕГРЕВ':'НАГРЕВ GPU';
+    const reading=label+'  '+percent+'%';
+    if(reading===meterReading)return;
+    meterReading=reading;
+    const ctx=meterCanvas.getContext('2d');
+    ctx.fillStyle='#163e38';ctx.fillRect(0,0,384,98);
+    ctx.strokeStyle='#bc9e65';ctx.lineWidth=4;ctx.strokeRect(2,2,380,94);
+    ctx.fillStyle='#f1eacc';ctx.font='bold 32px sans-serif';ctx.textAlign='center';ctx.fillText(reading,192,45);
+    ctx.fillStyle='#091e20';ctx.fillRect(23,60,338,18);
+    ctx.fillStyle=percent>=90?'#ff8964':'#efb866';ctx.fillRect(23,60,338*percent/120,18);
+    meterMap.needsUpdate=true;
+  }
   const miner=state.enemies.find(e=>e.id==='miner'),dock=track(miner);
   const snail=actors[state.enemies.indexOf(miner)];
   snail.body.scale.setScalar(MINER_SCALE);snail.hp.position.y*=MINER_SCALE;
   const cable=buildMinerLead(island,cx+dock.x,cardRoof(false),dock.z,cx+gpu.x,gpu.z,snailFinish);
-  const spark=new T.Mesh(new T.OctahedronGeometry(.18),new T.MeshBasicMaterial({color:0xffce78}));island.add(spark);
+  const sparks=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xffca84}),5);
+  sparks.name='gpu-socket-sparks';sparks.frustumCulled=false;island.add(sparks);
+  const sparkPose=new T.Object3D(),upward=new T.Vector3(0,1,0),velocity=new T.Vector3();
   const pulse=new T.Mesh(new T.RingGeometry(.88,1,32),new T.MeshBasicMaterial({color:0xffce73,side:T.DoubleSide,transparent:true,depthWrite:false}));
   pulse.rotation.x=-Math.PI/2;island.add(pulse);
   const packet=new T.Mesh(new T.BoxGeometry(.62,.42,.54),new T.MeshStandardMaterial({color:0xffc169,emissive:0x664619}));
@@ -102,12 +120,16 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
       }));
       return;
     }
-    line(n.fault);
+    if(state.fixed.includes(n.id)){line('Проверка пройдена. Узел работает.');return}
+    if(n.id!=='gpu' || miner.hp && !state.broken)line(n.fault);
     if(n.id==='disk')line('Исправных секторов: '+state.sectors+' из 12. Перехвати зловреда, пока он несёт блок, и сектор вернётся на диск.');
     if(n.id==='ram')line('Банки памяти в сети: '+state.ramBanks+' из 3.');
-    if(n.id==='gpu')line(state.broken?'Видеокарта развалилась. После отключения майнера пульт восстановит её из запаса.':'Индикатор нагрева: '+Math.floor(state.temperature)+'% из 120%.');
+    if(n.id==='gpu'){
+      if(state.broken)line(miner.hp?'Видеокарта развалилась. Отключи майнера, чтобы начать ремонт.':'Майнер отключён. Восстанови охлаждение видеокарты.');
+      else if(!miner.hp)line('Майнер отключён. Нагрев остановлен.');
+      line('Индикатор нагрева: '+Math.floor(state.temperature)+'% из 120%.');
+    }
     const live=threats.filter((t,i)=>t[2]===n.id && state.enemies[i].hp>0);
-    if(state.fixed.includes(n.id)){line('Проверка пройдена. Узел работает.');return}
     if(live.length){line('Сначала отключи угрозы: '+live.map(t=>t[1]).join(', ')+'. Для атаки нажми L и используй выбранное оружие.');return}
     const task=serviceTasks[n.id],progress=state.traces[n.id]??0;
     if(progress<task.cards.length){
@@ -181,9 +203,9 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
       const dx=player.position.x-cx-p.x,dz=player.position.z-p.z;
       if(id==='miner'){
         a.root.rotation.y=MINER_YAW;
-        const near=adjacentCells(player.position,{x:cx+p.x,z:p.z});
+        const near=Math.abs(player.position.y-cardRoof(state.broken))<1.8 && adjacentCells(player.position,{x:cx+p.x,z:p.z});
         const angle=Math.atan2(dx,dz)-MINER_YAW;
-        a.animateMiner(phase,!state.broken && !e.hold,reduced,near?Math.atan2(Math.sin(angle),Math.cos(angle)):null,e.hp);
+        a.animateMiner(phase,!e.hold,reduced,near?Math.atan2(Math.sin(angle),Math.cos(angle)):null,e.hp,!state.broken);
       }else if((id==='locker' && dx*dx+dz*dz<25) || adjacentCells(player.position,{x:cx+p.x,z:p.z}))a.root.rotation.y=Math.atan2(player.position.x-cx-p.x,player.position.z-p.z);
       else if(old.x!==cx+p.x || old.z!==p.z)a.root.rotation.y=Math.atan2(cx+p.x-old.x,p.z-old.z);
       a.root.position.set(cx+p.x,id==='miner'?cardRoof(state.broken):0,p.z);
@@ -250,12 +272,26 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
     crab.legs.forEach((l,i)=>l.rotation.x=reduced?0:Math.sin(t*2+i)*.09);
     art.ramLamps.forEach((lamp,i)=>lamp.material.color.setHex(i<state.ramBanks?0x89d6aa:0xdb694c));
     art.sectors.forEach((s,i)=>s.visible=i<state.sectors);
-    art.poseCard(t,state.broken,reduced);
+    const phase=loadPhase(miner.clock);
     cable.visible=miner.hp>0 && !state.broken;
-    spark.visible=!reduced && !miner.hold && miner.hp>0 && !state.broken && t%2.2<.22;
-    spark.position.set(cx+gpu.x+1.80,cardRoof(false)+.30+(t%2.2)*2,gpu.z+.15);
-    heat.scale.set(gpuGauge.scale.x*state.temperature/120,.21,1);heat.material.color.setHex(state.temperature>90?0xff774d:0xfac167);
-    gpuGauge.material.color.setHex(state.broken?0xec9780:0xffffff);
+    const working=cable.visible && !miner.hold;
+    art.poseCard(t,state.broken,reduced,phase,working,state.temperature);
+    cable.userData.setLoad(phase,working && !reduced);
+    const sparkAge=(phase-.604)*3.6;
+    sparks.visible=working && !reduced && sparkAge>=0 && sparkAge<.46;
+    if(sparks.visible){
+      for(let j=0;j<sparks.count;j++){
+        const azimuth=j*2.40+Math.floor(miner.clock/3.6)*.86;
+        velocity.set(Math.cos(azimuth)*1.12,2.6+.28*(j%3),Math.sin(azimuth)*1.12);
+        sparkPose.position.set(cx+gpu.x+1.88,cardRoof(false)+.38,gpu.z+.15).addScaledVector(velocity,sparkAge);
+        sparkPose.position.y-=3.7*sparkAge*sparkAge;velocity.y-=7.4*sparkAge;
+        sparkPose.quaternion.setFromUnitVectors(upward,velocity.normalize());
+        const fade=1-sparkAge/.46;sparkPose.scale.set(.032*fade,.15*fade,.032*fade);
+        sparkPose.updateMatrix();sparks.setMatrixAt(j,sparkPose.matrix);
+      }
+      sparks.instanceMatrix.needsUpdate=true;
+    }
+    updateMeter();
     marker.position.y=3.9+(reduced?0:Math.sin(t*2)*.15);marker.rotation.y=reduced?0:t*.9;
   }
   syncGoal();pose(true);

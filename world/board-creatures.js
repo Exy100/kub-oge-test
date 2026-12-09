@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.js';
-import {buildMinerSnail} from './miner-snail.js?v=4';
+import {buildMinerSnail} from './miner-snail.js?v=5';
 import {createResonanceLock} from './resonance-lock.js';
 
 // Shared geometry and finishes across the living pieces. Feet are rigged at the hip.

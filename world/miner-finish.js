@@ -13,7 +13,10 @@ function surfaceTile(){
     const line=sample(x>>4,y)*.55+sample((x>>4)+1,y)*.45;
     data[k]=255*(.47*sample(0,y)+.38*line+.15*sample(x,y));
     data[k+1]=255*(.55*sample(x,y)+.30*sample(x>>1,y>>1)+.15*sample(x>>3,y>>3));
-    data[k+2]=148;data[k+3]=255;
+    data[k+2]=148;
+    // Wavy pearl beneath the lacquer is broad enough to read beyond arm's reach.
+    const u=x/size*Math.PI*2,v=y/size*Math.PI*2;
+    data[k+3]=128+48*Math.sin(2*u+Math.sin(v))+28*Math.cos(v*3+Math.sin(u));
   }
   for(let i=0;i<58;i++){
     const x=Math.floor(random()*size),y=Math.floor(random()*size);
@@ -41,7 +44,7 @@ export function minerFinish(){
       vMapUv=(n.x>=n.z && n.x>=n.y?position.zy:n.z>=n.y?position.xy:position.xz)*1.23;
     `);
     shader.fragmentShader='varying vec3 surfacePos;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
-      vec3 tile=texture2D(map,vMapUv).rgb;
+      vec4 tile=texture2D(map,vMapUv);
       float copper=step(.32,vColor.r)*step(vColor.b*1.8,vColor.g);
       float glass=step(vColor.r*2.,vColor.b)*step(vColor.g*1.4,vColor.b);
       float lens=step(.65,vColor.g)*step(.55,vColor.b)*(1.-step(.55,vColor.r));
@@ -49,7 +52,7 @@ export function minerFinish(){
       float enamel=1.-max(max(glass,copper),max(lens,phosphor));
       float toolMark=max(0.,.58-tile.b);
       diffuseColor.rgb*=1.+copper*((tile.r-.5)*.62-toolMark*.86)
-                          +enamel*((tile.g-.5)*.30-toolMark*.42);
+                          +enamel*((tile.g-.5)*.30+(tile.a-.5)*.32-toolMark*.42);
     `).replace('#include <roughnessmap_fragment>',`
       float roughnessFactor=mix(.41+.19*(tile.g-.5),.29+.30*(tile.r-.5),copper);
       roughnessFactor=mix(roughnessFactor,.15,max(glass,lens));
@@ -66,6 +69,7 @@ export function minerFinish(){
       float sweep=exp(-9.*abs(line-1.41))+.50*exp(-14.*abs(line-.52));
       totalEmissiveRadiance+=vColor*(.10+.18*rim+lens*.78+phosphor*.65);
       totalEmissiveRadiance+=enamel*(coat*vec3(.058,.032,.072)+sweep*vec3(.085,.043,.092));
+      totalEmissiveRadiance+=enamel*tile.a*tile.a*(.14+coat)*vec3(.075,.025,.105);
       totalEmissiveRadiance+=copper*(.22+coat+.36*tile.r+sweep*.65)*vec3(.30,.15,.058);
       float reflection=surfacePos.x*.68+surfacePos.y+sky*.16;
       totalEmissiveRadiance+=glass*(.2+coat+exp(-16.*abs(reflection-.29)))*vec3(.029,.078,.103);
