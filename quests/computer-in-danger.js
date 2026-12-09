@@ -1,4 +1,4 @@
-import {makeAntivirusGuardian} from '../world/antivirus-guardian.js';
+import {makeAntivirusGuardian} from '../world/antivirus-guardian.js?v=2';
 import {AMULET_ID} from '../catalog/antivirus-amulet.js';
 import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 import {gpuCoolers} from '../audio/gpu-coolers.js';

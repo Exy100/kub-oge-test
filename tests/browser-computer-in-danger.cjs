@@ -33,6 +33,11 @@ const {chromium}=require('playwright');
         go:()=>goToIsland(dangerIndex), id:()=>stage.locationId,
         at(x,z){player.position.set(stage.center+x,0,z);island.updateMatrixWorld(true);computer?.tick(.04,true,true)},
         state:()=>stage.board,bag:()=>bag.items(), unlocked:()=>stage.unlocked,
+        guardianFinishReady(){
+          const shell=island.getObjectByName('guardian-vault'),m=shell.material;
+          return m.map===m.bumpMap && m.map.image?.width===768 && m.map.image?.height===768 &&
+            m.envMap.image?.width>0 && shell.geometry.attributes.surfaceFinish.count===shell.geometry.attributes.position.count;
+        },
         sampleGuardian(disk){
           const root=island.getObjectByName('board-antivirus'),state=stage.board;
           const palms=root.getObjectsByProperty('name','guardian-palm');
@@ -183,6 +188,7 @@ const {chromium}=require('playwright');
     await page.goto('http://127.0.0.1:8592/game.html');await page.locator('#play').click();
     await page.evaluate(()=>{boardTest.go();boardTest.at(0,36)});
     await page.waitForFunction(()=>boardTest.atlasReady());
+    await page.waitForFunction(()=>boardTest.guardianFinishReady());
     assert.equal(await page.evaluate(()=>boardTest.pauseTime()),0);
     const {nodes,threats}=await import('../quests/board-defense.js');
     assert.deepEqual(await page.evaluate(disk=>boardTest.sampleGuardian(disk),nodes.find(n=>n.id==='disk')),{legs:6,moving:1,onTarget:true,returned:true,signal:true});

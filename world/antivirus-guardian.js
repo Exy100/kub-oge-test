@@ -1,25 +1,40 @@
 import * as T from '../vendor/three.module.js';
 
 // Concept 08. Local +Z faces the service console. Each rigid assembly shares one draw call.
-const enamel=0xd56c26, rim=0xee9140, ivory=0xead0a0, graphite=0x333c3d;
+const enamel=0xef712a, rim=0xf99549, ivory=0xead0a0, graphite=0x333c3d;
 const steel=0x586367, bronze=0xaf7950, brass=0xe7b974;
 
 function assembly(parent,name,material,build){
-  const positions=[],normals=[],colors=[],uvs=[];
+  const positions=[],normals=[],colors=[],uvs=[],finishes=[];
   function piece(shape,color,x,y,z,rx=0,ry=0,rz=0){
     const geo=shape.index?shape.toNonIndexed():shape;
     geo.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(rx,ry,rz)));
     geo.translate(x,y,z);
     const p=geo.attributes.position,n=geo.attributes.normal,c=new T.Color(color);
+    const orange=color===enamel || color===rim;
+    const polished=color===brass || color===bronze || color===steel;
+    const roughness=orange ? .32 : polished ? .30 : .61;
+    const metalness=orange ? .66 : polished ? .82 : .16;
+    // A shallow crown on the milled covers carries the broad reflection across the face.
+    geo.computeBoundingBox();
+    const span=geo.boundingBox.getSize(new T.Vector3());
+    const normal=new T.Vector3();
     for(let i=0;i<p.count;i++){
       const a=p.getX(i),b=p.getY(i),d=p.getZ(i);
-      positions.push(a,b,d);normals.push(n.getX(i),n.getY(i),n.getZ(i));colors.push(c.r,c.g,c.b);
+      normal.fromBufferAttribute(n,i);
+      if(orange && Math.abs(normal.z)>.96){
+        normal.x+=.34*(a-x)/span.x;
+        normal.y+=.29*(b-y)/span.y;
+        normal.normalize();
+      }
+      positions.push(a,b,d);normals.push(normal.x,normal.y,normal.z);colors.push(c.r,c.g,c.b);
+      finishes.push(roughness,metalness);
       uvs.push(Math.abs(n.getX(i))>.68?d:a,Math.abs(n.getY(i))>.68?d:b);
     }
   }
   function plate(points,depth,bevel,color,x,y,z,rx=0,ry=0,rz=0){
     const path=new T.Shape(points.map(([a,b])=>new T.Vector2(a,b)));
-    const geo=new T.ExtrudeGeometry(path,{depth,bevelSize:bevel,bevelThickness:bevel,bevelSegments:1,steps:1});
+    const geo=new T.ExtrudeGeometry(path,{depth,bevelSize:bevel,bevelThickness:bevel,bevelSegments:3,steps:1});
     piece(geo.translate(0,0,-depth/2),color,x,y,z,rx,ry,rz);
   }
   function panel(w,h,d,cut,color,x,y,z,rz=0){
@@ -31,7 +46,7 @@ function assembly(parent,name,material,build){
   }
   build({piece,plate,panel,wheel});
   const geo=new T.BufferGeometry();
-  for(const [key,values,width] of [['position',positions,3],['normal',normals,3],['color',colors,3],['uv',uvs,2]]){
+  for(const [key,values,width] of [['position',positions,3],['normal',normals,3],['color',colors,3],['uv',uvs,2],['surfaceFinish',finishes,2]]){
     geo.setAttribute(key,new T.Float32BufferAttribute(values,width));
   }
   const mesh=new T.Mesh(geo,material);mesh.name=name;mesh.castShadow=mesh.receiveShadow=true;parent.add(mesh);
@@ -40,9 +55,23 @@ function assembly(parent,name,material,build){
 
 export function makeAntivirusGuardian(island){
   const root=new T.Group();root.name='board-antivirus';island.add(root);
-  const grain=new T.TextureLoader().load(new URL('../assets/oak-gate/brushed-copper.webp',import.meta.url).href);
-  grain.wrapS=grain.wrapT=T.RepeatWrapping;
-  const metal=new T.MeshStandardMaterial({vertexColors:true,roughness:.44,metalness:.24,bumpMap:grain,bumpScale:.004});
+  const loader=new T.TextureLoader();
+  // Linear packed channels: R relief, G local roughness, B satin colour variation.
+  const grain=loader.load(new URL('../assets/antivirus/satin-finish.webp',import.meta.url).href);
+  grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.anisotropy=4;
+  const reflections=loader.load(new URL('../assets/antivirus/soft-reflections.webp',import.meta.url).href);
+  reflections.mapping=T.EquirectangularReflectionMapping;reflections.colorSpace=T.SRGBColorSpace;
+  const metal=new T.MeshStandardMaterial({vertexColors:true,map:grain,bumpMap:grain,bumpScale:.0009,
+    envMap:reflections,envMapIntensity:1.42});
+  // Each moulded panel, machined hinge and bumper keeps its finish in the batched mesh.
+  metal.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute vec2 surfaceFinish; varying vec2 vFinish;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n vFinish=surfaceFinish;');
+    shader.fragmentShader='varying vec2 vFinish;\n'+shader.fragmentShader
+      .replace('#include <map_fragment>','vec3 satin=texture2D(map,vMapUv).rgb; diffuseColor.rgb*=satin.b;')
+      .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(vFinish.x+(satin.g-.675)*.38,.15,.85);')
+      .replace('#include <metalnessmap_fragment>','float metalnessFactor=vFinish.y;');
+  };
   const light=new T.MeshStandardMaterial({vertexColors:true,emissive:0x2cc5a4,emissiveIntensity:.5,roughness:.23});
   const chassis=new T.Group();root.add(chassis);
   assembly(chassis,'guardian-vault',metal,({panel,wheel,piece})=>{
