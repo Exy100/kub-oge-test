@@ -20,6 +20,8 @@ const {chromium}=require('playwright');
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
         if(this.src.endsWith('/locker-whoosh.wav')){window.lockerSounds.push(this.playbackRate);window.lockerClip=this}
+        if(this.src.endsWith('/wiper-ram.wav'))window.scraperAudio.push('swing');
+        if(this.src.endsWith('/wiper-scraper-hit.wav'))window.scraperAudio.push('hit');
         if(this.src.endsWith('/cipher-claw.wav')){window.clawSounds++;window.clawClip=this}
         if(this.src.endsWith('/virus-laser-chirp.wav')){window.scanShots++;window.scanClip=this}
         if(this.src.endsWith('/hdd-shear.wav')){window.cracks++;window.crackClip=this}
@@ -30,7 +32,7 @@ const {chromium}=require('playwright');
         }
         return play.call(this);
       };
-      window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
+      window.scraperAudio=[];window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
     });
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
       window.boardTest={
@@ -189,6 +191,7 @@ const {chromium}=require('playwright');
             const root=island.getObjectByName('board-'+enemy.id);
             // Start facing away. The guard stands still, so it also exercises the exact boundary.
             if(enemy.id!=='miner')root.rotation.y=Math.PI;
+            if(enemy.id==='wiper')window.scraperAudio=[];
             for(let f=0;f<19;f++){
               player.position.copy(root.position);player.position.z+=enemy.id.endsWith('-north')?-3.85:enemy.id==='cpu-guard'?4:3.85;
               computer.tick(.035,true,false);
@@ -207,19 +210,20 @@ const {chromium}=require('playwright');
           const advance=n=>{for(let i=0;i<n;i++)computer.tick(.025,true,true)};
           const hp=()=>Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
           const approach=(distance,y=0)=>{player.position.copy(root.position);player.position.z+=distance;player.position.y+=y};
+          window.scraperAudio=[];
           approach(4.05);advance(25);
           approach(3.9);advance(10);approach(4.1);advance(13);
           approach(1.9,2.5);advance(25);
           const wall=new THREE.Object3D();wall.position.copy(root.position);wall.position.y+=1;wall.position.z+=.9;
           wall.scale.set(2,2,.20);solids.push(wall);approach(1.9);advance(23);solids.pop();
-          const outside=hp();
+          const outside=hp(),blockedSounds=window.scraperAudio.slice();
           e.hold=3;advance(90);
           e.hp=0;ghost.hp=10;ghost.clock=11;computer.tick(0,true,true);
           const hidden=island.getObjectByName('board-ghost');
           // A hidden actor no longer updates its rendered transform; use the ghost patrol itself.
           ghost.clock=9.99;computer.tick(0,true,true);player.position.copy(hidden.position);
           ghost.clock=10;advance(24);
-          return {outside,concealed:!hidden.visible,protected:hp()};
+          return {outside,blockedSounds,concealed:!hidden.visible,protected:hp()};
         },
         guardShove(distance){
           const e=stage.board.enemies.find(e=>e.id==='cpu-guard');
@@ -374,7 +378,7 @@ const {chromium}=require('playwright');
           const arms=root.getObjectsByProperty('name','raider-grip'),bounds=new THREE.Box3(),matrix=new THREE.Matrix4();
           chest.geometry.computeBoundingBox();
           const halfWidth=chest.geometry.boundingBox.max.x;
-          const shells=arms.flatMap((arm,i)=>['wiper-shoulder','wiper-forearm'].map(name=>{
+          const shells=arms.flatMap((arm,i)=>['wiper-shoulder','wiper-shoulder-cap','wiper-forearm'].map(name=>{
             const mesh=arm.getObjectByName(name);mesh.geometry.computeBoundingBox();return {mesh,side:i?1:-1};
           }));
           Object.assign(e,{clock:1.5,hp:10,hold:0,carrying:false,sector:null,chewUntil:null});
@@ -760,7 +764,8 @@ const {chromium}=require('playwright');
       // The docked miner aims its optical head independently of the chassis.
       if(id!=='miner')assert.ok(close[id].facing>.95,id+' turns to face the player');
     }
-    assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,concealed:true,protected:10});
+    assert.deepEqual(await page.evaluate(()=>window.scraperAudio),['swing','hit']);
+    assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,blockedSounds:['swing'],concealed:true,protected:10});
     const clearance=await page.evaluate(()=>boardTest.wiperArmClearance());
     assert.ok(clearance>.025,'visible clearance between chest and arm panels: '+clearance);
     for(const scenario of [['cipher',0,false],['cipher',50,true],['virus-north',0,false],['virus-north',50,true],['wiper',0,false],['wiper',50,true]]){

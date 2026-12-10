@@ -12,7 +12,7 @@ import {createCoolerSound} from '../audio/cooler-sound.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=25';
-import {boardCreatures} from '../world/board-creatures.js?v=24';
+import {boardCreatures} from '../world/board-creatures.js?v=25';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=6';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -20,7 +20,7 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js?v=29';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {DISK_CHEW_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=20';
+import {DISK_CHEW_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=21';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,solids,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
@@ -39,6 +39,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
       clip.volume=volume*gain;clip.currentTime=0;clip.play().catch(()=>{});
     };
   }
+  const scraperHit=attackSound('wiper-scraper-hit.wav',.78);
   const snap=new Audio(new URL('../assets/audio/cipher-claw.wav',import.meta.url).href);
   snap.preload='auto';
   const claw=createCipherStrike(solids,onPlayerHit,(distance,landed)=>{
@@ -47,7 +48,10 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
   });
   const clawPosition=new T.Vector3(),gripPoint=new T.Vector3();
   let cracked=false;
-  const markCrack=()=>{cracked=true};
+  const markCrack=id=>{
+    cracked=true;
+    if(id==='wiper')scraperHit(Math.hypot(player.position.x-cx-disk.x,player.position.z-disk.z));
+  };
   const guardianSound=guardianAudio();
   function pauseAudio(){gpuSound.pause();cpuSound.pause();guardianSound.pause();crack.pause();snap.pause();for(const audio of attackAudio)audio.pause()}
   const snailFinish=minerFinish();
@@ -58,6 +62,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
     const actor=creature(enemyKind(id),color,eatsCpu(id)?art.cpuTiles[0]:null,bitesDisk(id));
     actor.root.name='board-'+id;
     if(id==='locker-north')actor.root.rotation.y=Math.PI;
+    if(id==='wiper')actor.swingSound=attackSound('wiper-ram.wav',.66);
     if(actor.poseLocker){
       actor.swingSound=attackSound('locker-whoosh.wav',.72);
       actor.pulseSound=attackSound('locker-whoosh.wav',.53,.74);
@@ -441,7 +446,10 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
       if(contact){
         const heading=a.root.rotation.y+headYaw;
         const facing=Math.sin(heading)*dx+Math.cos(heading)*dz;
-        if(facing>=.35*Math.hypot(dx,dz) && clearStrike(x,y,z))onPlayerHit();
+        if(facing>=.35*Math.hypot(dx,dz) && clearStrike(x,y,z)){
+          if(id==='wiper')scraperHit(Math.hypot(dx,dz));
+          onPlayerHit();
+        }
       }
       const moving=!reduced && !e.hold;
       let walk=moving?Math.sin(phase*8):0;

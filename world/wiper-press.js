@@ -30,6 +30,11 @@ export function wiperWorkshop(load,reflections){
   const part=(parent,name,paint)=>paintedPart(parent,name,coating,paint,panelUV);
   const gauntlet=coating.clone();
   gauntlet.roughness=.76;gauntlet.metalness=.82;
+  const shoulderFinish=new T.MeshPhysicalMaterial({
+    color:0x427293,metalness:.76,roughness:.83,roughnessMap:steel.roughnessMap,
+    bumpMap:steel.bumpMap,bumpScale:.00045,anisotropy:.45,anisotropyRotation:Math.PI/2,
+    clearcoat:.21,clearcoatRoughness:.32,envMap:reflections
+  });
   const barrel=new T.CylinderGeometry(1,1,1,12);
   const alloy=color=>new T.MeshStandardMaterial({color,metalness:.76,roughness:.27,envMap:reflections});
   const dark=alloy(graphite),rodFinish=alloy(0xe0af62),collar=alloy(0xa4b1b3);
@@ -116,10 +121,13 @@ export function wiperWorkshop(load,reflections){
   function armRig(arm,side,plate){
     const toolSide=side===-1;
     part(arm,'wiper-shoulder',kit=>{
-      casting(kit,[[-.075,.132,.141],[-.043,.166,.181],[.225,.160,.177,-.013],[.312,.109,.127,-.032]],enamel,lip);
+      casting(kit,[[-.075,.132,.141],[-.043,.166,.181],[.214,.160,.177,-.013]],enamel);
       kit.block(side*.06,.04,.180,.041,.097,.014,graphite,.005);
       kit.block(-side*.097,.197,.173,.020,.020,.014,shadow,.003);
     });
+    paintedPart(arm,'wiper-shoulder-cap',shoulderFinish,kit=>{
+      casting(kit,[[.210,.154,.171,-.013],[.226,.159,.176,-.014],[.312,.109,.127,-.032]],0xffffff);
+    },panelUV);
     // The axle is bolted to the chassis. Its outboard bearing is concentric
     // with the arm pivot, so the exposed connection stays seated throughout a cut.
     const socket=arm.parent,mountX=arm.position.x,mountY=arm.position.y,mountZ=arm.position.z;

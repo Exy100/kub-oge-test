@@ -196,7 +196,7 @@ function stepDiskBite(s,e,old,onDiskBite){
     if(!e.carrying && s.sectors && !s.fixed.includes('disk')){
       e.sector=nextDiskSector(s,e.id);s.lostSectors.push(e.sector);s.sectors--;
       e.carrying=true;e.chewUntil=time+DISK_CHEW_SECONDS;
-      onDiskBite?.();
+      onDiskBite?.(e.id);
     }
   }
   if(e.carrying && e.clock>=e.chewUntil)swallow(e);
