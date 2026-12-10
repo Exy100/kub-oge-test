@@ -1,3 +1,4 @@
+import {boardMovementContacts,clearBoardContact} from '../world/board-collisions.js';
 import {createCipherStrike} from '../world/cipher-strike.js';
 import {createBoardMelee,withinBoardMelee} from '../world/board-melee.js';
 import {createVirusScan} from '../world/virus-scan.js?v=2';
@@ -10,8 +11,8 @@ import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 import {createCoolerSound} from '../audio/cooler-sound.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=23';
-import {boardCreatures} from '../world/board-creatures.js?v=19';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=24';
+import {boardCreatures} from '../world/board-creatures.js?v=20';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=6';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -19,7 +20,7 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js?v=29';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {DISK_CHEW_SECONDS,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=15';
+import {DISK_CHEW_SECONDS,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=16';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,solids,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
@@ -50,6 +51,13 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
   const art=buildDangerBoard({island,box,center:cx}),creature=boardCreatures(island,snailFinish,crab.reflections);
   const cpuFanPosition=art.cpuRotor.getWorldPosition(new T.Vector3());
   const actors=threats.map(([id,, ,color])=>creature(id,color,eatsCpu(id)?art.cpuTiles[0]:null,bitesDisk(id)));
+  const movementContacts=boardMovementContacts(solids,actors,state.enemies,crab.root);
+  const walkLimits={x:[cx-stage.walkHalfWidth,cx+stage.walkHalfWidth],z:[-stage.walkHalfDepth,stage.walkHalfDepth]};
+  function settlePlayer(){
+    const nearby=movementContacts(player.position);
+    if(clearBoardContact(player.position,nearby,walkLimits))return movementContacts(player.position);
+    return nearby;
+  }
   const melee=actors.map(()=>createBoardMelee());
   let virusInMelee=false;
   const attackRay=new T.Ray(),obstacle=new T.Box3(),halfSize=new T.Vector3(),contactPoint=new T.Vector3();
@@ -348,7 +356,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
       fragment.scale.set(.49,.19,.39);fragment.rotation.z=.4*(1-fraction);
     }
     crabLabel.position.y=crab.root.position.y+2.55;
-    art.cpuTiles.forEach((tile,i)=>tile.visible=!state.lostChips.includes(i));
+    art.poseTiles(state.lostChips);
     actors.forEach((a,i)=>{
       const e=state.enemies[i],p=track(e),id=e.id;
       const held=caught && e.id===reach.enemy && age<GUARDIAN_RELEASE;
@@ -357,7 +365,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
       if(!targetable(e) || held){melee[i].cancel();a.body.position.z=0}
       a.root.visible=targetable(e)||held;if(!a.root.visible)return;
       if(held){
-        if(a.chipGrip)a.body.position.set(0,0,0);
+        if(a.chipGrip){a.body.position.set(0,0,0);a.body.rotation.x=0}
         a.root.position.set(cx+reach.point.x,reach.point.y??0,reach.point.z);
         a.parcel.visible=false;a.hp.visible=false;if(a.jaw)a.jaw.visible=false;
         return;
@@ -383,8 +391,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
         a.root.position.x-=(reach.side??1)*.42*dodge;
       }
       const {x,y,z}=a.root.position,dx=player.position.x-x,dz=player.position.z-z;
-      const rise=id==='rootkit'?4*Math.sin(Math.PI*Math.max(0,1-Math.abs(phase%10-6)/1.45)):0;
-      const near=!e.hold && withinBoardMelee(dx,player.position.y-y-rise,dz);
+      const near=!e.hold && withinBoardMelee(dx,player.position.y-y,dz);
       if(i===virusIndex)virusInMelee=near;
       let contact=false,headYaw=0;
       const stroke=id==='cipher'?0:melee[i].step(t,near,dt>0,()=>{contact=true});
@@ -417,7 +424,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
       if(contact){
         const heading=a.root.rotation.y+headYaw;
         const facing=Math.sin(heading)*dx+Math.cos(heading)*dz;
-        if(facing>=.35*Math.hypot(dx,dz) && clearStrike(x,y+rise,z))onPlayerHit();
+        if(facing>=.35*Math.hypot(dx,dz) && clearStrike(x,y,z))onPlayerHit();
       }
       const moving=!reduced && !e.hold;
       let walk=moving?Math.sin(phase*8):0;
@@ -460,14 +467,20 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
         if(a.chipGrip){
           // Align the grip with the actual exposed sector, including the height
           // of a partly collapsed disk. Rise before reaching over the rim.
-          a.body.position.set(0,0,0);
+          a.body.position.set(0,0,0);a.body.rotation.x=0;
           if(chipSlot && !reduced){
             tip.set(cx+disk.x+chipSlot.x,art.drive.sectorY(chipSector),disk.z+chipSlot.z);
             a.root.worldToLocal(tip);
-            a.chipGrip.getWorldPosition(gripPoint);a.root.worldToLocal(gripPoint);
             const reach=e.carrying?1-T.MathUtils.smoothstep(age,.08,.60):T.MathUtils.smoothstep(phase%18,2.24,2.98);
-            a.body.position.subVectors(tip,gripPoint).multiplyScalar(reach);
-            a.body.position.y+=.55*Math.sin(Math.PI*reach);
+            a.body.rotation.x=1.15*T.MathUtils.smoothstep(reach,.60,.98);
+            a.chipGrip.getWorldPosition(gripPoint);a.root.worldToLocal(gripPoint);
+            a.body.position.subVectors(tip,gripPoint);
+            // Lift clear of the housing and the perch before moving over them.
+            const lift=T.MathUtils.smoothstep(reach,0,.25);
+            const traverse=T.MathUtils.smoothstep(reach,.25,.87);
+            const settle=T.MathUtils.smoothstep(reach,.87,1);
+            a.body.position.x*=traverse;a.body.position.z*=traverse;
+            a.body.position.y=T.MathUtils.lerp(crab.root.position.y+1.6,a.body.position.y,settle)*lift;
           }
           a.hp.position.copy(a.body.position);a.hp.position.y+=1.96;
         }
@@ -565,7 +578,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
   }
   syncGoal();pose(true);
   prompt.onclick=interact;
-  return {brief,hud,interact,attack,pulseHit,scriptHit,pauseAudio,
+  return {settlePlayer,brief,hud,interact,attack,pulseHit,scriptHit,pauseAudio,
     tick(dt,active,reduced){
       if(!active){prompt.hidden=true;pauseAudio();scan.cancel();claw.cancel();for(const strike of melee)strike.cancel();return}
       cracked=false;

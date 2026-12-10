@@ -102,6 +102,52 @@ const {chromium}=require('playwright');
             disk:wedges.reduce((sum,w)=>sum+w.scale.y*6,0),cpu:count('cpu-die-tile'),
             crabY:island.getObjectByName('board-antivirus').position.y};
         },
+        collisionRoutes(){
+          this.at(44,38);
+          // Keep every patrol alive for several complete theft and escape cycles.
+          stage.board.crabTime=-1000;
+          if(stage.board.enemies.some(enemy=>enemy.hp<=0))throw Error('Collision patrols require live enemies');
+          const roots=stage.board.enemies.map(e=>island.getObjectByName('board-'+e.id));
+          const point=new THREE.Vector3();
+          for(let frame=0;frame<1600;frame++){
+            computer.tick(.05,true,frame>=800);
+            for(const root of roots){
+              if(!root.visible)continue;
+              root.children[0].getWorldPosition(point);
+              const obstacle=solids.find(({position:p,scale:s})=>
+                Math.abs(point.x-p.x)<s.x/2+.27 && Math.abs(point.z-p.z)<s.z/2+.27 &&
+                point.y<p.y+s.y/2-.10 && point.y+1.2>p.y-s.y/2);
+              if(obstacle)return {frame,actor:root.name,solid:obstacle.name,position:point.toArray()};
+            }
+          }
+          return null;
+        },
+        playerContacts(){
+          const p=player.position,state=stage.board,physics=createPhysicsState();
+          const limits={x:[stage.center-54,stage.center+54],z:[-44,44]};
+          const walk=(steps,vx=0)=>{
+            for(let i=0;i<steps;i++)movePlayer(p,physics,{dt:.025,vx,limits},computer.settlePlayer());
+          };
+          for(const e of state.enemies)e.hp=0;
+          computer.tick(0,true,true);
+          p.set(stage.center-50,0,30);walk(40,4);
+          const capacitor=p.x-stage.center;
+          state.lostChips=[];computer.tick(0,true,true);
+          const tile=island.getObjectByName('cpu-die-tile');
+          p.copy(tile.position);p.y+=3;walk(50);
+          const intact=p.y;
+          state.lostChips=[0];computer.tick(0,true,true);walk(30);
+          const empty=p.y;
+          state.lostChips=[];computer.tick(0,true,true);computer.settlePlayer();
+          const restored=p.y;
+          const enemy=state.enemies.find(e=>e.id==='wiper');
+          enemy.hp=10;enemy.clock=8;computer.tick(0,true,true);
+          const body=island.getObjectByName('board-wiper').children[0];
+          body.getWorldPosition(p);const origin=p.clone();computer.settlePlayer();
+          const pushed=p.distanceTo(origin);
+          enemy.hp=0;computer.tick(0,true,true);p.copy(origin);computer.settlePlayer();
+          return {capacitor,intact,empty,restored,pushed,afterDefeat:p.distanceTo(origin)};
+        },
         walkCpu(){
           this.at(0,35);
           const actors=stage.board.enemies.filter(e=>e.id.startsWith('cpu-') && e.id!=='cpu-guard').map(e=>{
@@ -607,6 +653,13 @@ const {chromium}=require('playwright');
     const close=await page.evaluate(()=>boardTest.closeDefense());
     for(const [id] of threats)assert.equal(close[id],9,id+' damages player stability at close range');
     assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,concealed:true,protected:10});
+    await page.reload();await page.locator('#play').click();await page.evaluate(()=>boardTest.go());
+    assert.equal(await page.evaluate(()=>boardTest.collisionRoutes()),null);
+    const contacts=await page.evaluate(()=>boardTest.playerContacts());
+    assert.ok(Math.abs(contacts.capacitor+48.755)<.001,JSON.stringify(contacts));
+    assert.ok(Math.abs(contacts.intact-2.025)<.001 && Math.abs(contacts.empty-1.685)<.001,JSON.stringify(contacts));
+    assert.equal(contacts.restored,contacts.intact);
+    assert.ok(contacts.pushed>.30 && contacts.afterDefeat===0,JSON.stringify(contacts));
     assert.deepEqual(errors,[]);
     console.log('PASS board combat, component diagnostics, recovery, key, exit and return');
   }finally{await browser?.close();server.kill()}

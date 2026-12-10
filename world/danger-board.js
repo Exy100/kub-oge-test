@@ -6,7 +6,7 @@ import {loadDriveAtlas} from './hdd-surfaces.js';
 import {buildDamagedDrive} from './damaged-drive.js?v=8';
 import {paintedPart} from './painted-part.js';
 import * as T from '../vendor/three.module.js';
-import {nodes,chipOffset} from '../quests/board-defense.js?v=14';
+import {nodes,chipOffset} from '../quests/board-defense.js?v=16';
 
 const brass=0xd6aa58, graphite=0x35414c, steel=0x95a4ae, ivory=0xe4dec5;
 export function boardLabel(parent,text,x,y,z,width,color='#f1eacc'){
@@ -31,7 +31,13 @@ export function buildDangerBoard({island,box,center}){
   }
   // The solid bodies use the same footprint as their visible cases; decorative details never obstruct paths.
   let poseCard,drive,cpuRotor;
-  const cpuTiles=[],ramLamps=[];
+  const cpuTiles=[],tileSupports=[],ramLamps=[];
+  const proxyMaterial=new T.MeshBasicMaterial();
+  function collider(x,y,z,w,h,d){
+    const proxy=box(center+x,y,z,w,h,d,proxyMaterial,true);
+    proxy.visible=false;
+    return proxy;
+  }
   const signs=new Map();
   for(const n of nodes){
     const {x,z}=n;
@@ -76,14 +82,18 @@ export function buildDangerBoard({island,box,center}){
         if(i)island.add(tile);
         const offset=chipOffset(i);
         tile.position.set(center+x+offset.x,1.66,z+offset.z);cpuTiles.push(tile);
+        tileSupports.push(collider(x+offset.x,1.78,z+offset.z,1.19,.48,1.36));
       }
     }else if(n.id==='ram'){
       for(let row=-1;row<=1;row++){
         const dz=row*2;solid(0,1.8,dz,10.4,2.4,.38,0x558357);
         block(0,.82,dz+.25,10.5,.35,.22,brass);
-        for(let i=-3;i<=3;i++)block(i*1.32,1.99,dz+.23,1.04,1.28,.22,graphite);
+        for(let i=-3;i<=3;i++){
+          block(i*1.32,1.99,dz+.23,1.04,1.28,.22,graphite);
+          collider(x+i*1.32,1.99,z+dz+.23,1.04,1.28,.22);
+        }
         ramLamps.push(box(center+x-4.8,2.85,z+dz+.25,.32,.14,.12,0x89d6aa));
-        for(const side of [-1,1])block(5.35*side,1.25,dz,.4,1.3,.65,ivory);
+        for(const side of [-1,1])solid(5.35*side,1.25,dz,.4,1.3,.65,ivory);
       }
     }else if(n.id==='gpu'){
       poseCard=buildMinerCard(island,solid,center+x,z);
@@ -92,7 +102,7 @@ export function buildDangerBoard({island,box,center}){
       for(let i=1;i<=4;i++)part('ring',x,3.84,z,i*1.28,i*1.28,.8,steel,-Math.PI/2);
       for(let i=-3;i<=3;i++)block(i*.9,2.2,2.93,.32,1.5,.16,steel);
     }else if(n.id==='bios'){
-      solid(0,1.15,0,5.8,1,4.5,graphite);block(0,1.72,0,4.4,.15,3.3,0x535461);
+      solid(0,1.15,0,5.8,1,4.5,graphite);solid(0,1.72,0,4.4,.15,3.3,0x535461);
       for(let i=-3;i<=3;i++)for(const dz of [-2.45,2.45])block(i*.7,.96,dz,.32,.28,.66,steel);
     }else{
       const lan=n.id==='net';
@@ -110,17 +120,20 @@ export function buildDangerBoard({island,box,center}){
   for(const x of [-53.5,53.5]){
     for(const z of [-26,6,29]){
       part('block',x,.23,z,1.35,.46,7.5,graphite);
+      collider(x,.275,z,1.35,.55,7.5);
       for(let i=0;i<8;i++)part('block',x,.5,z-3.2+i*.9,1.42,.11,.39,brass);
     }
   }
   for(const [x,z] of [[-48,30],[-20,-34],[23,-32],[47,10],[-23,4],[14,-11],[13,16],[-9,31]]){
     for(let j=0;j<3;j++){
       const px=x+j*1.14,pz=z+(j%2)*.94,h=1.1+j*.23;
+      collider(px,(h+.12)/2,pz,.91,h+.12,.91);
       part('round',px,h/2,pz,.94,h,.94,0x6c647e);
       part('round',px,h+.06,pz,.90,.12,.90,steel);
       part('block',px,h+.13,pz,.61,.03,.075,graphite,0,.6);
     }
     for(let j=0;j<4;j++){
+      collider(x+j*.85,.2375,z+2.4,.62,.475,.45);
       part('block',x+j*.85,.23,z+2.4,.61,.46,.43,0xc89864);
       part('block',x+j*.85-.24,.23,z+2.4,.14,.49,.47,steel);
     }
@@ -128,14 +141,25 @@ export function buildDangerBoard({island,box,center}){
   // Low banks give the board a loose maze silhouette. Leave several crossings around each bank.
   for(const x of [-25,-10,10,25])for(const z of [-13,11,31]){
     box(center+x,.76,z,5,1.52,1.6,0x374e4b,true);
-    for(let i=-2;i<=2;i++)part('block',x+i,.95,z,.35,1.68,1.82,steel);
+    for(let i=-2;i<=2;i++){
+      part('block',x+i,.95,z,.35,1.68,1.82,steel);
+      collider(x+i,.95,z,.35,1.68,1.82);
+    }
   }
   for(const x of [-51,50])for(const z of [-37,-35,-11,-9,18,20,36]){
+    collider(x,.95,z,1.64,1.90,1.64);
     part('round',x,.88,z,1.8,1.76,1.8,0x505c68);part('round',x,1.82,z,1.65,.16,1.65,steel);
   }
   for(const [type,list] of batches){
     const mesh=new T.InstancedMesh(shapes[type],new T.MeshStandardMaterial({roughness:.6,metalness:.22}),list.length);
     list.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color))});mesh.receiveShadow=true;island.add(mesh);
   }
-  return {poseCard,drive,cpuRotor,cpuTiles,signs,ramLamps};
+  return {poseCard,drive,cpuRotor,cpuTiles,signs,ramLamps,
+    poseTiles(lost){
+      cpuTiles.forEach((tile,i)=>{
+        tile.visible=!lost.includes(i);
+        const support=tileSupports[i],top=tile.visible?2.025:1.685;
+        support.scale.y=top-1.54;support.position.y=1.54+support.scale.y/2;
+      });
+    }};
 }
