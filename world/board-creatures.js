@@ -1,11 +1,11 @@
 import * as T from '../vendor/three.module.js';
-import {diskRaiderWorkshop} from './disk-raiders.js?v=2';
+import {diskRaiderWorkshop} from './disk-raiders.js?v=4';
 import {createWormBuilder} from './network-worm.js';
 import {buildMinerSnail} from './miner-snail.js?v=5';
 import {createResonanceLock} from './resonance-lock.js';
 
 // Shared geometry and finishes across the living pieces. Feet are rigged at the hip.
-export function boardCreatures(island,snailFinish){
+export function boardCreatures(island,snailFinish,reflections){
   const cube=new T.BoxGeometry(1,1,1),gem=new T.IcosahedronGeometry(.5,1),ring=new T.TorusGeometry(.4,.1,7,20);
   const materials=new Map(),ink=0x293945,cream=0xe8e4c8,gold=0xe3ad52;
   function mesh(parent,shape,color,x,y,z,w,h,d){
@@ -23,7 +23,7 @@ export function boardCreatures(island,snailFinish){
       body.add(batch);
     }
   }
-  const buildWorm=createWormBuilder(),buildRaider=diskRaiderWorkshop();
+  const buildWorm=createWormBuilder(),buildRaider=diskRaiderWorkshop(reflections);
   return function build(id,color,carriedTile,chewsDisk=false){
     const root=new T.Group(),body=new T.Group(),legs=[];
     root.name='board-'+id;root.add(body);island.add(root);

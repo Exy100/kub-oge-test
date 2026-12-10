@@ -9,7 +9,7 @@ import {createCoolerSound} from '../audio/cooler-sound.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=20';
-import {boardCreatures} from '../world/board-creatures.js?v=13';
+import {boardCreatures} from '../world/board-creatures.js?v=15';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=5';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -31,7 +31,8 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
   const guardianSound=guardianAudio();
   function pauseAudio(){gpuSound.pause();cpuSound.pause();guardianSound.pause();crack.pause()}
   const snailFinish=minerFinish();
-  const art=buildDangerBoard({island,box,center:cx}),creature=boardCreatures(island,snailFinish);
+  const crab=makeAntivirusGuardian(island);
+  const art=buildDangerBoard({island,box,center:cx}),creature=boardCreatures(island,snailFinish,crab.reflections);
   const cpuFanPosition=art.cpuRotor.getWorldPosition(new T.Vector3());
   const actors=threats.map(([id,, ,color])=>creature(id,color,eatsCpu(id)?art.cpuTiles[0]:null,bitesDisk(id)));
   const virusIndex=threats.findIndex(([id])=>id==='virus');
@@ -45,7 +46,6 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
     }
     obj.material=ghostFinishes.get(source);
   });
-  const crab=makeAntivirusGuardian(island);
   const disk=nodes[0],gpu=nodes[1];
   const tip=new T.Vector3(),fragmentStart=new T.Vector3();
   const fragment=actors[0].parcel.clone();
