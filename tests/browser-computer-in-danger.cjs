@@ -127,6 +127,49 @@ const {chromium}=require('playwright');
           }
           return {slides,walking:actors.filter(a=>a.walks).length,biting:actors.filter(a=>a.bites).length};
         },
+        closeDefense(){
+          const state=stage.board;
+          const hp=()=>Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
+          const result={};
+          state.crabTime=-1000;
+          for(const enemy of state.enemies){
+            for(const e of state.enemies){e.hp=0;e.hold=0}
+            player.position.set(stage.center,0,38);computer.tick(.04,true,false);playerReturn.reset();
+            enemy.hp=10;enemy.clock=enemy.id.startsWith('cpu-')?14:1;
+            computer.tick(0,true,true);
+            const root=island.getObjectByName('board-'+enemy.id);
+            for(let f=0;f<17;f++){
+              player.position.copy(root.position);player.position.z+=1.85;
+              computer.tick(.035,true,false);
+            }
+            result[enemy.id]=hp();
+          }
+          return result;
+        },
+        meleeSafety(){
+          const state=stage.board;
+          for(const e of state.enemies)e.hp=0;
+          const e=state.enemies.find(e=>e.id==='wiper'),ghost=state.enemies.find(e=>e.id==='ghost');
+          e.hp=10;e.clock=0;e.hold=0;state.crabTime=-100;
+          playerReturn.reset();computer.tick(0,true,true);
+          const root=island.getObjectByName('board-wiper');
+          const advance=n=>{for(let i=0;i<n;i++)computer.tick(.025,true,true)};
+          const hp=()=>Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
+          const approach=(distance,y=0)=>{player.position.copy(root.position);player.position.z+=distance;player.position.y+=y};
+          approach(2);advance(25);
+          approach(1.9);advance(10);approach(2.1);advance(13);
+          approach(1.9,2.5);advance(25);
+          const wall=new THREE.Object3D();wall.position.copy(root.position);wall.position.y+=1;wall.position.z+=.9;
+          wall.scale.set(2,2,.20);solids.push(wall);approach(1.9);advance(23);solids.pop();
+          const outside=hp();
+          e.hold=3;advance(90);
+          e.hp=0;ghost.hp=10;ghost.clock=11;computer.tick(0,true,true);
+          const hidden=island.getObjectByName('board-ghost');
+          // A hidden actor no longer updates its rendered transform; use the ghost patrol itself.
+          ghost.clock=9.99;computer.tick(0,true,true);player.position.copy(hidden.position);
+          ghost.clock=10;advance(24);
+          return {outside,concealed:!hidden.visible,protected:hp()};
+        },
         guardShove(distance){
           const e=stage.board.enemies.find(e=>e.id==='cpu-guard');
           const root=island.getObjectByName('board-cpu-guard');
@@ -520,6 +563,9 @@ const {chromium}=require('playwright');
     const {photo,...scan}=await page.evaluate(()=>boardTest.virusScan());
     assert.deepEqual(scan,{warned:true,attached:true,hp:9,flat:true});
     if(process.env.VIRUS_SCAN_PHOTO)fs.writeFileSync(process.env.VIRUS_SCAN_PHOTO,Buffer.from(photo.split(',')[1],'base64'));
+    const close=await page.evaluate(()=>boardTest.closeDefense());
+    for(const [id] of threats)assert.equal(close[id],9,id+' damages player stability at close range');
+    assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,concealed:true,protected:10});
     assert.deepEqual(errors,[]);
     console.log('PASS board combat, component diagnostics, recovery, key, exit and return');
   }finally{await browser?.close();server.kill()}
