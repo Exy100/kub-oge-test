@@ -25,10 +25,13 @@ export function cipherArmor({face,band,block}){
     const j=(i+1)%rim.length;
     face([crown[i],peak,crown[j]],plum);
     const corners=inset([shoulder[i],crown[i],crown[j],shoulder[j]],.045);
-    const [a,b,c,d]=corners.map(([x,y,z])=>[x*1.014,y+.013,z*1.014]);
+    const raised=corners.map(([x,y,z])=>[x*1.014,y+.013,z*1.014]);
+    band(raised,corners,shadow);
+    const [a,b,c,d]=raised;
     face([a,b,c],i%3===0?orchid:violet);face([a,c,d],i%3===0?violet:plum);
-    const [e,f,g]=inset([crown[i],peak,crown[j]],.035);
-    face([e,f,g].map(([x,y,z])=>[x,y+.02,z]),i%2?violet:orchid);
+    const basePlate=inset([crown[i],peak,crown[j]],.035);
+    const topPlate=basePlate.map(([x,y,z])=>[x,y+.02,z]);
+    band(topPlate,basePlate,plum);face(topPlate,i%2?violet:orchid);
   }
   for(const side of [-1,1]){
     // The links hang in a shallow arc between the shoulder rivets.

@@ -140,7 +140,7 @@ const {chromium}=require('playwright');
             enemy.hp=10;enemy.clock=enemy.id==='cipher'?3610:enemy.id.startsWith('cpu-')?14:1;
             computer.tick(0,true,true);
             const root=island.getObjectByName('board-'+enemy.id);
-            for(let f=0;f<17;f++){
+            for(let f=0;f<19;f++){
               player.position.copy(root.position);player.position.z+=1.85;
               computer.tick(.035,true,false);
             }
@@ -191,8 +191,9 @@ const {chromium}=require('playwright');
           player.position.copy(root.position);player.position.z+=1.3;
           window.clawSounds=0;tick(.01);tick(.36);
           const raised=arms.some(arm=>arm.rotation.x<-.65) && hp()===10 && window.clawSounds===0;
+          const focus=root.getObjectByName('cipher-display-emitters').material.uniforms.expression.value.x;
           tick(.21);tick(.22);
-          return {raised,hp:hp(),sounds:window.clawSounds};
+          return {raised,focused:focus>.95,hp:hp(),sounds:window.clawSounds};
         },
         virusScan(){
           const root=island.getObjectByName('board-virus'),ribbon=island.getObjectByName('virus-scan-ribbon');
@@ -240,7 +241,7 @@ const {chromium}=require('playwright');
             return mapped && finish.map.image?.width===(i===0?1024:256) && armor.geometry.attributes.uv.count===armor.geometry.attributes.position.count &&
               (root.name==='board-cipher'
                 ? mask.name==='cipher-display-matrix' && mask.material.map.image?.width===640 &&
-                  root.getObjectByName('cipher-display-emitters').material.map.image?.width===640 &&
+                  root.getObjectByName('cipher-display-emitters').material.uniforms.emission.value.image?.width===640 &&
                   root.getObjectByName('cipher-display-glass').material.clearcoat>0
                 : mask.material.map.image?.width===1024);
           });
@@ -269,7 +270,8 @@ const {chromium}=require('playwright');
               const jaw=body.getObjectByName('disk-chewing-jaw'),piece=body.getObjectByName('disk-bite-fragment');
               const grip=body.getObjectByName('cipher-chip-grip');
               const gripGap=grip && grip.getWorldPosition(new THREE.Vector3()).distanceTo(piece.getWorldPosition(new THREE.Vector3()));
-              return {id:e.id,jaw:jaw.visible,angle:jaw.rotation.x,fragment:piece.visible,size:piece.scale.x,sector:e.sector,cracks:window.cracks,gripGap};
+              const smile=grip && body.getObjectByName('cipher-display-emitters').material.uniforms.expression.value.y;
+              return {id:e.id,smile,jaw:jaw.visible,angle:jaw.rotation.x,fragment:piece.visible,size:piece.scale.x,sector:e.sector,cracks:window.cracks,gripGap};
             });
           };
           return [frame(.125),frame(.25),frame(9.5),frame(.25)];
@@ -564,6 +566,8 @@ const {chromium}=require('playwright');
     assert.deepEqual([start,bite,last,swallowed].map(frame=>frame[0].cracks),[1,1,1,2]);
     await page.waitForFunction(()=>window.crackClip?.duration===1 && window.crackClip.currentTime>0,null,{polling:50});
     assert.equal(start.length,5);
+    assert.ok(last.find(e=>e.id==='cipher').smile>.1);
+    assert.equal(swallowed.find(e=>e.id==='cipher').smile,0);
     assert.ok(start.find(e=>e.id==='cipher').gripGap<.001,'both claws reach the stolen sector at contact');
     assert.ok(last.find(e=>e.id==='cipher').gripGap>.1,'the loose sector travels from the claws to the jaw');
     start.forEach((a,i)=>{
@@ -598,7 +602,7 @@ const {chromium}=require('playwright');
     assert.deepEqual(scan,{warned:true,attached:true,shots:1,hp:9,flat:true});
     await page.waitForFunction(()=>window.scanClip?.currentTime>0 && Math.abs(scanClip.duration-.18)<.001,null,{polling:40});
     if(process.env.VIRUS_SCAN_PHOTO)fs.writeFileSync(process.env.VIRUS_SCAN_PHOTO,Buffer.from(photo.split(',')[1],'base64'));
-    assert.deepEqual(await page.evaluate(()=>boardTest.cipherAttack()),{raised:true,hp:9,sounds:1});
+    assert.deepEqual(await page.evaluate(()=>boardTest.cipherAttack()),{raised:true,focused:true,hp:9,sounds:1});
     await page.waitForFunction(()=>window.clawClip?.duration>.30 && clawClip.currentTime>0,null,{polling:50});
     const close=await page.evaluate(()=>boardTest.closeDefense());
     for(const [id] of threats)assert.equal(close[id],9,id+' damages player stability at close range');

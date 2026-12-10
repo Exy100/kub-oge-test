@@ -1,10 +1,11 @@
 import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js?v=2';
 
+import {DISK_CHEW_SECONDS} from '../quests/board-defense.js?v=15';
 import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js';
-import {createCipherDisplay} from './cipher-display.js';
+import {createCipherDisplay} from './cipher-display.js?v=2';
 import {cipherLampMaterial} from './cipher-lamps.js';
-import {cipherPaint,cipherArmor,cipherLock,cipherPalm,cipherFinger} from './cipher-shell.js';
+import {cipherPaint,cipherArmor,cipherLock,cipherPalm,cipherFinger} from './cipher-shell.js?v=2';
 
 const iron=0x34434a,rubber=0x242c32,nickel=0xb3bcba,copper=0xb98149,ivory=0xf0e6c6;
 // Variant 01 uses dark olive on the breastplate and lighter leaf-green enamel
@@ -206,8 +207,8 @@ export function diskRaiderWorkshop(reflections){
         }
       }
     });
-    if(crab)display(head);
-    else{
+    const setEyes=crab?display(head):null;
+    if(!crab){
       const screen=badge(head,visor,0,0,.408,.75,.235);
       if(virus)screen.material=virusScreen;
     }
@@ -337,6 +338,9 @@ export function diskRaiderWorkshop(reflections){
       for(let i=0;i<2;i++)arms[i].rotation.x=(i?1:-1)*step*.32-.40*dip-(chewing?.19+.14*beat:0);
       if(crab){
         const ease=T.MathUtils.smoothstep;
+        const focus=strike?(reduced?1:ease(strike.age,0,.32)*(1-ease(strike.age,CLAW_CONTACT,CLAW_RECOVERY))):0;
+        const smile=chewing?(reduced?1:ease(age,.30,.65)*(1-ease(age,DISK_CHEW_SECONDS-.32,DISK_CHEW_SECONDS))*(.85+.15*beat)):0;
+        setEyes(focus,smile);
         // Brace, hook both claws into the rim, then pull the loose sector up.
         const hook=reduced?0:chewing?1-ease(age,.10,.44):prep;
         const pull=reduced || !chewing?0:ease(age,0,.18)*(1-ease(age,.24,.61));
