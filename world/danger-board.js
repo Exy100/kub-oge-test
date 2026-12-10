@@ -1,4 +1,4 @@
-import {buildBoardFloor} from './board-floor.js';
+import {buildBoardFloor} from './board-floor.js?v=2';
 import {buildProcessorPackage} from './processor-socket.js?v=3';
 import {buildDowndraftCooler} from './processor-cooler.js?v=2';
 import {buildMinerCard} from './miner-card.js?v=4';

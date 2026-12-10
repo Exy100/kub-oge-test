@@ -40,14 +40,27 @@ export function buildBoardFloor(island,center,nodes){
       line(path,'#194a40',.24);line(path,pin===3?'#7e9168':'#447a63',.108);
       via(end,y+2.1,.136);
     }
-    // Plated lands and an unpopulated eight-pin footprint under the screen print.
+    // Alternate populated-looking footprints with quieter probe fields and paired signal lanes.
     c.translate(3.1+variant*.68,8.48);
-    outline(-1.22,-.64,2.44,1.28,.19);c.strokeStyle='#96ad8e';c.lineWidth=.07;c.stroke();
-    for(const side of [-1,1])for(let i=0;i<4;i++){
-      c.fillStyle='#755b41';c.fillRect(-.83+i*.47,side*.78-.20,.28,.4);
-      c.fillStyle='#cbaf7b';c.fillRect(-.80+i*.47,side*.78-.16,.22,.30);
+    if(variant===1 || variant===4){
+      for(const y of [-.36,.36]){
+        line([[-1.75,y],[-.8,y],[-.25,y-.55],[1.6,y-.55]],'#518269',.13);
+        via(-1.75,y,.19);via(1.6,y-.55,.15);
+      }
+    }else if(variant===2){
+      for(let i=0;i<3;i++){
+        const x=(i-1)*.94;
+        disc(x,0,.30,'#889978');disc(x,0,.20,'#aa916a');disc(x,0,.10,'#38594b');
+      }
+      line([[-1.48,-.28],[-1.48,-.56],[-1.2,-.84],[-.53,-.84]],'#8ca991',.08);
+    }else{
+      outline(-1.22,-.64,2.44,1.28,.19);c.strokeStyle='#96ad8e';c.lineWidth=.07;c.stroke();
+      for(const side of [-1,1])for(let i=0;i<4;i++){
+        c.fillStyle='#755b41';c.fillRect(-.83+i*.47,side*.78-.20,.28,.4);
+        c.fillStyle='#cbaf7b';c.fillRect(-.80+i*.47,side*.78-.16,.22,.30);
+      }
+      disc(-1.52,-.62,.12,'#c4c9a4');
     }
-    disc(-1.52,-.62,.12,'#c4c9a4');
     c.restore();
   }
   // Wide differential runs cross the quieter ground pours and fan out into service connectors.
@@ -62,6 +75,57 @@ export function buildBoardFloor(island,center,nodes){
     }
     c.restore();
   }
+  // Service-side copper artwork sits under the footpaths, with the open end facing the terminal.
+  function servicePrint(x,z,motif){
+    c.save();c.translate(x,z);
+    outline(-3.65,-1.05,7.3,2.10,.35);
+    c.fillStyle='#15473f';c.fill();
+    c.save();c.clip();
+    const copper='#bd9968',trace='#68967a',ink='#a9b89a';
+    line([[-3.45,.68],[-3.45,-.51],[-3.08,-.88],[-1.98,-.88]],ink,.075);
+    line([[2.22,.87],[3.04,.87],[3.44,.47],[3.44,-.23]],ink,.075);
+    if(motif==='tracks'){
+      // Three tracks open into separate readout lines; their termini form a staggered comb.
+      for(let i=0;i<3;i++){
+        const radius=.33+i*.23,angle=-.82;
+        const px=-1.72+radius*Math.cos(angle),py=radius*Math.sin(angle);
+        c.beginPath();c.arc(-1.72,0,radius,.45,2*Math.PI+angle);
+        c.strokeStyle=i===1?copper:trace;c.lineWidth=.12;c.stroke();
+        const end=1.65+i*.34;
+        line([[px,py],[.38+i*.24,py],[.84+i*.24,py+.46],[end,py+.46]],c.strokeStyle,.12);
+        via(end,py+.46,.135);
+      }
+      disc(-1.72,0,.14,'#aab29a');
+    }else if(motif==='contacts'){
+      for(let i=0;i<8;i++){
+        const px=-2.68+i*.69,shift=i%2*.24;
+        line([[px,-.76+shift],[px,.07],[px+.24,.31],[px+.24,.64]],trace,.13);
+        c.fillStyle=i%4===0?'#d2ad75':'#a48f67';
+        c.fillRect(px-.17,-.77+shift,.34,.56);via(px+.24,.64,.13);
+      }
+    }else if(motif==='die'){
+      for(const side of [-1,1])for(let i=0;i<3;i++){
+        const y=(i-1)*.36,end=side*(2.21+.28*i);
+        line([[side*.63,y],[side*1.16,y],[side*1.49,y+(i-1)*.33],[end,y+(i-1)*.33]],i===1?copper:trace,.125);
+        via(end,y+(i-1)*.33,.13);
+      }
+      outline(-.62,-.62,1.24,1.24,.20);c.strokeStyle=ink;c.lineWidth=.10;c.stroke();
+      for(const px of [-.32,.06])for(const py of [-.32,.06]){
+        c.fillStyle='#b9a276';c.fillRect(px,py,.26,.26);
+      }
+    }else{
+      for(let i=0;i<2;i++){
+        const y=-.46+i*.42;
+        line([[-2.74,y],[-1.7,y],[-1.23,y+.47],[-.53,y+.47],[-.06,y],[.58,y],
+          [1.05,y+.47],[2.34,y+.47]],i?trace:copper,.13);
+        via(-2.74,y,.15);via(2.34,y+.47,.15);
+      }
+    }
+    c.restore();c.restore();
+  }
+  const prints={disk:'tracks',cpu:'die',gpu:'die',ram:'contacts',bios:'contacts',psu:'tracks',keys:'pair',net:'pair'};
+  for(const n of nodes)servicePrint(n.x-1.45,n.z+4.87,prints[n.id]);
+  servicePrint(-7.2,36.6,'pair');
   // Each path cell is stamped once, including intersections.
   const cells=new Set();
   const key=(x,z)=>(z+48)*128+x+60;
@@ -77,12 +141,30 @@ export function buildBoardFloor(island,center,nodes){
     [0,34,21,2],[19,23,2,13],[-17,12,33,2],[-17,12,2,13],
     [-50,-1,6,2],[-50,-18,2,19],[-50,-18,6,2],
   ])road(x,z,width,depth);
+  const thresholds=new Set();
   for(const n of nodes){
+    for(let dx=4;dx<=6;dx++)thresholds.add(key(n.x+dx,n.z+5));
     road(n.x+4,n.z+4,3,4);
     const join=n.x<0?-45:n.x>0?46:15;
     road(Math.min(join,n.x+4),n.z+6,Math.abs(join-n.x-4)+2,2);
   }
   for(const [x,z,w,d] of [[-17,11,3,4],[19,28,2,4],[-50,-12,3,4],[45,-32,2,4]])road(x,z,w,d);
+  // Small gold contact fingers at intervals along the outside of straight walkways.
+  // Draw these first so junctions and service tiles naturally cover the back of a contact.
+  for(const cell of cells){
+    const z=Math.floor(cell/128)-48,x=cell%128-60;
+    if((Math.abs(x+3*z)%9)!==0)continue;
+    for(const [outside,along,turn] of [[-128,1,0],[1,128,1],[128,1,2],[-1,128,3]]){
+      if(cells.has(cell+outside) || !cells.has(cell+along) || !cells.has(cell-along))continue;
+      c.save();c.translate(x+.5,z+.5);c.rotate(turn*Math.PI/2);
+      for(let i=-1;i<=1;i++){
+        const px=i*.24;
+        c.fillStyle='#476658';c.fillRect(px-.088,-.84,.176,.38);
+        c.fillStyle='#b89c6f';c.fillRect(px-.058,-.77,.116,.27);
+      }
+      c.restore();
+    }
+  }
   // Warm ceramic service tiles. Only exposed edges receive copper edging.
   for(const cell of cells){
     const z=Math.floor(cell/128)-48,x=cell%128-60;
@@ -149,7 +231,9 @@ export function buildBoardFloor(island,center,nodes){
     const z=Math.floor(cell/128)-48,x=cell%128-60;
     stamp.position.set(x+.5,0,z+.5);stamp.rotation.y=(x+z)%2*Math.PI;
     stamp.updateMatrix();tiles.setMatrixAt(index,stamp.matrix);
-    tint.setScalar(.89+.035*(Math.abs(x*17+z*7)%4));tiles.setColorAt(index++,tint);
+    if(thresholds.has(cell))tint.setHex(0xc4d7cd);
+    else tint.setScalar(.89+.035*(Math.abs(x*17+z*7)%4));
+    tiles.setColorAt(index++,tint);
   }
   island.add(tiles);
 }
