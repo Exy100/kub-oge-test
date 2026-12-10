@@ -20,7 +20,7 @@ test('09 pulse travels along both cheeks and the optical head can turn without u
   }
   assert.equal(uv.getX(0),0);assert.equal(end,1);
   animate(.315,true,false,Math.PI);assert.ok(Math.abs(phase.value-.25)<1e-6);assert.equal(running.value,1);
-  assert.equal(body.getObjectByName('miner-optics').parent.rotation.y,.65);
+  assert.equal(body.getObjectByName('miner-optics').parent.rotation.y,Math.PI);
   animate(.63,true,false,0);assert.ok(Math.abs(phase.value-.5)<1e-6);
   animate(1.3,false,false,0);assert.equal(running.value,0);
   animate(1.5,true,true,0);assert.equal(phase.value,0);assert.equal(running.value,0);
