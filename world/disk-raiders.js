@@ -4,6 +4,7 @@ import {paintedPart} from './painted-part.js?v=2';
 import {DISK_CHEW_SECONDS} from '../quests/board-defense.js?v=16';
 import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js?v=2';
 import {createCipherDisplay} from './cipher-display.js?v=2';
+import {wiperWorkshop} from './wiper-press.js?v=3';
 import {cipherLampMaterial} from './cipher-lamps.js';
 import {cipherPaint,cipherArmor,cipherLock,cipherPalm,cipherFinger} from './cipher-shell.js?v=2';
 
@@ -57,6 +58,7 @@ export function diskRaiderWorkshop(reflections){
   const enamelCipher=load('cipher-enamel.webp'),finishCipher=load('cipher-finish.webp');
   enamelCipher.colorSpace=T.SRGBColorSpace;
   for(const map of [enamelCipher,finishCipher]){map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(1.5,2);map.anisotropy=4}
+  const press=wiperWorkshop(load,reflections);
   const display=createCipherDisplay(load,reflections);
   const lampOptics=load('cipher-lamp.webp');
   lampOptics.anisotropy=4;
@@ -104,8 +106,10 @@ export function diskRaiderWorkshop(reflections){
   }
   return function build(body,id){
     const {armor,edge,visor}=styles[id],crab=id==='cipher',hood=id==='rootkit',key=id==='logger';
-    const virus=id==='virus',arms=[],legs=[],pincers=[];
+    const virus=id==='virus',wiper=id==='wiper',arms=[],legs=[],pincers=[],crossheads=[];
+    let scraperTip;
     function part(parent,name,paint){
+      if(wiper && name!=='disk-bite-fragment')return press.part(parent,name,paint);
       if(!virus)return standardPart(parent,name,paint);
       return paintedPart(parent,name,virusFinish,paint,(points,hex)=>virusPanelUV(points,hex,name));
     }
@@ -116,6 +120,8 @@ export function diskRaiderWorkshop(reflections){
       const {block}=kit;
       if(crab){
         cipherArmor(kit);
+      }else if(wiper){
+        press.chest(kit);
       }else if(virus){
         plate(kit,[[-.61,.20],[-.54,-.17],[-.34,-.30],[.35,-.30],[.57,-.14],[.62,.21],[.48,.45],[-.48,.45]],-.48,.42,virusPaint.chest,0x90a16d);
         block(0,-.26,0,.86,.21,.74,virusPaint.graphite,.06);
@@ -170,8 +176,9 @@ export function diskRaiderWorkshop(reflections){
       const window=new T.Mesh(new T.PlaneGeometry(.38,.46),amber);
       window.position.set(0,.105,.462);torso.add(window);
     }
-    const head=pivot(torso,'raider-head',0,crab?.16:virus?.54:.60,crab?.34:virus?-.018:.04);
+    const head=pivot(torso,'raider-head',0,crab?.16:wiper?.424:virus?.54:.60,crab?.34:virus?-.018:.04);
     part(head,'raider-mask',kit=>{
+      if(wiper)return press.helmet(kit);
       const {block}=kit;
       if(hood){
         plate(kit,[[-.65,-.28],[-.39,-.37],[.39,-.37],[.65,-.28],[.52,.25],[.20,.45],[-.16,.45],[-.54,.24]],-.43,.32,armor,edge);
@@ -182,7 +189,7 @@ export function diskRaiderWorkshop(reflections){
         for(const s of [-1,1])block(s*.49,-.03,.35,.17,.52,.20,iron,.045,-s*.32);
         for(let j=0;j<5;j++)block(-.3+j*.15,.30,-.40,.058,.15,.17,nickel,.018);
       }else{
-        const w=crab?.96:key?1.09:id==='wiper'?1.04:.91;
+        const w=crab?.96:key?1.09:.91;
         block(0,0,0,w,crab?.37:.58,crab?.54:.72,key?ivory:virus?virusPaint.graphite:armor,.12);
         block(0,.17,-.02,w*.84,.14,.55,key?0xfff4d7:edge,.055);
         if(virus){
@@ -197,7 +204,6 @@ export function diskRaiderWorkshop(reflections){
           block(.11,.309,-.03,.044,.012,.12,iron,.004);
           block(0,.309,.019,.22,.012,.04,iron,.004);
         }
-        if(id==='wiper')for(let j=0;j<5;j++)block(-.31+j*.155,.26,-.08,.073,.13,.39,iron,.025);
       }
       block(0,0,crab?.30:.36,crab?.72:.81,.29,.09,rubber,.035);
       if(crab){
@@ -208,7 +214,8 @@ export function diskRaiderWorkshop(reflections){
       }
     });
     const setEyes=crab?display(head):null;
-    if(!crab){
+    if(wiper)press.visor(head);
+    else if(!crab){
       const screen=badge(head,visor,0,0,.408,.75,.235);
       if(virus)screen.material=virusScreen;
     }
@@ -235,9 +242,12 @@ export function diskRaiderWorkshop(reflections){
       }
     }
     for(const s of [-1,1]){
-      const arm=pivot(torso,'raider-grip',s*(crab?.79:virus?.57:.49),crab?.11:virus?.23:.19,crab?.15:.015);
+      const arm=pivot(torso,'raider-grip',s*(crab?.79:wiper?.710:virus?.57:.49),crab?.11:wiper?.33:virus?.23:.19,crab?.15:.015);
       arms.push(arm);
-      part(arm,'raider-tool',kit=>{
+      if(wiper){
+        const crosshead=press.armRig(arm,s,plate);crossheads.push(crosshead);
+        if(s===-1)scraperTip=pivot(crosshead,'wiper-cutting-edge',0,-.83,.200);
+      }else part(arm,'raider-tool',kit=>{
         const {block}=kit;
         block(0,0,0,.30,.32,.39,armor,.085);
         if(crab){
@@ -248,11 +258,6 @@ export function diskRaiderWorkshop(reflections){
           block(0,-.20,0,.18,.28,.25,rubber,.035);
           block(s*.025,-.35,.05,.29,.28,.36,armor,.055);
           for(let j=0;j<3;j++)block(-.09+j*.09,-.46,.16,.067,.12,.14,nickel,.015);
-          if(id==='wiper' && s===1){
-            plate(kit,[[-.11,-.58],[.43,-.68],[.46,-.49],[.31,-.14],[.05,-.13]],.18,.31,nickel,ivory);
-            block(.18,-.40,.32,.32,.07,.032,copper,.014,-.21);
-            for(let j=0;j<4;j++)block(.01+j*.11,-.59-j*.018,.29,.067,.13,.09,iron,.015);
-          }
           if(id==='virus' && s===1)block(.05,-.30,.25,.45,.46,.076,edge,.035);
         }
       });
@@ -295,9 +300,12 @@ export function diskRaiderWorkshop(reflections){
           block(-.046,.009,0,.035,.083,.026,0xb1ec58,.006,-.43);
         });
       }
-      if(id==='wiper' && s===-1)badge(arm,7,0,.02,.201,.235,.17);
       for(let j=0;j<(crab?3:1);j++){
-        const foot=pivot(body,'raider-leg',s*(crab?.60:virus?.34:.25),crab?.47:.42,crab?(j-1)*.38:0);
+        const foot=pivot(body,'raider-leg',s*(crab?.60:virus?.34:wiper?.229:.25),crab?.47:.42,crab?(j-1)*.38:0);
+        if(wiper){
+          legs.push({foot,side:s,row:j,knee:press.leg(foot,s)});
+          continue;
+        }
         if(virus)foot.scale.set(1.57,1,1.48);
         legs.push({foot,side:s,row:j});
         part(foot,'raider-boot',({block})=>{
@@ -314,7 +322,7 @@ export function diskRaiderWorkshop(reflections){
       }
     }
     const chipGrip=crab?pivot(torso,'cipher-chip-grip',0,.11,1.05):null;
-    const jaw=pivot(head,'disk-chewing-jaw',0,-.16,crab?.30:.34);
+    const jaw=pivot(head,'disk-chewing-jaw',0,wiper?-.112:-.16,crab?.30:wiper?.184:.34);
     part(jaw,'raider-bite-plate',({block})=>{
       block(0,-.03,.12,.43,.13,.31,iron,.035);
       for(let j=-1;j<=1;j++)block(j*.135,.055,.23,.075,.105,.11,ivory,.02);
@@ -327,10 +335,10 @@ export function diskRaiderWorkshop(reflections){
     function pose(stride,walking,time,age,reduced,strike=null,diskReady=true){
       for(const lamp of lamps)lamp.uniforms.time.value=reduced?0:time;
       const chewing=age!=null,beat=reduced || !chewing?0:(1-Math.cos(age*(crab?10:id==='wiper'?14:12)))*.5;
-      const prep=!reduced && !chewing && ((crab && diskReady) || id==='virus' || id==='wiper') && time%18<3?T.MathUtils.smoothstep(time%18,2.25,2.96):0;
+      const prep=!reduced && !chewing && (((crab || wiper) && diskReady) || virus) && time%18<3?T.MathUtils.smoothstep(time%18,2.25,2.96):0;
       const dip=chewing && !reduced?Math.max(0,1-age/.42):prep;
       const step=walking?Math.sin(stride):0;
-      torso.position.y=(crab?.56:.69)+.045*Math.abs(step)-.065*dip;
+      torso.position.y=(crab?.56:wiper?1.24:.69)+.045*Math.abs(step)-.065*dip;
       torso.rotation.set(.20*dip+.035*beat,0,step*(crab?.045:.055));
       head.rotation.x=.17*dip-.095*beat;
       if(key)head.position.y=.60-.065*beat;
@@ -370,7 +378,17 @@ export function diskRaiderWorkshop(reflections){
           for(const {finger,sign} of pincers)finger.rotation.z+=sign*(.20*pull-.45*prep*(1-ease(time%18,2.78,2.96)));
         }
       }
-      if(id==='wiper')arms[1].rotation.x-=.48*dip+.22*beat;
+      if(wiper){
+        const phase=time%18,ease=T.MathUtils.smoothstep;
+        const extend=reduced?0:chewing?1-ease(age,.08,.49):diskReady && phase<3?ease(phase,2.56,2.99):0;
+        arms[0].rotation.x-=.17+.55*dip+.40*extend;
+        arms[0].rotation.z=-.15*(1-extend);
+        arms[1].rotation.z=.15;
+        arms[1].rotation.x-=.13+.25*extend;
+        // Draw in the ram as the upper arm swings over the low lip.
+        crossheads[0].userData.setTravel(-.49-.27*extend+.24*dip*(1-extend));
+        crossheads[1].userData.setTravel(-.45-.10*extend);
+      }
       if(virus){
         arms[0].rotation.x=-.14-step*.18-.12*dip;
         arms[1].rotation.z=.12+.22*dip;
@@ -382,10 +400,11 @@ export function diskRaiderWorkshop(reflections){
           copyCard.scale.setScalar(Math.min(1,u*6,(1-u)*6));
         }
       }
-      for(const {foot,side,row} of legs){
+      for(const {foot,side,row,knee} of legs){
         const swing=walking?Math.sin(stride+(side>0?Math.PI:0)+row*Math.PI):0;
         foot.rotation.x=swing*(crab?.39:.57);
-        foot.position.y=(crab?.47:.42)+.08*Math.max(0,swing);
+        foot.position.y=(crab?.47:wiper?.855:.42)+.08*Math.max(0,swing);
+        if(knee)knee.rotation.x=.32*Math.max(0,-swing);
       }
       jaw.rotation.x=.14+.50*beat;
       if(hood){
@@ -410,6 +429,6 @@ export function diskRaiderWorkshop(reflections){
       g.addGroup(0,plates.length,0);g.addGroup(plates.length,hardware.length,1);
       piece.material=[cipherFinish,metal];
     });
-    return {jaw,parcel,pose,scanner,chipGrip};
+    return {jaw,parcel,pose,scanner,chipGrip,scraperTip};
   };
 }

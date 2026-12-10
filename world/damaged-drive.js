@@ -144,5 +144,5 @@ export function buildDamagedDrive(island,solid,x,z,atlas){
     arm.rotation.z=-.16*damage;
     return perchTop;
   }
-  return {pose,sectorY:id=>deck.position.y+(sliceBottom(layerOf(id))+sliceHeight)*height};
+  return {pose,frontRimZ:()=>caseHalves[1].position.z+caseHalves[1].scale.z/2,sectorY:id=>deck.position.y+(sliceBottom(layerOf(id))+sliceHeight)*height};
 }

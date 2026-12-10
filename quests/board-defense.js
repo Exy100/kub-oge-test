@@ -156,6 +156,7 @@ export function track(enemy){
     if(enemy.id==='virus-north')return {x:n.x+1+outward*3,z:n.z-5.5-outward*9};
     if(enemy.id==='cipher')return {x:n.x+1+outward*1.8,z:n.z+cipherDockZ+outward*10};
     x+=i-1+(i-1)*outward*5;z+=outward*11;
+    if(enemy.id==='wiper')z+=.49*(1-outward);
   }else if(enemy.id==='locker-north'){return {x:n.x-4,z:n.z-7.6}}
   else if(enemy.id==='locker'){x+=4;z+=3}
   else if(enemy.id==='miner'){x-=1.35;z=n.z+.06}
@@ -195,7 +196,7 @@ function stepDiskBite(s,e,old,onDiskBite){
     if(!e.carrying && s.sectors && !s.fixed.includes('disk')){
       e.sector=nextDiskSector(s,e.id);s.lostSectors.push(e.sector);s.sectors--;
       e.carrying=true;e.chewUntil=time+DISK_CHEW_SECONDS;
-      onDiskBite?.();
+      onDiskBite?.(e.id);
     }
   }
   if(e.carrying && e.clock>=e.chewUntil)swallow(e);
