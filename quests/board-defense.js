@@ -36,10 +36,13 @@ export const threats=[
   ['cpu-virus','Вирус процессора','cpu',0x75bd67],
   ['cpu-cutter','Резак ядра','cpu',0xdc9858],['cpu-borer','Бурильщик ядра','cpu',0x7999c1],
   ['cpu-guard','Импульсный страж','cpu',0xb76952],
+  ['virus-north','Вирус · север','disk',0x6aca62],['locker-north','Замок загрузки · север','disk',0x4a83ba],
 ];
+export const enemyKind=id=>id.replace(/-north$/,'');
 export const DISK_CHEW_SECONDS=10;
 const diskBites={
   virus:{period:18,at:3,sector:8},wiper:{period:18,at:3,sector:9},cipher:{period:18,at:3,sector:10},
+  'virus-north':{period:18,at:3,sector:3},
   rootkit:{period:10,at:6,sector:6},logger:{period:20,at:0,sector:2},
 };
 export const bitesDisk=id=>Object.hasOwn(diskBites,id);
@@ -51,7 +54,7 @@ const cpuRoutes={
   'cpu-borer':{x:-1,z:11,nx:0,nz:1,first:3,clock:5.5},
 };
 export const eatsCpu=id=>Object.hasOwn(cpuRoutes,id);
-export const pushesPlayer=id=>id==='locker' || id==='cpu-guard';
+export const pushesPlayer=id=>enemyKind(id)==='locker' || id==='cpu-guard';
 function spawnEnemy(id,i,hp=10){
   return {id,hp,clock:cpuRoutes[id]?.clock??(i===1?15:i===2?11.6:i*.74),hold:0,resonant:false,carrying:false,cycles:0};
 }
@@ -94,8 +97,8 @@ export function restoreBoardParts(s){
   }
   s.lostChips??=Array.from({length:8-s.cpuChips},(_,i)=>s.cpuChips+i);
   for(const [i,[id,,station]] of threats.entries()){
-    if(station==='cpu' && !s.enemies.some(e=>e.id===id)){
-      s.enemies.splice(i,0,spawnEnemy(id,i,s.fixed.includes('cpu')?0:10));
+    if(!s.enemies.some(e=>e.id===id)){
+      s.enemies.splice(i,0,spawnEnemy(id,i,s.fixed.includes(station)?0:10));
     }
   }
   return s;
@@ -148,11 +151,13 @@ export function track(enemy){
   let x=n.x,z=n.z+4.6;
   if(eatsCpu(enemy.id))return cpuTrack(enemy,n);
   if(enemy.id==='cpu-guard')return {x:n.x+5,z:n.z+8.7};
-  if(i<3){
+  if(i<3 || enemy.id==='virus-north'){
     const outward=phase<3?0:phase<10?(phase-3)/7:phase<13?1:(18-phase)/5;
+    if(enemy.id==='virus-north')return {x:n.x+1+outward*3,z:n.z-5.5-outward*9};
     if(enemy.id==='cipher')return {x:n.x+1+outward*1.8,z:n.z+cipherDockZ+outward*10};
     x+=i-1+(i-1)*outward*5;z+=outward*11;
-  }else if(enemy.id==='locker'){x+=4;z+=3}
+  }else if(enemy.id==='locker-north'){return {x:n.x-4,z:n.z-7.6}}
+  else if(enemy.id==='locker'){x+=4;z+=3}
   else if(enemy.id==='miner'){x-=1.35;z=n.z+.06}
   else if(enemy.id==='rootkit'){
     const dash=Math.max(0,1-Math.abs((t%10)-6)/1.45);
@@ -235,7 +240,7 @@ function advanceEnemies(s,dt,onDiskBite){
     }
     if(bitesDisk(e.id))stepDiskBite(s,e,old,onDiskBite);
     if(e.id==='ghost' && Math.floor((old-10)/15)<Math.floor((e.clock-10)/15))s.ramBanks=Math.max(0,s.ramBanks-1);
-    const period={worm:7,rootkit:10,logger:20,locker:5,'cpu-guard':5}[e.id];
+    const period={worm:7,rootkit:10,logger:20,locker:5,'cpu-guard':5}[enemyKind(e.id)];
     if(period && Math.floor(old/period)<Math.floor(e.clock/period)){
       e.cycles++;
     }
@@ -291,6 +296,9 @@ export function stepBoard(s,dt,random=Math.random,onDiskBite){
       if(!scan.sighted && x===nodes[0].x+1){
         scan.z=nodes[0].z+cipherDockZ;
         scan.sighted=occupant(s,scan)?.id;
+      }
+      if(!scan.sighted && x===nodes[0].x+1){
+        scan.z=nodes[0].z-5.5;scan.sighted=occupant(s,scan)?.id;
       }
       if(scan.sighted)s.crabReach=scan;
     }

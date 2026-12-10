@@ -107,7 +107,7 @@ test('older boards keep their disk damage and completed CPU repair when reopened
   const s=createBoardState();s.enemies=s.enemies.filter(e=>!e.id.startsWith('cpu-'));delete s.lostChips;delete s.cpuChips;delete s.lostSectors;s.sectors=3;s.fixed.push('cpu');
   restoreBoardParts(s);restoreBoardParts(s);
   assert.equal(s.enemies.filter(e=>e.id==='cpu-virus').length,1);
-  run(s,8);assert.equal(s.cpuChips,8);assert.equal(s.enemies.at(-1).hp,0);
+  run(s,8);assert.equal(s.cpuChips,8);assert.ok(s.enemies.filter(e=>e.id.startsWith('cpu-')).every(e=>e.hp===0));
 });
 
 test('intercepting one disk carrier returns its own wedge even after another sector was lost',()=>{
@@ -205,7 +205,7 @@ test('a legacy thief resumes the chew in progress and a repaired disk clears rem
 
 test('guardian stays idle without a disk threat in the selected cell',()=>{
   const s=createBoardState(),noRoll=()=>assert.fail('no eligible target');
-  for(const e of s.enemies)if(['virus','wiper','cipher','rootkit','logger'].includes(e.id))e.hp=0;
+  for(const e of s.enemies)if(['virus','virus-north','wiper','cipher','rootkit','logger'].includes(e.id))e.hp=0;
   s.crabTime=9.99;stepBoard(s,.02,noRoll);
   assert.equal(s.crabReach,null);
   const virus=s.enemies[0];virus.hp=10;s.crabTime=9.99;
@@ -309,4 +309,24 @@ test('the guardian can intercept the Cipher in its recessed patrol lane',()=>{
   assert.equal(state.crabReach.z,track(e).z);
   stepBoard(state,.7,()=>0);
   assert.equal(state.crabReach.outcome,'caught');
+});
+
+test('north HDD pair survives reloads and respects a completed repair',()=>{
+  for(const repaired of [false,true]){
+    const s=createBoardState();s.enemies=s.enemies.filter(e=>!e.id.endsWith('-north'));
+    if(repaired)s.fixed.push('disk');
+    restoreBoardParts(s);restoreBoardParts(s);
+    const north=s.enemies.filter(e=>e.id.endsWith('-north'));
+    assert.equal(north.length,2);
+    for(const e of north){
+      assert.equal(e.hp,repaired?0:10);
+      assert.ok(track(e).z<nodes[0].z);
+    }
+    if(repaired)continue;
+    const virus=north[0],south=s.enemies[0];virus.clock=south.clock=2.98;
+    stepBoard(s,.04);assert.ok(virus.carrying && south.carrying);
+    assert.notEqual(virus.sector,south.sector);
+    const before=s.sectors;returnSector(s,virus);
+    assert.equal(s.sectors,before+1);assert.ok(south.carrying);
+  }
 });

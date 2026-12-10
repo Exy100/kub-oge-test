@@ -10,16 +10,17 @@ export function withinBoardMelee(dx,dy,dz){
 }
 
 export function createBoardMelee(){
-  let start=null,contact=false,ready=0;
+  let start=null,contact=false,swung=false,ready=0;
   return {
     cancel(){start=null},
-    step(time,near,canAdvance,hit){
+    step(time,near,canAdvance,hit,swing){
       if(!near){start=null;return 0}
       if(start===null){
         if(!canAdvance || time<ready)return 0;
-        start=time;contact=false;
+        start=time;contact=false;swung=false;
       }
       const age=time-start;
+      if(!swung && age>=.30 && canAdvance){swung=true;swing?.()}
       if(!contact && age>=WINDUP && canAdvance){
         contact=true;ready=time+RECOVERY;
         hit();
