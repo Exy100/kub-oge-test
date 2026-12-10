@@ -1,12 +1,132 @@
 import * as T from '../vendor/three.module.js';
 
+const width=109,depth=89;
+
 // Artwork is drawn in board coordinates so service paths, pin markings and hardware stay registered.
 export function buildBoardFloor(island,center,nodes){
-  const width=109,depth=89,canvas=document.createElement('canvas');
+  const canvas=document.createElement('canvas');
   canvas.width=2048;canvas.height=Math.round(canvas.width*depth/width);
+  // Each path cell is stamped once, including intersections.
+  const cells=new Set();
+  const key=(x,z)=>(z+48)*128+x+60;
+  function road(x,z,width,depth){
+    for(let dz=0;dz<depth;dz++)for(let dx=0;dx<width;dx++)cells.add(key(x+dx,z+dz));
+  }
+  // East and west service loops join at the CPU. Short cross-links offer alternate approaches.
+  for(const [x,z,width,depth] of [
+    [-3,34,7,6],[-2,24,3,12],[-46,23,48,2],[-46,0,2,25],[-46,0,63,3],
+    [14,0,2,25],[0,23,47,2],[45,-23,2,48],[14,0,33,3],
+    [-46,-21,2,22],[-46,-21,32,2],[-16,-32,2,13],[-16,-33,32,2],
+    [14,-32,2,34],[14,-22,33,2],[45,-37,2,16],[39,-38,8,2],
+    [0,34,21,2],[19,23,2,13],[-17,12,33,2],[-17,12,2,13],
+    [-50,-1,6,2],[-50,-18,2,19],[-50,-18,6,2],
+  ])road(x,z,width,depth);
+  const thresholds=new Set();
+  for(const n of nodes){
+    for(let dx=4;dx<=6;dx++)thresholds.add(key(n.x+dx,n.z+5));
+    road(n.x+4,n.z+4,3,4);
+    const join=n.x<0?-45:n.x>0?46:15;
+    road(Math.min(join,n.x+4),n.z+6,Math.abs(join-n.x-4)+2,2);
+  }
+  for(const [x,z,w,d] of [[-17,11,3,4],[19,28,2,4],[-50,-12,3,4],[45,-32,2,4]])road(x,z,w,d);
+  const pockets=[];
+  paintBoard(canvas,{x:-width/2,z:-depth/2,w:width,h:depth},nodes,cells,pockets,true);
+  const albedo=new T.CanvasTexture(canvas);albedo.colorSpace=T.SRGBColorSpace;albedo.anisotropy=8;
+  // Pack ambient occlusion, roughness and exposed metal into a smaller linear map. Match the printed features
+  // by sampling the finished artwork, including intersections and the clipped edges of the board.
+  const mask=document.createElement('canvas');mask.width=1024;mask.height=Math.round(1024*depth/width);
+  const ctx=mask.getContext('2d');ctx.drawImage(canvas,0,0,mask.width,mask.height);
+  const pixels=ctx.getImageData(0,0,mask.width,mask.height);
+  for(let i=0;i<pixels.data.length;i+=4){
+    const r=pixels.data[i],g=pixels.data[i+1],b=pixels.data[i+2];
+    const copper=T.MathUtils.smoothstep(r-g,9,35),ceramic=T.MathUtils.smoothstep(g,120,184)*(1-copper);
+    pixels.data[i]=211+g*.16;
+    pixels.data[i+1]=139+ceramic*72-copper*45;
+    pixels.data[i+2]=14+copper*173;
+  }
+  ctx.putImageData(pixels,0,0);
+  const finish=new T.CanvasTexture(mask);finish.anisotropy=4;
+  const grain=surfaceTexture('laminate-normal.webp','#8080ff');
+  grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.repeat.set(width/4,depth/4);
+  const material=new T.MeshStandardMaterial({map:albedo,roughness:1,metalness:1,roughnessMap:finish,
+    metalnessMap:finish,aoMap:finish,aoMapIntensity:.4,normalMap:grain,normalScale:new T.Vector2(.24,.24)});
+  material.addEventListener('dispose',()=>{grain.dispose();finish.dispose()});
+  const floor=new T.Mesh(new T.PlaneGeometry(width,depth),material);
+  floor.name='motherboard-floor';floor.rotation.x=-Math.PI/2;floor.position.set(center,.006,0);
+  floor.receiveShadow=true;island.add(floor);
+  addClosePrint(floor,center,nodes,cells,pockets);
+
+  const paint=surfaceTexture('service-tile.webp','#babdaa');paint.colorSpace=T.SRGBColorSpace;
+  const pressing=surfaceTexture('service-tile-normal.webp','#8080ff');
+  const ceramic=new T.MeshStandardMaterial({map:paint,normalMap:pressing,metalness:.16,roughness:.60});
+  ceramic.addEventListener('dispose',()=>pressing.dispose());
+  const tiles=new T.InstancedMesh(tileGeometry(),ceramic,cells.size);
+  tiles.name='board-service-tiles';tiles.receiveShadow=true;tiles.position.set(center,.006,0);
+  const stamp=new T.Object3D(),tint=new T.Color();
+  let index=0;
+  for(const cell of cells){
+    const z=Math.floor(cell/128)-48,x=cell%128-60;
+    stamp.position.set(x+.5,0,z+.5);stamp.rotation.y=(x+z)%2*Math.PI;
+    stamp.updateMatrix();tiles.setMatrixAt(index,stamp.matrix);
+    if(thresholds.has(cell))tint.setHex(0xc4d7cd);
+    else tint.setScalar(.89+.035*(Math.abs(x*17+z*7)%4));
+    tiles.setColorAt(index++,tint);
+  }
+  island.add(tiles);
+}
+
+// Keep the board-wide map for distant views. A camera-local print uses 80 texels
+// per cell and the same board-space origin, including at the four outer edges.
+function addClosePrint(floor,center,nodes,cells,pockets){
+  const span=19.2,step=4.8,recenterAt=3.1;
+  // The blend reaches zero inside the previous print, even just before a recenter.
+  const blendEnd=span/2-recenterAt-.1;
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=1536;
+  const print=new T.CanvasTexture(canvas);
+  print.colorSpace=T.SRGBColorSpace;print.anisotropy=8;
+  const origin=new T.Vector2(Infinity,Infinity);
+  const material=floor.material;
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.closePrint={value:print};
+    shader.uniforms.printOrigin={value:origin};
+    shader.uniforms.boardCenterX={value:center};
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_pars_fragment>',
+      '#include <map_pars_fragment>\nuniform sampler2D closePrint;\nuniform vec2 printOrigin;\nuniform float boardCenterX;')
+      .replace('#include <map_fragment>',`
+        vec2 boardXZ=(vec2(vMapUv.x,1.0-vMapUv.y)-0.5)*vec2(${width}.0,${depth}.0);
+        vec2 localUv=(boardXZ-printOrigin)/${span};
+        vec2 cameraXZ=cameraPosition.xz-vec2(boardCenterX,0.0);
+        vec2 d=abs(boardXZ-cameraXZ);
+        float weight=1.0-smoothstep(${step},${blendEnd.toFixed(1)},max(d.x,d.y));
+        vec4 nearby=texture2D(closePrint,vec2(localUv.x,1.0-localUv.y));
+        diffuseColor*=mix(texture2D(map,vMapUv),nearby,weight);
+      `);
+  };
+  const anchor=new T.Vector2(Infinity,Infinity);
+  floor.onBeforeRender=(_renderer,_scene,camera)=>{
+    const eye=camera.matrixWorld.elements,cameraX=eye[12]-center,cameraZ=eye[14];
+    // Hysteresis avoids repeated uploads when the camera hovers across a cell boundary.
+    if(Math.abs(cameraX-anchor.x)<=recenterAt && Math.abs(cameraZ-anchor.y)<=recenterAt)return;
+    anchor.set(Math.round(cameraX/step)*step,Math.round(cameraZ/step)*step);
+    const x=T.MathUtils.clamp(anchor.x-span/2,-width/2,width/2-span);
+    const z=T.MathUtils.clamp(anchor.y-span/2,-depth/2,depth/2-span);
+    if(origin.x===x && origin.y===z)return;
+    paintBoard(canvas,{x,z,w:span,h:span},nodes,cells,pockets);
+    origin.set(x,z);
+    print.needsUpdate=true;
+  };
+  material.addEventListener('dispose',()=>print.dispose());
+}
+
+// Repaint the same vector paths at either map or close-up scale. Both passes use the
+// same pocket placements, so changing level of detail never rearranges components.
+function paintBoard(canvas,region,nodes,cells,pockets,locatePockets=false){
   const c=canvas.getContext('2d');
-  c.scale(canvas.width/width,canvas.height/depth);c.translate(width/2,depth/2);
+  c.setTransform(canvas.width/region.w,0,0,canvas.height/region.h,
+    -region.x*canvas.width/region.w,-region.z*canvas.height/region.h);
   c.lineJoin='round';
+  const visible=(x,z,w,h)=>x<region.x+region.w && x+w>region.x && z<region.z+region.h && z+h>region.z;
   const wash=c.createLinearGradient(-54,-44,54,44);
   wash.addColorStop(0,'#184939');wash.addColorStop(.47,'#245b4f');wash.addColorStop(1,'#153e38');
   c.fillStyle=wash;c.fillRect(-width/2,-depth/2,width,depth);
@@ -28,7 +148,9 @@ export function buildBoardFloor(island,center,nodes){
   }
   // Ground pours leave a narrow insulating clearance around each bank of routed signals.
   for(let row=0;row<8;row++)for(let col=0;col<9;col++){
-    c.save();c.translate(-54+col*14,-44+row*13);
+    const x=-54+col*14,z=-44+row*13;
+    if(!visible(x-1,z-1,15,14))continue;
+    c.save();c.translate(x,z);
     const variant=(row*3+col*7)%5;
     if((row+col)%2){c.translate(13,12);c.rotate(Math.PI)}
     outline(.28,.28,12.9,11.7,1.2+variant*.18);
@@ -109,6 +231,7 @@ export function buildBoardFloor(island,center,nodes){
     [9,-13,0,29],[-24,-39,.5,19],[50,-25,.5,37],[-28,-17,0,36],[9,27,0,22],
     [-48,39,-.5,31],[-22,33,-.5,39],[7,-38,.5,32],[40,37,-.5,38],[-42,-34,0,26],
     [-7,-17,.5,32],[21,-32,.5,31],[-49,-10,0,24],[25,40,0,24]]){
+    if(!visible(x-5,z-length-5,length+10,length*2+10))continue;
     c.save();c.translate(x,z);c.rotate(angle*Math.PI);
     for(let lane=0;lane<6;lane++){
       const offset=lane*.37,bend=4+.20*lane,end=length-offset;
@@ -118,9 +241,34 @@ export function buildBoardFloor(island,center,nodes){
     }
     c.restore();
   }
-  fillUnusedLaminate(canvas,c,width,depth,line,via);
+  if(locatePockets)locateUnusedLaminate(canvas,pockets);
+  for(const {x,z,w,h,long,short,seed,vertical} of pockets){
+    if(!visible(x,z,w,h))continue;
+    c.save();
+    c.translate(x+(vertical?w:0),z);
+    if(vertical)c.rotate(Math.PI/2);
+    const length=long/4,height=short/4;
+    if(long===8){
+      // A pair of silver-ended lands with a short trace out to a probe pad.
+      line([[.28,.70],[.76,.70],[1.04,.42],[1.64,.42]],'#719482',.13);
+      c.fillStyle='#a79572';c.fillRect(.22,.47,.30,.43);
+      via(1.62,.42,.16);
+    }else{
+      const lanes=long===28?4:3,pitch=(height-.70)/(lanes+1);
+      for(let pin=0;pin<lanes;pin++){
+        const z=.27+pin*pitch,start=.25+pin*.13,bend=length*(.25+.07*(seed%4))+pin*.09;
+        const jog=height*.24,end=length-.30-pin*.18;
+        line([[start,z],[bend,z],[bend+jog,z+jog],[end,z+jog]],
+          pin===0 && seed%3===0?'#b19a72':pin%2?'#608a74':'#487e6d',pin===0?.16:.12);
+        c.fillStyle=pin%2?'#899c81':'#b19a72';c.fillRect(start-.08,z-.095,.26,.19);
+        via(end,z+jog,.125);
+      }
+    }
+    c.restore();
+  }
   // Service-side copper artwork sits under the footpaths, with the open end facing the terminal.
   function servicePrint(x,z,motif){
+    if(!visible(x-4,z-2,8,4))return;
     c.save();c.translate(x,z);
     outline(-3.65,-1.05,7.3,2.10,.35);
     c.fillStyle='#15473f';c.fill();
@@ -170,34 +318,11 @@ export function buildBoardFloor(island,center,nodes){
   const prints={disk:'tracks',cpu:'die',gpu:'die',ram:'contacts',bios:'contacts',psu:'tracks',keys:'pair',net:'pair'};
   for(const n of nodes)servicePrint(n.x-1.45,n.z+4.87,prints[n.id]);
   servicePrint(-7.2,36.6,'pair');
-  // Each path cell is stamped once, including intersections.
-  const cells=new Set();
-  const key=(x,z)=>(z+48)*128+x+60;
-  function road(x,z,width,depth){
-    for(let dz=0;dz<depth;dz++)for(let dx=0;dx<width;dx++)cells.add(key(x+dx,z+dz));
-  }
-  // East and west service loops join at the CPU. Short cross-links offer alternate approaches.
-  for(const [x,z,width,depth] of [
-    [-3,34,7,6],[-2,24,3,12],[-46,23,48,2],[-46,0,2,25],[-46,0,63,3],
-    [14,0,2,25],[0,23,47,2],[45,-23,2,48],[14,0,33,3],
-    [-46,-21,2,22],[-46,-21,32,2],[-16,-32,2,13],[-16,-33,32,2],
-    [14,-32,2,34],[14,-22,33,2],[45,-37,2,16],[39,-38,8,2],
-    [0,34,21,2],[19,23,2,13],[-17,12,33,2],[-17,12,2,13],
-    [-50,-1,6,2],[-50,-18,2,19],[-50,-18,6,2],
-  ])road(x,z,width,depth);
-  const thresholds=new Set();
-  for(const n of nodes){
-    for(let dx=4;dx<=6;dx++)thresholds.add(key(n.x+dx,n.z+5));
-    road(n.x+4,n.z+4,3,4);
-    const join=n.x<0?-45:n.x>0?46:15;
-    road(Math.min(join,n.x+4),n.z+6,Math.abs(join-n.x-4)+2,2);
-  }
-  for(const [x,z,w,d] of [[-17,11,3,4],[19,28,2,4],[-50,-12,3,4],[45,-32,2,4]])road(x,z,w,d);
   // Small gold contact fingers at intervals along the outside of straight walkways.
   // Draw these first so junctions and service tiles naturally cover the back of a contact.
   for(const cell of cells){
     const z=Math.floor(cell/128)-48,x=cell%128-60;
-    if((Math.abs(x+3*z)%9)!==0)continue;
+    if(!visible(x-1,z-1,3,3) || (Math.abs(x+3*z)%9)!==0)continue;
     for(const [outside,along,turn] of [[-128,1,0],[1,128,1],[128,1,2],[-1,128,3]]){
       if(cells.has(cell+outside) || !cells.has(cell+along) || !cells.has(cell-along))continue;
       c.save();c.translate(x+.5,z+.5);c.rotate(turn*Math.PI/2);
@@ -212,12 +337,14 @@ export function buildBoardFloor(island,center,nodes){
   // Warm ceramic service tiles. Only exposed edges receive copper edging.
   for(const cell of cells){
     const z=Math.floor(cell/128)-48,x=cell%128-60;
+    if(!visible(x-.1,z-.1,1.2,1.2))continue;
     c.fillStyle='#4a5a54';c.fillRect(x-.01,z-.01,1.02,1.02);
     for(const [offset,ax,az,bx,bz] of [[-128,0,0,1,0],[128,0,1,1,1],[-1,0,0,0,1],[1,1,0,1,1]]){
       if(!cells.has(cell+offset))line([[x+ax,z+az],[x+bx,z+bz]],'#b39060',.15);
     }
   }
   for(const [i,n] of nodes.entries()){
+    if(!visible(n.x-12,n.z-7,24,12))continue;
     c.save();c.translate(n.x,n.z);
     outline(-6.5,-4.25,13,8.5,.53);c.strokeStyle='#b9c5a6';c.lineWidth=.09;c.stroke();
     for(const side of [-1,1]){
@@ -239,51 +366,10 @@ export function buildBoardFloor(island,center,nodes){
       const a=i*Math.PI/4;disc(x+1.07*Math.cos(a),z+1.07*Math.sin(a),.09,'#5b614c');
     }
   }
-  const albedo=new T.CanvasTexture(canvas);albedo.colorSpace=T.SRGBColorSpace;albedo.anisotropy=8;
-  // Pack ambient occlusion, roughness and exposed metal into a smaller linear map. Match the printed features
-  // by sampling the finished artwork, including intersections and the clipped edges of the board.
-  const mask=document.createElement('canvas');mask.width=1024;mask.height=Math.round(1024*depth/width);
-  const ctx=mask.getContext('2d');ctx.drawImage(canvas,0,0,mask.width,mask.height);
-  const pixels=ctx.getImageData(0,0,mask.width,mask.height);
-  for(let i=0;i<pixels.data.length;i+=4){
-    const r=pixels.data[i],g=pixels.data[i+1],b=pixels.data[i+2];
-    const copper=T.MathUtils.smoothstep(r-g,9,35),ceramic=T.MathUtils.smoothstep(g,120,184)*(1-copper);
-    pixels.data[i]=211+g*.16;
-    pixels.data[i+1]=139+ceramic*72-copper*45;
-    pixels.data[i+2]=14+copper*173;
-  }
-  ctx.putImageData(pixels,0,0);
-  const finish=new T.CanvasTexture(mask);finish.anisotropy=4;
-  const grain=surfaceTexture('laminate-normal.webp','#8080ff');
-  grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.repeat.set(width/4,depth/4);
-  const material=new T.MeshStandardMaterial({map:albedo,roughness:1,metalness:1,roughnessMap:finish,
-    metalnessMap:finish,aoMap:finish,aoMapIntensity:.4,normalMap:grain,normalScale:new T.Vector2(.24,.24)});
-  material.addEventListener('dispose',()=>{grain.dispose();finish.dispose()});
-  const floor=new T.Mesh(new T.PlaneGeometry(width,depth),material);
-  floor.name='motherboard-floor';floor.rotation.x=-Math.PI/2;floor.position.set(center,.006,0);
-  floor.receiveShadow=true;island.add(floor);
-
-  const paint=surfaceTexture('service-tile.webp','#babdaa');paint.colorSpace=T.SRGBColorSpace;
-  const pressing=surfaceTexture('service-tile-normal.webp','#8080ff');
-  const ceramic=new T.MeshStandardMaterial({map:paint,normalMap:pressing,metalness:.16,roughness:.60});
-  ceramic.addEventListener('dispose',()=>pressing.dispose());
-  const tiles=new T.InstancedMesh(tileGeometry(),ceramic,cells.size);
-  tiles.name='board-service-tiles';tiles.receiveShadow=true;tiles.position.set(center,.006,0);
-  const stamp=new T.Object3D(),tint=new T.Color();
-  let index=0;
-  for(const cell of cells){
-    const z=Math.floor(cell/128)-48,x=cell%128-60;
-    stamp.position.set(x+.5,0,z+.5);stamp.rotation.y=(x+z)%2*Math.PI;
-    stamp.updateMatrix();tiles.setMatrixAt(index,stamp.matrix);
-    if(thresholds.has(cell))tint.setHex(0xc4d7cd);
-    else tint.setScalar(.89+.035*(Math.abs(x*17+z*7)%4));
-    tiles.setColorAt(index++,tint);
-  }
-  island.add(tiles);
 }
 
 // Fit secondary circuits into the negative space of the actual copper artwork.
-function fillUnusedLaminate(canvas,c,width,depth,line,via){
+function locateUnusedLaminate(canvas,pockets){
   const samples=4,mask=document.createElement('canvas');
   mask.width=width*samples;mask.height=depth*samples;
   const ctx=mask.getContext('2d');
@@ -311,27 +397,8 @@ function fillUnusedLaminate(canvas,c,width,depth,line,via){
         if(!fits(x,y,w,h))continue;
       }
       for(let j=y;j<y+h;j++)used.fill(1,j*stride+x,j*stride+x+w);
-      c.save();
-      c.translate((x+(vertical?w:0))/samples-width/2,y/samples-depth/2);
-      if(vertical)c.rotate(Math.PI/2);
-      const length=long/samples,height=short/samples;
-      if(long===8){
-        // A pair of silver-ended lands with a short trace out to a probe pad.
-        line([[.28,.70],[.76,.70],[1.04,.42],[1.64,.42]],'#719482',.13);
-        c.fillStyle='#a79572';c.fillRect(.22,.47,.30,.43);
-        via(1.62,.42,.16);
-      }else{
-        const lanes=long===28?4:3,pitch=(height-.70)/(lanes+1);
-        for(let pin=0;pin<lanes;pin++){
-          const z=.27+pin*pitch,start=.25+pin*.13,bend=length*(.25+.07*(seed%4))+pin*.09;
-          const jog=height*.24,end=length-.30-pin*.18;
-          line([[start,z],[bend,z],[bend+jog,z+jog],[end,z+jog]],
-            pin===0 && seed%3===0?'#b19a72':pin%2?'#608a74':'#487e6d',pin===0?.16:.12);
-          c.fillStyle=pin%2?'#899c81':'#b19a72';c.fillRect(start-.08,z-.095,.26,.19);
-          via(end,z+jog,.125);
-        }
-      }
-      c.restore();
+      pockets.push({x:x/samples-width/2,z:y/samples-depth/2,w:w/samples,h:h/samples,
+        long,short,seed,vertical});
     }
   }
 }
