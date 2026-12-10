@@ -234,5 +234,5 @@ export function makeAntivirusGuardian(island){
       fingers.forEach((finger,i)=>finger.rotation.z=-s*(i?1:-1)*spread);
     }
   }
-  return {root,pose};
+  return {root,pose,reflections};
 }
