@@ -40,6 +40,47 @@ export function buildBoardFloor(island,center,nodes){
       line(path,'#194a40',.24);line(path,pin===3?'#7e9168':'#447a63',.108);
       via(end,y+2.1,.136);
     }
+    // Return traces wrap the long side of each pour and terminate at a plated edge connector.
+    for(let lane=0;lane<4;lane++){
+      const inset=lane*.36,tip=7.45+lane*.82;
+      const run=[[.24,5.14+inset],[1.45,5.14+inset],[2.74,6.43+inset],
+        [6.2-inset,6.43+inset],[7.55-inset,7.78+inset],[7.55-inset,8.84+inset],
+        [8.54-inset,9.83+inset],[11.12-inset,9.83+inset]];
+      line(run,'#183f37',.33);line(run,lane===2?'#a38d62':'#528a72',.17);
+      via(11.12-inset,9.83+inset,.18);
+      const neck=1.67-lane*.25;
+      line([[tip,.05],[tip,neck],[tip+.77,neck+.77],[12.72,neck+.77]],'#497963',.14);
+      c.fillStyle='#b39c70';c.fillRect(tip-.14,.32,.28,.73);
+    }
+    // A broad, etched copper island fills the gap between the connector and the return bus.
+    c.save();
+    outline(9.05,5.16,3.78,3.94,.57);
+    c.fillStyle='#386d5b';c.fill();c.clip();
+    if(variant===0 || variant===3){
+      for(let stripe=-3.8;stripe<4;stripe+=.56){
+        line([[9.05+stripe,9.1],[12.99+stripe,5.16]],'#538771',.17);
+      }
+    }else if(variant===1 || variant===4){
+      line([[9.14,7.15],[9.97,7.15],[9.97,6.03],[11.88,6.03],[12.17,6.32],
+        [12.17,7.93],[11.89,8.21],[10.31,8.21],[10.31,6.50],[11.70,6.50],
+        [11.70,7.71],[10.79,7.71],[10.79,6.99],[11.23,6.99]],'#b1a173',.17);
+      via(11.23,6.99,.16);
+    }else{
+      for(let finger=0;finger<7;finger++){
+        const x=9.77+finger*.39,upper=finger%2===0;
+        line([[x,upper?5.90:8.29],[x,upper?7.67:6.53]],'#b3a47c',.18);
+      }
+      line([[9.55,5.91],[12.12,5.91]],'#8f996f',.18);
+      line([[9.95,8.28],[12.30,8.28]],'#8f996f',.18);
+    }
+    c.restore();
+    for(const x of [9.6,12.28])for(const z of [5.76,8.51])via(x,z,.17);
+    for(let pin=0;pin<3;pin++){
+      const x=.76+pin*.46;
+      line([[x,8.35],[x,9.1+pin*.22],[x+1.13,10.23+pin*.22],[4.30+pin*.54,10.23+pin*.22]],
+        pin===1?'#8f946b':'#54846d',.145);
+      via(x,8.35,.14);
+    }
     // Alternate populated-looking footprints with quieter probe fields and paired signal lanes.
     c.translate(3.1+variant*.68,8.48);
     if(variant===1 || variant===4){
@@ -65,7 +106,9 @@ export function buildBoardFloor(island,center,nodes){
   }
   // Wide differential runs cross the quieter ground pours and fan out into service connectors.
   for(const [x,z,angle,length] of [[-39,36,0,34],[1,38,-.5,24],[-39,8,0,28],
-    [9,-13,0,29],[-24,-39,.5,19],[50,-25,.5,37],[-28,-17,0,36],[9,27,0,22]]){
+    [9,-13,0,29],[-24,-39,.5,19],[50,-25,.5,37],[-28,-17,0,36],[9,27,0,22],
+    [-48,39,-.5,31],[-22,33,-.5,39],[7,-38,.5,32],[40,37,-.5,38],[-42,-34,0,26],
+    [-7,-17,.5,32],[21,-32,.5,31],[-49,-10,0,24],[25,40,0,24]]){
     c.save();c.translate(x,z);c.rotate(angle*Math.PI);
     for(let lane=0;lane<6;lane++){
       const offset=lane*.37,bend=4+.20*lane,end=length-offset;
