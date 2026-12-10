@@ -20,7 +20,7 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js?v=29';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {DISK_CHEW_SECONDS,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=16';
+import {DISK_CHEW_SECONDS,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=17';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,solids,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
@@ -375,7 +375,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
       const chipAge=e.carrying?DISK_CHEW_SECONDS-(e.chewUntil-phase):Infinity;
       const chipping=id==='cipher' && ((diskReady && phase%18>=2.12 && phase%18<3) || chipAge<.63);
       const chipSector=chipping?(e.carrying?e.sector:nextDiskSector(state,id)):null;
-      const chipSlot=chipSector==null?null:sectorOffset(chipSector);
+
       let strike=null;
       if(id==='cipher' && !e.hold && dt>0){
         if(chipping)claw.cancel();
@@ -404,11 +404,10 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
         const firstPose=a.stride==null;
         const facesDisk=i<3 && phase%18<3;
         const aim=id==='virus' && !near?scan.target:null;
-        if(firstPose || (!e.hold && (strike || aim || near || facesDisk || chipSlot || traveled>.00001))){
+        if(firstPose || (!e.hold && (strike || aim || near || facesDisk || chipping || traveled>.00001))){
           let yaw;
           if(strike)yaw=strike.yaw;
-          // Approach a disk sector from outside the antivirus perch.
-          else if(chipSlot)yaw=Math.atan2(crabHome.x-cx-disk.x-chipSlot.x,crabHome.z-disk.z-chipSlot.z);
+          else if(chipping)yaw=Math.PI;
           else if(aim)yaw=Math.atan2(aim.x-cx-p.x,aim.z-p.z);
           else if(near)yaw=Math.atan2(dx,dz);
           else if(facesDisk)yaw=Math.atan2(disk.x-p.x,disk.z-p.z);
@@ -465,22 +464,18 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
           a.raiderPosed=true;
         }
         if(a.chipGrip){
-          // Align the grip with the actual exposed sector, including the height
-          // of a partly collapsed disk. Rise before reaching over the rim.
-          a.body.position.set(0,0,0);a.body.rotation.x=0;
-          if(chipSlot && !reduced){
-            tip.set(cx+disk.x+chipSlot.x,art.drive.sectorY(chipSector),disk.z+chipSlot.z);
+          // Work from the front rim. Moving the whole crab to the stolen
+          // sector would send its shell through the drive and guardian perch.
+          a.body.position.set(0,0,0);
+          if(chipSector!=null && !reduced){
+            tip.set(cx+disk.x+1.6,art.drive.sectorY(chipSector),disk.z+4);
             a.root.worldToLocal(tip);
             const reach=e.carrying?1-T.MathUtils.smoothstep(age,.08,.60):T.MathUtils.smoothstep(phase%18,2.24,2.98);
-            a.body.rotation.x=1.15*T.MathUtils.smoothstep(reach,.60,.98);
             a.chipGrip.getWorldPosition(gripPoint);a.root.worldToLocal(gripPoint);
+            const across=T.MathUtils.smoothstep(reach,.42,1);
             a.body.position.subVectors(tip,gripPoint);
-            // Lift clear of the housing and the perch before moving over them.
-            const lift=T.MathUtils.smoothstep(reach,0,.25);
-            const traverse=T.MathUtils.smoothstep(reach,.25,.87);
-            const settle=T.MathUtils.smoothstep(reach,.87,1);
-            a.body.position.x*=traverse;a.body.position.z*=traverse;
-            a.body.position.y=T.MathUtils.lerp(crab.root.position.y+1.6,a.body.position.y,settle)*lift;
+            a.body.position.x*=across;a.body.position.z*=across;
+            a.body.position.y*=T.MathUtils.smoothstep(reach,0,.49);
           }
           a.hp.position.copy(a.body.position);a.hp.position.y+=1.96;
         }

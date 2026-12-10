@@ -305,6 +305,35 @@ const {chromium}=require('playwright');
             walk:started.every((row,i)=>row[0]!==walked[i][0]),chew:started.every((row,i)=>row.at(-2)!==walked[i].at(-2)),
             reduced:legs.every(group=>group.every(foot=>foot.rotation.x===0)) && reduced.every(row=>row.at(-2)===.14)};
         },
+        cipherRoute(damage,approach){
+          const state=stage.board,e=state.enemies.find(e=>e.id==='cipher');
+          const root=island.getObjectByName('board-cipher'),rig=root.getObjectByName('raider-chassis').parent;
+          state.crabReach=null;state.crabTime=-100;state.fixed=[];
+          state.lostSectors=Array.from({length:damage},(_,i)=>i);state.sectors=72-damage;
+          for(const other of state.enemies){other.hp=other===e?10:0;other.hold=0}
+          Object.assign(e,{clock:0,carrying:false,sector:null,chewUntil:null});
+          player.position.set(stage.center,0,38);
+          const hardware=solids.filter(s=>s.position.x>stage.center-48 && s.position.x<stage.center-15 &&
+            s.position.z>8 && s.position.z<37);
+          const bounds=new THREE.Box3(),part=new THREE.Box3(),overlap=new THREE.Box3(),size=new THREE.Vector3();
+          for(let frame=0;frame<360;frame++){
+            if(approach){player.position.copy(root.position);player.position.z+=1.3}
+            computer.tick(.05,true,false);root.updateWorldMatrix(true,true);
+            let collision;
+            rig.traverseVisible(mesh=>{
+              if(!mesh.isMesh || mesh.name==='disk-bite-fragment')return;
+              if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+              part.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+              for(const solid of hardware){
+                bounds.setFromCenterAndSize(solid.position,solid.scale);
+                overlap.copy(part).intersect(bounds).getSize(size);
+                if(Math.min(size.x,size.y,size.z)>.01)collision={part:mesh.name,solid:solid.name,time:e.clock};
+              }
+            });
+            if(collision)return collision;
+          }
+          return null;
+        },
         mealFrames(){
           this.at(-34,22);window.cracks=0;
           const bites={virus:3,wiper:3,cipher:3,rootkit:6,logger:20};
@@ -322,7 +351,7 @@ const {chromium}=require('playwright');
               return {id:e.id,smile,jaw:jaw.visible,angle:jaw.rotation.x,fragment:piece.visible,size:piece.scale.x,sector:e.sector,cracks:window.cracks,gripGap};
             });
           };
-          return [frame(.125),frame(.25),frame(9.5),frame(.25)];
+          return [frame(.125),frame(.30),frame(9.45),frame(.25)];
         },
         pauseTime(){const before=stage.board.clock;computer.tick(10,false,true);return stage.board.clock-before},
         bolt(id){
@@ -616,7 +645,8 @@ const {chromium}=require('playwright');
     assert.equal(start.length,5);
     assert.ok(last.find(e=>e.id==='cipher').smile>.1);
     assert.equal(swallowed.find(e=>e.id==='cipher').smile,0);
-    assert.ok(start.find(e=>e.id==='cipher').gripGap<.001,'both claws reach the stolen sector at contact');
+    assert.ok(start.find(e=>e.id==='cipher').gripGap>1,'the fragment breaks off the platter first');
+    assert.ok(bite.find(e=>e.id==='cipher').gripGap<.001,'the fragment reaches the claws at the rim');
     assert.ok(last.find(e=>e.id==='cipher').gripGap>.1,'the loose sector travels from the claws to the jaw');
     start.forEach((a,i)=>{
       assert.ok(a.jaw && a.fragment && last[i].fragment,a.id);
@@ -659,6 +689,9 @@ const {chromium}=require('playwright');
       if(id!=='miner')assert.ok(close[id].facing>.95,id+' turns to face the player');
     }
     assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,concealed:true,protected:10});
+    for(const [damage,approach] of [[0,false],[50,true]]){
+      assert.equal(await page.evaluate(([d,p])=>boardTest.cipherRoute(d,p),[damage,approach]),null);
+    }
     await page.reload();await page.locator('#play').click();await page.evaluate(()=>boardTest.go());
     assert.equal(await page.evaluate(()=>boardTest.collisionRoutes()),null);
     const contacts=await page.evaluate(()=>boardTest.playerContacts());
