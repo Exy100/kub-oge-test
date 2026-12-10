@@ -19,6 +19,7 @@ const {chromium}=require('playwright');
       requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27');
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
+        if(this.src.endsWith('/locker-whoosh.wav')){window.lockerSounds.push(this.playbackRate);window.lockerClip=this}
         if(this.src.endsWith('/cipher-claw.wav')){window.clawSounds++;window.clawClip=this}
         if(this.src.endsWith('/virus-laser-chirp.wav')){window.scanShots++;window.scanClip=this}
         if(this.src.endsWith('/hdd-shear.wav')){window.cracks++;window.crackClip=this}
@@ -29,7 +30,7 @@ const {chromium}=require('playwright');
         }
         return play.call(this);
       };
-      window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
+      window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
     });
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
       window.boardTest={
@@ -189,10 +190,10 @@ const {chromium}=require('playwright');
             // Start facing away. The guard stands still, so it also exercises the exact boundary.
             if(enemy.id!=='miner')root.rotation.y=Math.PI;
             for(let f=0;f<19;f++){
-              player.position.copy(root.position);player.position.z+=enemy.id==='cpu-guard'?4:3.85;
+              player.position.copy(root.position);player.position.z+=enemy.id.endsWith('-north')?-3.85:enemy.id==='cpu-guard'?4:3.85;
               computer.tick(.035,true,false);
             }
-            result[enemy.id]={hp:hp(),facing:Math.cos(root.rotation.y)};
+            result[enemy.id]={hp:hp(),facing:Math.cos(root.rotation.y)*(enemy.id.endsWith('-north')?-1:1)};
           }
           return result;
         },
@@ -227,6 +228,24 @@ const {chromium}=require('playwright');
           e.clock=4.98;computer.tick(.04,true,false);
           return computer.shoveVelocity(.35);
         },
+        lockerAttack(id,reduced){
+          const state=stage.board,enemy=state.enemies.find(e=>e.id===id);
+          for(const e of state.enemies){e.hp=e===enemy?10:0;e.hold=0}
+          state.crabTime=-100;enemy.clock=1;
+          const root=island.getObjectByName('board-'+id);
+          const arms=root.getObjectByName('locker-arms').parent,foot=root.getObjectByName('locker-boots');
+          const feet=()=>foot.getWorldPosition(new THREE.Vector3());
+          const tick=dt=>computer.tick(dt,true,reduced);
+          player.position.set(stage.center,0,38);tick(2);enemy.clock=1;playerReturn.reset();
+          player.position.copy(root.position);player.position.z+=id==='locker'?2.8:-2.8;
+          tick(.01);window.lockerSounds=[];
+          const start=feet();tick(.29);const back=arms.position.z;
+          tick(.03);const soundsAtRelease=window.lockerSounds.slice();
+          tick(.14);const forward=arms.position.z,planted=start.distanceTo(feet())<.001;
+          tick(.30);const settled=Math.abs(arms.position.z)<.001;
+          enemy.clock=4.97;tick(.06);
+          return {back,forward,planted,settled,soundsAtRelease,sounds:window.lockerSounds.slice(),pushed:!!computer.shoveVelocity(.05)};
+        },
         cipherAttack(){
           const state=stage.board,e=state.enemies.find(enemy=>enemy.id==='cipher');
           for(const enemy of state.enemies){enemy.hp=enemy===e?10:0;enemy.hold=0}
@@ -243,14 +262,16 @@ const {chromium}=require('playwright');
           tick(.21);tick(.22);
           return {raised,focused:focus>.95,hp:hp(),sounds:window.clawSounds};
         },
-        virusScan(){
-          const root=island.getObjectByName('board-virus'),ribbon=island.getObjectByName('virus-scan-ribbon');
+        virusScan(suffix=''){
+          const root=island.getObjectByName('board-virus'+suffix),ribbon=island.getObjectByName('virus-scan-ribbon'+suffix);
           const slit=root.getObjectByName('virus-reader-slit'),muzzle=root.getObjectByName('virus-beam-origin');
-          const e=stage.board.enemies.find(e=>e.id==='virus');
-          playerReturn.reset();e.hold=0;e.hp=10;
+          const e=stage.board.enemies.find(e=>e.id==='virus'+suffix);
+          stage.board.crabReach=null;stage.board.crabTime=-100;
+          for(const other of stage.board.enemies)other.hp=other===e?10:0;
+          playerReturn.reset();e.hold=0;
           player.position.set(stage.center,0,38);
           for(let n=0;n<60;n++)computer.tick(.1,true,false);
-          e.clock=10.05;computer.tick(0,true,false);
+          Object.assign(e,{clock:10.05,carrying:false,chewUntil:null,sector:null});computer.tick(0,true,false);
           player.position.copy(root.position);player.position.z+=5;
           const stability=()=>Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
           const shotsBefore=window.scanShots;
@@ -305,16 +326,16 @@ const {chromium}=require('playwright');
             walk:started.every((row,i)=>row[0]!==walked[i][0]),chew:started.every((row,i)=>row.at(-2)!==walked[i].at(-2)),
             reduced:legs.every(group=>group.every(foot=>foot.rotation.x===0)) && reduced.every(row=>row.at(-2)===.14)};
         },
-        cipherRoute(damage,approach){
-          const state=stage.board,e=state.enemies.find(e=>e.id==='cipher');
-          const root=island.getObjectByName('board-cipher'),rig=root.getObjectByName('raider-chassis').parent;
+        hddRoute(id,damage,approach){
+          const state=stage.board,e=state.enemies.find(e=>e.id===id);
+          const root=island.getObjectByName('board-'+id),rig=root.getObjectByName('raider-chassis').parent;
           state.crabReach=null;state.crabTime=-100;state.fixed=[];
           state.lostSectors=Array.from({length:damage},(_,i)=>i);state.sectors=72-damage;
           for(const other of state.enemies){other.hp=other===e?10:0;other.hold=0}
           Object.assign(e,{clock:0,carrying:false,sector:null,chewUntil:null});
           player.position.set(stage.center,0,38);
           const hardware=solids.filter(s=>s.position.x>stage.center-48 && s.position.x<stage.center-15 &&
-            s.position.z>8 && s.position.z<37);
+            s.position.z>-7 && s.position.z<37);
           const bounds=new THREE.Box3(),part=new THREE.Box3(),overlap=new THREE.Box3(),size=new THREE.Vector3();
           for(let frame=0;frame<360;frame++){
             if(approach){player.position.copy(root.position);player.position.z+=1.3}
@@ -680,8 +701,18 @@ const {chromium}=require('playwright');
     assert.deepEqual(scan,{warned:true,attached:true,shots:1,hp:9,flat:true});
     await page.waitForFunction(()=>window.scanClip?.currentTime>0 && Math.abs(scanClip.duration-.18)<.001,null,{polling:40});
     if(process.env.VIRUS_SCAN_PHOTO)fs.writeFileSync(process.env.VIRUS_SCAN_PHOTO,Buffer.from(photo.split(',')[1],'base64'));
+    const {photo:northPhoto,...northScan}=await page.evaluate(()=>boardTest.virusScan('-north'));
+    assert.deepEqual(northScan,{warned:true,attached:true,shots:1,hp:9,flat:true});
     assert.deepEqual(await page.evaluate(()=>boardTest.cipherAttack()),{raised:true,focused:true,hp:9,sounds:1});
     await page.waitForFunction(()=>window.clawClip?.duration>.30 && clawClip.currentTime>0,null,{polling:50});
+    for(const id of ['locker','locker-north']){
+      for(const reduced of [false,true]){
+        const pose=await page.evaluate(([id,r])=>boardTest.lockerAttack(id,r),[id,reduced]);
+        assert.ok(pose.back<0 && pose.forward>(reduced?.04:.22) && pose.planted && pose.settled && pose.pushed,JSON.stringify(pose));
+        assert.deepEqual(pose.soundsAtRelease,[1]);assert.deepEqual(pose.sounds,[1,.74]);
+      }
+    }
+    await page.waitForFunction(()=>Math.abs(window.lockerClip?.duration-.33)<.001,null,{polling:50});
     const close=await page.evaluate(()=>boardTest.closeDefense());
     for(const [id] of threats){
       assert.equal(close[id].hp,9,id+' damages player stability in the four-cell radius');
@@ -689,8 +720,8 @@ const {chromium}=require('playwright');
       if(id!=='miner')assert.ok(close[id].facing>.95,id+' turns to face the player');
     }
     assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,concealed:true,protected:10});
-    for(const [damage,approach] of [[0,false],[50,true]]){
-      assert.equal(await page.evaluate(([d,p])=>boardTest.cipherRoute(d,p),[damage,approach]),null);
+    for(const scenario of [['cipher',0,false],['cipher',50,true],['virus-north',0,false],['virus-north',50,true]]){
+      assert.equal(await page.evaluate(args=>boardTest.hddRoute(...args),scenario),null);
     }
     await page.reload();await page.locator('#play').click();await page.evaluate(()=>boardTest.go());
     assert.equal(await page.evaluate(()=>boardTest.collisionRoutes()),null);

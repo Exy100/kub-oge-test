@@ -4,7 +4,7 @@ import * as T from '../vendor/three.module.js';
 import {PLAYER_HEIGHT,PLAYER_RADIUS} from '../physics.js';
 
 const RANGE=8, WINDUP=.90, FLASH=.32, PERIOD=3;
-export function createVirusScan(parent,scanner,solids,onHit,onFire){
+export function createVirusScan(parent,scanner,solids,onHit,onFire,suffix=''){
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{power:{value:0},phase:{value:0}},
     vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -22,9 +22,9 @@ export function createVirusScan(parent,scanner,solids,onHit,onFire){
         #include <colorspace_fragment>
       }`});
   const ribbon=new T.Mesh(new T.BoxGeometry(1,1,1),material);
-  ribbon.name='virus-scan-ribbon';ribbon.visible=false;ribbon.renderOrder=2;parent.add(ribbon);
+  ribbon.name='virus-scan-ribbon'+suffix;ribbon.visible=false;ribbon.renderOrder=2;parent.add(ribbon);
   const glints=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xe2ff97,transparent:true,depthWrite:false}),5);
-  glints.name='virus-scan-contact';glints.visible=false;glints.frustumCulled=false;parent.add(glints);
+  glints.name='virus-scan-contact'+suffix;glints.visible=false;glints.frustumCulled=false;parent.add(glints);
   const contact=new T.Vector3(),spark=new T.Object3D();
   const aim=new T.Vector3(),origin=new T.Vector3(),dir=new T.Vector3(),point=new T.Vector3();
   const ray=new T.Ray(),bounds=new T.Box3(),half=new T.Vector3();
