@@ -1,6 +1,7 @@
 import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js?v=2';
 
+import {cipherLampMaterial} from './cipher-lamps.js';
 import {cipherPaint,cipherArmor,cipherLock,cipherPalm,cipherFinger} from './cipher-shell.js';
 
 const iron=0x34434a,rubber=0x242c32,nickel=0xb3bcba,copper=0xb98149,ivory=0xf0e6c6;
@@ -53,6 +54,9 @@ export function diskRaiderWorkshop(reflections){
   const enamelCipher=load('cipher-enamel.webp'),finishCipher=load('cipher-finish.webp');
   enamelCipher.colorSpace=T.SRGBColorSpace;
   for(const map of [enamelCipher,finishCipher]){map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(1.5,2);map.anisotropy=4}
+  const lampOptics=load('cipher-lamp.webp');
+  lampOptics.anisotropy=4;
+  const lensGeometry=new T.PlaneGeometry(.46,.20);
   const coatedColors=new Set(Object.values(cipherPaint));
   // Red stores the brushed relief, green stores the local roughness.
   const cipherFinish=new T.MeshPhysicalMaterial({vertexColors:true,map:enamelCipher,
@@ -102,6 +106,7 @@ export function diskRaiderWorkshop(reflections){
       return paintedPart(parent,name,virusFinish,paint,(points,hex)=>virusPanelUV(points,hex,name));
     }
     let scanner,copyCard;
+    const lamps=[];
     const torso=pivot(body,'raider-chassis',0,crab?.56:.69,0);
     part(torso,'raider-armor',kit=>{
       const {block}=kit;
@@ -207,7 +212,13 @@ export function diskRaiderWorkshop(reflections){
       for(const side of [-1,1]){
         const slit=pivot(torso,'cipher-amber-inset',side*.52,.38,.41);
         slit.rotation.set(-.58,side*.52,side*.45);
-        paintedPart(slit,'cipher-shell-light',inlay,({block})=>block(0,0,0,.22,.044,.026,0xffbd45,.01));
+        part(slit,'cipher-lamp-housing',({block})=>{
+          block(0,0,0,.328,.103,.046,rubber,.016);
+          block(0,0,.017,.309,.083,.026,0x956329,.012);
+        });
+        const lens=new T.Mesh(lensGeometry,cipherLampMaterial(lampOptics,side));
+        lens.name='cipher-shell-light';lens.position.z=.033;slit.add(lens);
+        lamps.push(lens.material);
       }
     }
     for(const s of [-1,1]){
@@ -300,6 +311,7 @@ export function diskRaiderWorkshop(reflections){
     });
     parcel.visible=false;jaw.visible=false;
     function pose(stride,walking,time,age,reduced){
+      for(const lamp of lamps)lamp.uniforms.time.value=reduced?0:time;
       const chewing=age!=null,beat=reduced || !chewing?0:(1-Math.cos(age*(crab?10:id==='wiper'?14:12)))*.5;
       const prep=!reduced && !chewing && (crab || id==='virus' || id==='wiper') && time%18<3?T.MathUtils.smoothstep(time%18,2.25,2.96):0;
       const dip=chewing && !reduced?Math.max(0,1-age/.42):prep;

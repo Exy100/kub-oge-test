@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.js';
-import {diskRaiderWorkshop} from './disk-raiders.js?v=4';
+import {diskRaiderWorkshop} from './disk-raiders.js?v=5';
 import {createWormBuilder} from './network-worm.js';
 import {buildMinerSnail} from './miner-snail.js?v=5';
 import {createResonanceLock} from './resonance-lock.js';

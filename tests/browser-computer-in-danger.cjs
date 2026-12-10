@@ -178,10 +178,15 @@ const {chromium}=require('playwright');
             return mapped && finish.map.image?.width===(i===0?1024:256) && armor.geometry.attributes.uv.count===armor.geometry.attributes.position.count &&
               mask.material.map.image?.width===1024;
           });
+          const lights=roots[ids.indexOf('cipher')].getObjectsByProperty('name','cipher-shell-light');
+          const optics=lights.map(l=>l.material.uniforms);
+          const lampClock=optics[0].time.value;
           const started=pose();computer.tick(.13,true,false);const walked=pose();
+          const lit=optics.length===2 && optics[0].side.value===-optics[1].side.value &&
+            optics.every(u=>u.optics.value.image?.width===384 && u.time.value>lampClock);
           enemies.forEach(e=>e.hold=1);computer.tick(.25,true,false);const held=pose();
           computer.tick(.1,true,true);const reduced=pose();
-          return {ready,legs:legs.map(group=>group.length),held:JSON.stringify(held)===JSON.stringify(walked),
+          return {ready,lamps:lit && optics.every(u=>u.time.value===0),legs:legs.map(group=>group.length),held:JSON.stringify(held)===JSON.stringify(walked),
             walk:started.every((row,i)=>row[0]!==walked[i][0]),chew:started.every((row,i)=>row.at(-2)!==walked[i].at(-2)),
             reduced:legs.every(group=>group.every(foot=>foot.rotation.x===0)) && reduced.every(row=>row.at(-2)===.14)};
         },
@@ -518,7 +523,7 @@ const {chromium}=require('playwright');
     assert.equal((await cooling(false,false)).angle,running.angle);
     assert.notEqual((await cooling(true,false)).angle,running.angle);
     assert.deepEqual(await page.evaluate(()=>boardTest.raiderMotion()),
-      {ready:true,legs:[2,2,6,2,2],held:true,walk:true,chew:true,reduced:true});
+      {ready:true,lamps:true,legs:[2,2,6,2,2],held:true,walk:true,chew:true,reduced:true});
     const {photo,...scan}=await page.evaluate(()=>boardTest.virusScan());
     assert.deepEqual(scan,{warned:true,attached:true,hp:9,flat:true});
     if(process.env.VIRUS_SCAN_PHOTO)fs.writeFileSync(process.env.VIRUS_SCAN_PHOTO,Buffer.from(photo.split(',')[1],'base64'));
