@@ -9,7 +9,7 @@ import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 import {createCoolerSound} from '../audio/cooler-sound.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=20';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=21';
 import {boardCreatures} from '../world/board-creatures.js?v=16';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=6';
 import {minerFinish} from '../world/miner-finish.js?v=2';

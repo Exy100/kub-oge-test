@@ -118,6 +118,7 @@ export function buildBoardFloor(island,center,nodes){
     }
     c.restore();
   }
+  fillUnusedLaminate(canvas,c,width,depth,line,via);
   // Service-side copper artwork sits under the footpaths, with the open end facing the terminal.
   function servicePrint(x,z,motif){
     c.save();c.translate(x,z);
@@ -279,6 +280,60 @@ export function buildBoardFloor(island,center,nodes){
     tiles.setColorAt(index++,tint);
   }
   island.add(tiles);
+}
+
+// Fit secondary circuits into the negative space of the actual copper artwork.
+function fillUnusedLaminate(canvas,c,width,depth,line,via){
+  const samples=4,mask=document.createElement('canvas');
+  mask.width=width*samples;mask.height=depth*samples;
+  const ctx=mask.getContext('2d');
+  ctx.drawImage(canvas,0,0,mask.width,mask.height);
+  const pixels=ctx.getImageData(0,0,mask.width,mask.height).data;
+  const stride=mask.width,used=new Uint8Array(stride*mask.height);
+  for(let i=0;i<used.length;i++){
+    const r=pixels[4*i],g=pixels[4*i+1],b=pixels[4*i+2];
+    used[i]=Number(r>48 || g>98 || b>84);
+  }
+
+  function fits(x,y,w,h){
+    if(x+w>stride || y+h>mask.height)return false;
+    for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)if(used[j*stride+i])return false;
+    return true;
+  }
+  // Sizes are in quarter cells. Try substantial runs first, then small footprints in leftover slivers.
+  for(const [long,short] of [[28,10],[16,7],[8,5]]){
+    for(let y=0;y<=mask.height-short;y+=2)for(let x=(y%4)/2;x<=stride-short;x+=2){
+      const seed=(Math.imul(x+1,73856093)^Math.imul(y+1,19349663))>>>0;
+      let vertical=!!(seed&4);
+      let w=vertical?short:long,h=vertical?long:short;
+      if(!fits(x,y,w,h)){
+        vertical=!vertical;[w,h]=[h,w];
+        if(!fits(x,y,w,h))continue;
+      }
+      for(let j=y;j<y+h;j++)used.fill(1,j*stride+x,j*stride+x+w);
+      c.save();
+      c.translate((x+(vertical?w:0))/samples-width/2,y/samples-depth/2);
+      if(vertical)c.rotate(Math.PI/2);
+      const length=long/samples,height=short/samples;
+      if(long===8){
+        // A pair of silver-ended lands with a short trace out to a probe pad.
+        line([[.28,.70],[.76,.70],[1.04,.42],[1.64,.42]],'#719482',.13);
+        c.fillStyle='#a79572';c.fillRect(.22,.47,.30,.43);
+        via(1.62,.42,.16);
+      }else{
+        const lanes=long===28?4:3,pitch=(height-.70)/(lanes+1);
+        for(let pin=0;pin<lanes;pin++){
+          const z=.27+pin*pitch,start=.25+pin*.13,bend=length*(.25+.07*(seed%4))+pin*.09;
+          const jog=height*.24,end=length-.30-pin*.18;
+          line([[start,z],[bend,z],[bend+jog,z+jog],[end,z+jog]],
+            pin===0 && seed%3===0?'#b19a72':pin%2?'#608a74':'#487e6d',pin===0?.16:.12);
+          c.fillStyle=pin%2?'#899c81':'#b19a72';c.fillRect(start-.08,z-.095,.26,.19);
+          via(end,z+jog,.125);
+        }
+      }
+      c.restore();
+    }
+  }
 }
 
 function surfaceTexture(file,fallback){
