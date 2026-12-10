@@ -304,8 +304,8 @@ const {chromium}=require('playwright');
     `}));
     await page.goto('http://127.0.0.1:8592/game.html');await page.locator('#play').click();
     await page.evaluate(()=>{boardTest.go();boardTest.at(0,36)});
-    await page.waitForFunction(()=>boardTest.atlasReady());
-    await page.waitForFunction(()=>boardTest.guardianFinishReady());
+    // The game clock is frozen above; texture decoding finishes independently of frames.
+    await page.waitForFunction(()=>boardTest.atlasReady() && boardTest.guardianFinishReady(),null,{polling:50});
     assert.equal(await page.evaluate(()=>boardTest.pauseTime()),0);
     const {serviceTasks}=await import('../quests/board-service-tasks.js');
     const {nodes,threats}=await import('../quests/board-defense.js');
