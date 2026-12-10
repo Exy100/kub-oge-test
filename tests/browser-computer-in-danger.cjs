@@ -368,6 +368,30 @@ const {chromium}=require('playwright');
           }
           return null;
         },
+        wiperArmClearance(){
+          const e=stage.board.enemies.find(e=>e.id==='wiper'),root=island.getObjectByName('board-wiper');
+          const torso=root.getObjectByName('raider-chassis'),chest=root.getObjectByName('raider-armor');
+          const arms=root.getObjectsByProperty('name','raider-grip'),bounds=new THREE.Box3(),matrix=new THREE.Matrix4();
+          chest.geometry.computeBoundingBox();
+          const halfWidth=chest.geometry.boundingBox.max.x;
+          const shells=arms.flatMap((arm,i)=>['wiper-shoulder','wiper-forearm'].map(name=>{
+            const mesh=arm.getObjectByName(name);mesh.geometry.computeBoundingBox();return {mesh,side:i?1:-1};
+          }));
+          Object.assign(e,{clock:1.5,hp:10,hold:0,carrying:false,sector:null,chewUntil:null});
+          stage.board.crabReach=null;stage.board.crabTime=-100;
+          stage.board.sectors=72;stage.board.lostSectors=[];stage.board.fixed=[];
+          player.position.set(stage.center,0,38);
+          let gap=Infinity;
+          for(let i=0;i<90;i++){
+            computer.tick(1/30,true,false);root.updateWorldMatrix(true,true);
+            for(const {mesh,side} of shells){
+              matrix.copy(torso.matrixWorld).invert().multiply(mesh.matrixWorld);
+              bounds.copy(mesh.geometry.boundingBox).applyMatrix4(matrix);
+              gap=Math.min(gap,(side>0?bounds.min.x:-bounds.max.x)-halfWidth);
+            }
+          }
+          return gap;
+        },
         mealFrames(){
           this.at(-34,22);window.cracks=0;
           const bites={virus:3,wiper:3,cipher:3,rootkit:6,logger:20};
@@ -684,7 +708,7 @@ const {chromium}=require('playwright');
     assert.ok(bite.find(e=>e.id==='cipher').gripGap<.001,'the fragment reaches the claws at the rim');
     assert.ok(last.find(e=>e.id==='cipher').gripGap>.1,'the loose sector travels from the claws to the jaw');
     const pressFrames=[start,bite,last].map(f=>f.find(e=>e.id==='wiper'));
-    assert.ok(pressFrames[0].piston<pressFrames[1].piston && pressFrames[2].piston-pressFrames[0].piston>.25);
+    assert.ok(pressFrames[0].piston<pressFrames[1].piston && pressFrames[2].piston-pressFrames[0].piston>.25,JSON.stringify(pressFrames));
     assert.ok(pressFrames[1].gripGap<.001,'the Wiper catches its sector at the scraper teeth');
     start.forEach((a,i)=>{
       assert.ok(a.jaw && a.fragment && last[i].fragment,a.id);
@@ -737,6 +761,8 @@ const {chromium}=require('playwright');
       if(id!=='miner')assert.ok(close[id].facing>.95,id+' turns to face the player');
     }
     assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,concealed:true,protected:10});
+    const clearance=await page.evaluate(()=>boardTest.wiperArmClearance());
+    assert.ok(clearance>.025,'visible clearance between chest and arm panels: '+clearance);
     for(const scenario of [['cipher',0,false],['cipher',50,true],['virus-north',0,false],['virus-north',50,true],['wiper',0,false],['wiper',50,true]]){
       assert.equal(await page.evaluate(args=>boardTest.hddRoute(...args),scenario),null);
     }

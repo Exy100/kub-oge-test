@@ -1,6 +1,6 @@
 import {buildBootLocker} from './boot-locker.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {diskRaiderWorkshop} from './disk-raiders.js?v=10';
+import {diskRaiderWorkshop} from './disk-raiders.js?v=11';
 import {createWormBuilder} from './network-worm.js';
 import {buildMinerSnail} from './miner-snail.js?v=6';
 import {createResonanceLock} from './resonance-lock.js';

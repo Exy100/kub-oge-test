@@ -12,7 +12,7 @@ import {createCoolerSound} from '../audio/cooler-sound.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=25';
-import {boardCreatures} from '../world/board-creatures.js?v=23';
+import {boardCreatures} from '../world/board-creatures.js?v=24';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=6';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -20,7 +20,7 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js?v=29';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {DISK_CHEW_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=19';
+import {DISK_CHEW_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=20';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,solids,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
@@ -486,7 +486,10 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
             const alongZ=slide.matrixWorld.elements[6];
             if(alongZ>.65){
               const contact=e.carrying?1-T.MathUtils.smoothstep(age,.04,.22):T.MathUtils.smoothstep(phase%18,2.80,2.99);
-              slide.position.y-=T.MathUtils.clamp((tip.z-art.drive.frontRimZ()-.009)/alongZ,0,.31)*contact;
+              const clearance=.014+(e.carrying?.12*T.MathUtils.smoothstep(age,0,.10):0);
+              const gap=(tip.z-art.drive.frontRimZ()-clearance)/alongZ;
+              const travel=gap<0?Math.max(-.44,gap):Math.min(.31,gap)*contact;
+              slide.userData.setTravel(slide.position.y-travel);
             }
           }
           a.raiderPosed=true;

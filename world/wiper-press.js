@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js?v=2';
 
-const enamel=0xd4d3cf,shadow=0x50585d,graphite=0x31383d,lip=0xe5e3da,brass=0xbb873f;
+const enamel=0xaaa6b2,shadow=0x54555f,graphite=0x303039,lip=0xc2bdc8,brass=0xc39239;
 
 // Fit the grain to each manufactured face, including the cutting bevels.
 function panelUV(points){
@@ -13,19 +13,23 @@ function panelUV(points){
   const uv=points.map(([x,y,z])=>[side?z:x,top?-z:y]);
   const u=uv.map(p=>p[0]),v=uv.map(p=>p[1]);
   const left=Math.min(...u),bottom=Math.min(...v);
-  const width=Math.max(.05,Math.max(...u)-left),height=Math.max(.05,Math.max(...v)-bottom);
-  return uv.map(([x,y])=>[.003+.994*(x-left)/width,.003+.994*(y-bottom)/height]);
+  const width=Math.max(...u)-left,height=Math.max(...v)-bottom;
+  const span=Math.max(.26,width,height);
+  return uv.map(([x,y])=>[.5+.994*(x-left-width/2)/span,.5+.994*(y-bottom-height/2)/span]);
 }
 
 export function wiperWorkshop(load,reflections){
   function finish(name,depth){
-    const map=load('wiper-'+name+'.webp'),packed=load('wiper-'+name+'-finish.webp');
+    const version=name==='enamel'?'?v=2':'';
+    const map=load('wiper-'+name+'.webp'+version),packed=load('wiper-'+name+'-finish.webp'+version);
     map.colorSpace=T.SRGBColorSpace;map.anisotropy=packed.anisotropy=4;
     return new T.MeshStandardMaterial({vertexColors:true,map,bumpMap:packed,bumpScale:depth,
       roughnessMap:packed,metalnessMap:packed,metalness:1,roughness:1,envMap:reflections,envMapIntensity:.78});
   }
   const coating=finish('enamel',.003),steel=finish('ground-steel',.002);
   const part=(parent,name,paint)=>paintedPart(parent,name,coating,paint,panelUV);
+  const gauntlet=coating.clone();
+  gauntlet.roughness=.76;gauntlet.metalness=.82;
   const barrel=new T.CylinderGeometry(1,1,1,12);
   const alloy=color=>new T.MeshStandardMaterial({color,metalness:.76,roughness:.27,envMap:reflections});
   const dark=alloy(graphite),rodFinish=alloy(0xe0af62),collar=alloy(0xa4b1b3);
@@ -33,59 +37,140 @@ export function wiperWorkshop(load,reflections){
     const m=new T.Mesh(barrel,material);m.name=name;m.scale.set(r,h,r);
     m.position.set(x,y,z);parent.add(m);return m;
   }
-  function chest(kit,plate){
-    const {block}=kit;
-    plate(kit,[[-.52,.41],[.52,.41],[.59,.20],[.43,-.19],[.23,-.27],[-.25,-.27],[-.51,-.12],[-.59,.17]],-.32,.35,enamel,lip);
-    block(0,-.28,0,.69,.22,.51,graphite,.045);
-    for(let j=0;j<3;j++)block(.12+j*.082,.08,.36,.045,.18,.015,brass,.004,-.53);
-    block(-.30,.13,.36,.18,.11,.018,graphite,.01);
-    for(let j=0;j<3;j++)block(-.29+j*.095,-.11,.357,.057,.046,.019,shadow,.009);
-    block(0,-.21,.311,.50,.085,.12,shadow,.020);
-    for(const side of [-1,1]){
-      block(side*.44,.23,.359,.047,.047,.017,shadow,.009);
-      block(side*.42,-.09,.355,.05,.05,.023,shadow,.008);
+  // Cross-sections of the folded castings. Each row gives height, half-width,
+  // half-depth and the fore/aft offset; the bevels change the actual silhouette.
+  function casting({band,face},rows,color,bevelColor=color){
+    const rings=rows.map(([y,w,d,z=0])=>{
+      const c=Math.min(w,d)*.32;
+      return [[w-c,d],[-w+c,d],[-w,d-c],[-w,-d+c],[-w+c,-d],[w-c,-d],[w,-d+c],[w,d-c]]
+        .map(([x,v])=>[x,y,z+v]);
+    });
+    for(let i=1;i<rings.length;i++)band(rings[i-1],rings[i],i===rings.length-1?bevelColor:color);
+    face(rings[0],color);face(rings.at(-1).slice().reverse(),bevelColor);
+  }
+  function axle(parent,x,y,z,r,length){
+    const pin=cylinder(parent,'wiper-pivot',x,y,z,r,length,dark);
+    pin.rotation.z=Math.PI/2;
+    for(const s of [-1,1]){
+      cylinder(parent,'wiper-hub',x+s*length*.5,y,z,r*.72,.022,collar).rotation.z=Math.PI/2;
     }
-    for(let j=0;j<4;j++)block(-.21+j*.14,.18,-.33,.075,.23,.032,graphite,.007);
+  }
+  function chest(kit){
+    const {block}=kit;
+    casting(kit,[[-.13,.30,.20],[-.045,.415,.244],[.205,.47,.286],[.295,.36,.218,-.02]],enamel,lip);
+    // Two recessed service ports and a four-stripe stencil on the breastplate.
+    const front=y=>.244+(y+.045)*(.286-.244)/.25+.002;
+    for(const y of [.075,.129]){
+      const slot=[[-.287,y],[-.144,y],[-.144,y+.026],[-.287,y+.026]];
+      kit.face(slot.map(([u,v])=>[u,v,front(v)]),graphite);
+    }
+    for(let i=0;i<4;i++){
+      const x=.024+i*.071;
+      kit.face([[x,-.01],[x+.038,-.01],[x+.113,.106],[x+.075,.106]].map(([u,v])=>[u,v,front(v)]),brass);
+    }
+    for(const s of [-1,1])block(s*.342,.15,.278,.025,.025,.013,shadow,.003);
+    block(0,-.156,-.015,.45,.14,.345,graphite,.030);
+    for(let i=0;i<2;i++)block(0,-.119-i*.059,.154,.354,.022,.048,shadow,.005);
+    casting(kit,[[-.40,.17,.126],[-.32,.302,.20],[-.242,.29,.19],[-.213,.24,.15]],shadow);
+    for(const s of [-1,1])block(s*.202,-.268,.12,.132,.108,.17,enamel,.018,-s*.15);
+    kit.face([[-.156,-.237,.194],[-.089,-.357,.172],[.087,-.357,.172],[.151,-.237,.194]],enamel);
+    block(0,.32,-.015,.240,.15,.22,graphite,.026);
+    for(const s of [-1,1])block(s*.353,.245,-.005,.179,.189,.205,shadow,.032);
+    for(let i=0;i<4;i++)block(-.18+i*.114,.15,-.283,.065,.097,.019,shadow,.009);
+  }
+  function helmet(kit){
+    casting(kit,[[-.136,.182,.143],[-.103,.232,.196],[.068,.242,.202],[.145,.174,.151,-.025]],enamel,lip);
+    kit.block(0,-.023,.202,.377,.142,.049,graphite,.014);
+    kit.block(0,.060,.202,.402,.035,.069,shadow,.009);
+    for(const s of [-1,1])kit.block(s*.238,-.028,-.006,.028,.105,.165,shadow,.013);
+  }
+  function visor(head){
+    const lens=new T.Mesh(new T.BoxGeometry(.289,.041,.010),new T.MeshStandardMaterial({
+      color:0x77cfea,emissive:0x43afdf,emissiveIntensity:.92,roughness:.26,metalness:.16,envMap:reflections
+    }));
+    lens.name='wiper-visor';lens.position.set(0,-.021,.231);head.add(lens);
+    axle(head,0,-.022,-.003,.102,.493);
+  }
+  function leg(foot,s){
+    const knee=new T.Group();knee.name='wiper-knee';foot.add(knee);knee.position.set(s*.055,-.355,.004);
+    part(foot,'wiper-thigh',kit=>{
+      casting(kit,[[-.33,.097,.102,.004],[-.27,.148,.145],[-.076,.159,.135,-.014],[-.025,.112,.104,-.019]],enamel);
+      kit.block(0,-.18,-.030,.18,.34,.19,graphite,.031);
+      kit.block(s*.126,-.21,.059,.033,.115,.084,shadow,.009,-s*.09);
+    });
+    axle(foot,0,-.009,0,.109,.251);
+    axle(knee,0,0,0,.102,.274);
+    part(knee,'wiper-kneecap',kit=>{
+      casting(kit,[[-.077,.081,.062,.095],[-.031,.121,.093,.103],[.057,.132,.095,.101],[.098,.093,.075,.092]],shadow);
+    });
+    part(knee,'raider-boot',kit=>{
+      const {block}=kit;
+      block(0,-.143,-.025,.148,.328,.170,graphite,.030);
+      casting(kit,[[-.372,.091,.097,-.013],[-.286,.120,.127,-.012],[-.134,.150,.150,.018],[-.075,.107,.100,.020]],enamel);
+      block(0,-.371,0,.135,.121,.152,graphite,.021);
+      casting(kit,[[-.487,.173,.199,.074],[-.459,.187,.228,.079],[-.404,.18,.211,.070],[-.337,.135,.113,.022]],enamel);
+      block(0,-.488,.074,.329,.025,.374,shadow,.008);
+    });
+    return knee;
   }
   function armRig(arm,side,plate){
     const toolSide=side===-1;
-    part(arm,'wiper-shoulder',({block})=>{
-      block(0,.18,0,.41,.56,.50,enamel,.075,-side*.055);
-      block(0,-.042,.014,.365,.15,.43,shadow,.035);
-      block(0,.43,-.01,.29,.06,.38,lip,.018);
-      for(const x of [-.12,.12])block(x,.16,.255,.036,.042,.014,graphite,.008);
+    part(arm,'wiper-shoulder',kit=>{
+      casting(kit,[[-.075,.132,.141],[-.043,.166,.181],[.225,.160,.177,-.013],[.312,.109,.127,-.032]],enamel,lip);
+      kit.block(side*.06,.04,.180,.041,.097,.014,graphite,.005);
+      kit.block(-side*.097,.197,.173,.020,.020,.014,shadow,.003);
     });
-    const carriage=new T.Group();carriage.name='wiper-crosshead';arm.add(carriage);
-    for(const x of [-.088,.088]){
-      cylinder(arm,'wiper-sleeve',x,-.096,.085,.068,.27,dark);
-      cylinder(arm,'wiper-seal',x,-.226,.085,.070,.044,collar);
-      // Fixed-length rods travel inside fixed sleeves; the crosshead carries both ends and the blade.
-      cylinder(carriage,'wiper-piston',x,.36,.085,.046,.72,rodFinish);
+    // The axle is bolted to the chassis. Its outboard bearing is concentric
+    // with the arm pivot, so the exposed connection stays seated throughout a cut.
+    const socket=arm.parent,mountX=arm.position.x,mountY=arm.position.y,mountZ=arm.position.z;
+    const length=Math.abs(mountX)-.365;
+    cylinder(socket,'wiper-shoulder-axle',mountX-side*length/2,mountY,mountZ,.090,length,dark).rotation.z=Math.PI/2;
+    for(const distance of [.415,.521,.636]){
+      const ring=cylinder(socket,'wiper-shoulder-flange',side*distance,mountY,mountZ,.112,.036,
+        distance===.521?dark:collar);
+      ring.rotation.z=Math.PI/2;
     }
-    part(carriage,'wiper-forearm',({block})=>{
-      block(0,-.06,.07,.33,.18,.32,shadow,.044);
-      block(0,-.145,.09,.37,.19,.35,enamel,.055);
+    axle(arm,0,0,0,.108,.300);
+    const carriage=new T.Group();carriage.name='wiper-crosshead';arm.add(carriage);
+    const rods=[],sealY=-.210;
+    for(const x of [-.078,.078]){
+      const z=x<0?.020:.076;
+      cylinder(arm,'wiper-sleeve',x,-.090,z,.061,.240,dark);
+      cylinder(arm,'wiper-seal',x,sealY,z,.063,.036,collar);
+      rods.push(cylinder(carriage,'wiper-piston',x,0,z,.044,1,x<0?rodFinish:collar));
+    }
+    // Render the exposed metal between the moving crosshead and the fixed seal.
+    // The hidden portion cannot poke out of the shoulder or flicker against the sleeve.
+    carriage.userData.setTravel=y=>{
+      carriage.position.y=y;
+      const exposed=sealY-y;
+      for(const rod of rods){rod.position.y=exposed/2;rod.scale.y=exposed}
+    };
+    paintedPart(carriage,'wiper-forearm',gauntlet,kit=>{
+      casting(kit,[[-.327,.118,.118,.076],[-.252,.168,.143,.08],[-.064,.169,.156,.063],[.023,.112,.115,.047]],0x9296a1,0xb8bbc0);
+      kit.block(side*.143,-.181,.003,.026,.135,.057,shadow,.008);
+      kit.block(0,-.309,.166,.152,.048,.046,graphite,.008);
+      kit.block(0,-.324,.065,.180,.089,.186,graphite,.016);
       if(!toolSide){
-        block(0,-.27,.11,.24,.20,.26,graphite,.034);
-        for(const x of [-.08,0,.08])block(x,-.34,.18,.061,.13,.12,shadow,.016);
-      }
-    });
-    if(toolSide)paintedPart(carriage,'wiper-scraper',steel,kit=>{
-      const {block}=kit;
-      plate(kit,[[-.36,-.49],[.35,-.49],[.30,-.19],[.20,-.12],[-.24,-.12]],.165,.279,0xc7cace,0xf0f1ed);
-      block(0,-.20,.29,.63,.08,.045,0x62676a,.014);
-      for(const x of [-.23,.23])block(x,-.20,.318,.055,.055,.026,0xc5c9c8,.009);
-      for(const x of [-.27,-.09,.09,.27]){
-        plate(kit,[[x-.073,-.46],[x-.062,-.61],[x+.052,-.61],[x+.072,-.46]],.17,.267,0xd4d8d7,0xf6f6ef);
+        kit.block(0,-.40,.077,.205,.145,.173,shadow,.029);
+        for(const x of [-.062,.001,.064])kit.block(x,-.480,.115,.050,.133,.082,graphite,.014);
+        kit.block(-.119,-.424,.181,.058,.134,.085,graphite,.018,-.43);
       }
     },panelUV);
+    if(toolSide){
+      axle(carriage,0,-.322,.091,.087,.259);
+      paintedPart(carriage,'wiper-scraper',steel,kit=>{
+        const {block}=kit;
+        block(0,-.421,.092,.165,.193,.135,shadow,.020);
+        plate(kit,[[-.402,-.723],[.351,-.723],[.266,-.504],[-.279,-.492]],.076,.166,0xb8b4bb,0xd1cfd1);
+        block(0,-.504,.164,.559,.09,.044,0x62606a,.014);
+        for(const x of [-.201,.201])block(x,-.504,.191,.043,.044,.012,0xc9c4c5,.009);
+        for(const x of [-.312,-.129,.054,.237]){
+          plate(kit,[[x-.083,-.705],[x-.088,-.821],[x+.031,-.830],[x+.071,-.705]],.109,.200,0xbcb7ba,0xe4dedd);
+        }
+      },panelUV);
+    }
     return carriage;
   }
-  function visor(head){
-    const glass=new T.Mesh(new T.BoxGeometry(.49,.070,.025),new T.MeshStandardMaterial({
-      color:0x76d9f1,emissive:0x4eb9e8,emissiveIntensity:1.1,roughness:.22,metalness:.18,envMap:reflections
-    }));
-    glass.name='wiper-visor';glass.position.set(0,.012,.406);head.add(glass);
-  }
-  return {part,chest,armRig,visor};
+  return {part,chest,helmet,visor,leg,armRig};
 }
