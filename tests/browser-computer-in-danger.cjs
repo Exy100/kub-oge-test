@@ -167,9 +167,13 @@ const {chromium}=require('playwright');
           ]);
           enemies.forEach((e,i)=>{e.hp=10;e.hold=0;e.clock=i===3?5.45:5;e.carrying=true;e.chewUntil=e.clock+9});
           computer.tick(.03,true,false);
-          const ready=roots.every(root=>{
+          const ready=roots.every((root,i)=>{
             const armor=root.getObjectByName('raider-armor'),mask=root.getObjectByName('raider-head').children[1];
-            return armor.material.map.image?.width===256 && armor.geometry.attributes.uv.count===armor.geometry.attributes.position.count &&
+            const finish=armor.material;
+            const mapped=i!==0 || (finish.roughnessMap===finish.metalnessMap && finish.bumpMap===finish.roughnessMap &&
+              finish.roughnessMap?.image?.height===512 &&
+              Array.from(armor.geometry.attributes.uv.array).every(n=>n>0 && n<1));
+            return mapped && finish.map.image?.width===(i===0?1024:256) && armor.geometry.attributes.uv.count===armor.geometry.attributes.position.count &&
               mask.material.map.image?.width===1024;
           });
           const started=pose();computer.tick(.13,true,false);const walked=pose();
@@ -304,8 +308,8 @@ const {chromium}=require('playwright');
     `}));
     await page.goto('http://127.0.0.1:8592/game.html');await page.locator('#play').click();
     await page.evaluate(()=>{boardTest.go();boardTest.at(0,36)});
-    await page.waitForFunction(()=>boardTest.atlasReady());
-    await page.waitForFunction(()=>boardTest.guardianFinishReady());
+    await page.waitForFunction(()=>boardTest.atlasReady(),null,{polling:50});
+    await page.waitForFunction(()=>boardTest.guardianFinishReady(),null,{polling:50});
     assert.equal(await page.evaluate(()=>boardTest.pauseTime()),0);
     const {serviceTasks}=await import('../quests/board-service-tasks.js');
     const {nodes,threats}=await import('../quests/board-defense.js');

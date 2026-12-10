@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.js';
-import {paintedPart} from './painted-part.js';
+import {paintedPart} from './painted-part.js?v=2';
 
 const iron=0x34434a,rubber=0x242c32,nickel=0xb3bcba,copper=0xb98149,ivory=0xf0e6c6;
 // Variant 01 uses dark olive on the breastplate and lighter leaf-green enamel
@@ -13,24 +13,48 @@ const styles={
   logger:{armor:0xd68f47,edge:0xf0c979,visor:4}
 };
 
+// Project each manufactured face separately so wear stays at the plate edge
+// and the scale of the grain follows the part rather than the island position.
+function virusPanelUV(points,hex,name){
+  const [a,b,c]=points,ab=b.map((n,i)=>n-a[i]),ac=c.map((n,i)=>n-a[i]);
+  const nx=ab[1]*ac[2]-ab[2]*ac[1],ny=ab[2]*ac[0]-ab[0]*ac[2],nz=ab[0]*ac[1]-ab[1]*ac[0];
+  const top=Math.abs(ny)>Math.max(Math.abs(nx),Math.abs(nz));
+  const side=!top && Math.abs(nx)>Math.abs(nz);
+  const u=points.map(p=>side?-Math.sign(nx)*p[2]:p[0]);
+  const v=points.map(p=>top?-p[2]:p[1]);
+  const x=Math.min(...u),y=Math.min(...v),w=Math.max(...u)-x,h=Math.max(...v)-y;
+  let tile=0;
+  if(hex===rubber)tile=5;
+  else if(hex===iron || hex===virusPaint.graphite)tile=3;
+  else if(hex===nickel || hex===ivory || hex===copper)tile=4;
+  else if(Math.min(w,h)<.09 || hex===virusPaint.lip)tile=2;
+  else if(name==='reader-lacquer' && ((top && ny>0 && hex===0xa3c68a) || (side && w>.65 && h>.23)))tile=6;
+  else if(name==='raider-boot' && top)tile=7;
+  else if(top)tile=1;
+  const span=Math.max(.28,w,h);
+  return points.map((_,i)=>[
+    (tile%4+.5+.96*(u[i]-x-w/2)/span)/4,
+    (1-Math.floor(tile/4)+.5+.96*(v[i]-y-h/2)/span)/2
+  ]);
+}
 // The five rigs share brushed enamel, screen printing and the same texture uploads.
-export function diskRaiderWorkshop(){
+export function diskRaiderWorkshop(reflections){
   const load=file=>new T.TextureLoader().load(new URL('../assets/hdd/'+file,import.meta.url).href);
   const enamel=load('raider-enamel.webp'),labels=load('raider-markings.webp');
   enamel.wrapS=enamel.wrapT=T.RepeatWrapping;
   for(const map of [enamel,labels]){map.colorSpace=T.SRGBColorSpace;map.anisotropy=4}
   const metal=new T.MeshStandardMaterial({vertexColors:true,map:enamel,bumpMap:enamel,bumpScale:.012,roughness:.46,metalness:.28});
-  const lacquer=load('virus-lacquer.webp'),grain=load('virus-lacquer-roughness.webp');
+  const lacquer=load('virus-panel-enamel.webp'),grain=load('virus-panel-finish.webp');
   lacquer.colorSpace=T.SRGBColorSpace;
-  for(const map of [lacquer,grain]){map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=4}
-  const virusFinish=new T.MeshStandardMaterial({vertexColors:true,map:lacquer,bumpMap:grain,bumpScale:.008,roughnessMap:grain,roughness:.71,metalness:.19});
+  for(const map of [lacquer,grain]){map.anisotropy=4}
+  const virusFinish=new T.MeshStandardMaterial({vertexColors:true,map:lacquer,bumpMap:grain,bumpScale:.010,roughnessMap:grain,metalnessMap:grain,roughness:1,metalness:1,envMap:reflections,envMapIntensity:.48});
   const amber=new T.MeshStandardMaterial({color:0xe9a853,roughness:.16,metalness:.12,transparent:true,opacity:.22,depthWrite:false});
   const print=new T.MeshStandardMaterial({map:labels,roughness:.46,metalness:.13,emissiveMap:labels,emissive:0x606060,emissiveIntensity:.35});
   const inlay=new T.MeshBasicMaterial({vertexColors:true});
   const virusScreen=print.clone();
   virusScreen.color.setRGB(3.4,1.35,.44);
   virusScreen.emissive.setRGB(.9,.52,.12);
-  function part(parent,name,paint){
+  function standardPart(parent,name,paint){
     const mesh=paintedPart(parent,name,metal,paint),g=mesh.geometry;
     const pos=g.attributes.position,norm=g.attributes.normal,uv=[];
     for(let i=0;i<pos.count;i++){
@@ -63,6 +87,10 @@ export function diskRaiderWorkshop(){
   return function build(body,id){
     const {armor,edge,visor}=styles[id],crab=id==='cipher',hood=id==='rootkit',key=id==='logger';
     const virus=id==='virus',arms=[],legs=[],pincers=[];
+    function part(parent,name,paint){
+      if(!virus)return standardPart(parent,name,paint);
+      return paintedPart(parent,name,virusFinish,paint,(points,hex)=>virusPanelUV(points,hex,name));
+    }
     let scanner,copyCard;
     const torso=pivot(body,'raider-chassis',0,crab?.56:.69,0);
     part(torso,'raider-armor',kit=>{
@@ -297,7 +325,6 @@ export function diskRaiderWorkshop(){
         body.position.y=reduced?0:Math.sin(attack*Math.PI)*4;
       }
     }
-    if(virus)body.traverse(piece=>{if(piece.material===metal)piece.material=virusFinish});
     return {jaw,parcel,pose,scanner};
   };
 }
