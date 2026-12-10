@@ -1,3 +1,4 @@
+import {createCipherStrike} from '../world/cipher-strike.js';
 import {createVirusScan} from '../world/virus-scan.js?v=2';
 import {inspectBoard} from './board-diagnostics.js?v=4';
 import {GUARDIAN_CONTACT,GUARDIAN_RELEASE,FRAGMENT_ARRIVAL} from '../world/guardian-motion.js';
@@ -9,7 +10,7 @@ import {createCoolerSound} from '../audio/cooler-sound.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=17';
-import {boardCreatures} from '../world/board-creatures.js?v=17';
+import {boardCreatures} from '../world/board-creatures.js?v=18';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=5';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -17,7 +18,7 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js?v=29';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {DISK_CHEW_SECONDS,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=14';
+import {DISK_CHEW_SECONDS,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=15';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,solids,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
@@ -32,10 +33,17 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
     chirp.volume=.65*(1-T.MathUtils.smoothstep(distance,3,15));
     chirp.currentTime=0;chirp.play().catch(()=>{});
   }
+  const snap=new Audio(new URL('../assets/audio/cipher-claw.wav',import.meta.url).href);
+  snap.preload='auto';
+  const claw=createCipherStrike(solids,onPlayerHit,(distance,landed)=>{
+    const gain=1-T.MathUtils.smoothstep(distance,2,12);
+    if(gain>0){snap.volume=(landed?.76:.48)*gain;snap.currentTime=0;snap.play().catch(()=>{})}
+  });
+  const clawPosition=new T.Vector3(),gripPoint=new T.Vector3();
   let cracked=false;
   const markCrack=()=>{cracked=true};
   const guardianSound=guardianAudio();
-  function pauseAudio(){gpuSound.pause();cpuSound.pause();guardianSound.pause();crack.pause();chirp.pause()}
+  function pauseAudio(){gpuSound.pause();cpuSound.pause();guardianSound.pause();crack.pause();chirp.pause();snap.pause()}
   const snailFinish=minerFinish();
   const crab=makeAntivirusGuardian(island);
   const art=buildDangerBoard({island,box,center:cx}),creature=boardCreatures(island,snailFinish,crab.reflections);
@@ -251,16 +259,20 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
     if(!state.enemies[i].hp){
       const e=state.enemies[i];a.root.visible=false;
       if(i===virusIndex)scan.cancel();
+      if(e.id==='cipher')claw.cancel();
       notify(threats[i][1]+(e.carrying?(eatsCpu(e.id)?' отключён. Фрагмент возвращён на ядро.':' отключён. Украденный сектор возвращён на диск.'):' отключён.'));
       returnSector(state,e);
     }
     changed();return true;
   }
+  function combatPosition(actor){
+    return actor.chipGrip?actor.body.getWorldPosition(clawPosition):actor.root.position;
+  }
   function attack(tool=false,amount=1,contact,reach){
     if(state.clock-lastHit<.28)return false;
     let best=-1,min=Infinity;
     actors.forEach((a,i)=>{
-      const p=a.root.position,d=p.distanceToSquared(player.position);
+      const p=combatPosition(a),d=p.distanceToSquared(player.position);
       if(targetable(state.enemies[i]) && (tool?inWandArc(player.position,player.rotation.y,p,reach):adjacentCells(player.position,p)) && Math.abs(player.position.y-p.y)<1.8 && d<min){best=i;min=d}
     });
     if(best<0)return false;
@@ -278,7 +290,13 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
     return distance;
   }
   function scriptHit(contains,hold,damage,resonant){
-    actors.forEach((a,i)=>{const e=state.enemies[i];if(contains(a.root.position) && hit(i,damage)){e.hold=hold;e.resonant=resonant}});
+    actors.forEach((a,i)=>{
+      const e=state.enemies[i];
+      if(contains(combatPosition(a)) && hit(i,damage)){
+        e.hold=hold;e.resonant=resonant;
+        if(e.id==='cipher' && hold>0)claw.cancel();
+      }
+    });
   }
   function showPulse(ring,i){
     const e=state.enemies[i],charge=e.clock%5/5;
@@ -315,13 +333,26 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
     actors.forEach((a,i)=>{
       const e=state.enemies[i],p=track(e),id=e.id;
       const held=caught && e.id===reach.enemy && age<GUARDIAN_RELEASE;
-      a.root.visible=targetable(e)||held;if(!a.root.visible)return;
+      a.root.visible=targetable(e)||held;
+      if(id==='cipher' && (!a.root.visible || held || e.hold))claw.cancel();
+      if(!a.root.visible)return;
       if(held){
+        if(a.chipGrip)a.body.position.set(0,0,0);
         a.root.position.set(cx+reach.point.x,reach.point.y??0,reach.point.z);
         a.parcel.visible=false;a.hp.visible=false;if(a.jaw)a.jaw.visible=false;
         return;
       }
       const phase=e.clock,old=a.root.position;
+      const diskReady=id==='cipher' && state.sectors>0 && !state.fixed.includes('disk');
+      const chipAge=e.carrying?DISK_CHEW_SECONDS-(e.chewUntil-phase):Infinity;
+      const chipping=id==='cipher' && ((diskReady && phase%18>=2.12 && phase%18<3) || chipAge<.63);
+      const chipSector=chipping?(e.carrying?e.sector:nextDiskSector(state,id)):null;
+      const chipSlot=chipSector==null?null:sectorOffset(chipSector);
+      let strike=null;
+      if(id==='cipher' && !e.hold && dt>0){
+        if(chipping)claw.cancel();
+        else strike=claw.update(phase,clawPosition.set(cx+p.x,p.y??0,p.z),player.position);
+      }
       const dx=player.position.x-cx-p.x,dz=player.position.z-p.z;
       const thief=eatsCpu(id);
       const stepX=cx+p.x-old.x,stepZ=p.z-old.z;
@@ -337,9 +368,17 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
         const firstPose=a.stride==null;
         const facesDisk=i<3 && phase%18<3;
         const aim=id==='virus'?scan.target:null;
-        if(firstPose || (!e.hold && (aim || near || facesDisk || traveled>.00001))){
-          const ahead=firstPose?track({...e,clock:e.clock+.02}):null;
-          const yaw=aim?Math.atan2(aim.x-cx-p.x,aim.z-p.z):near?Math.atan2(dx,dz):facesDisk?Math.atan2(disk.x-p.x,disk.z-p.z):ahead?Math.atan2(ahead.x-p.x,ahead.z-p.z):Math.atan2(stepX,stepZ);
+        if(firstPose || (!e.hold && (strike || aim || near || facesDisk || chipSlot || traveled>.00001))){
+          let yaw;
+          if(strike)yaw=strike.yaw;
+          // Approach a disk sector from outside the antivirus perch.
+          else if(chipSlot)yaw=Math.atan2(crabHome.x-cx-disk.x-chipSlot.x,crabHome.z-disk.z-chipSlot.z);
+          else if(aim)yaw=Math.atan2(aim.x-cx-p.x,aim.z-p.z);
+          else if(near)yaw=Math.atan2(dx,dz);
+          else if(facesDisk)yaw=Math.atan2(disk.x-p.x,disk.z-p.z);
+          else if(firstPose){
+            const ahead=track({...e,clock:e.clock+.02});yaw=Math.atan2(ahead.x-p.x,ahead.z-p.z);
+          }else yaw=Math.atan2(stepX,stepZ);
           const turn=yaw-a.root.rotation.y;
           a.root.rotation.y+=firstPose?turn:T.MathUtils.clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-8*dt,8*dt);
         }
@@ -386,14 +425,32 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
         a.jaw.visible=e.carrying;
         const age=e.carrying?DISK_CHEW_SECONDS-(e.chewUntil-phase):null;
         if(!e.hold || reduced || !a.raiderPosed){
-          a.poseRaider(a.stride,moving && traveled>.00001,phase,age,reduced);
+          a.poseRaider(a.stride,moving && traveled>.00001,phase,age,reduced,strike,diskReady);
           a.raiderPosed=true;
+        }
+        if(a.chipGrip){
+          // Align the grip with the actual exposed sector, including the height
+          // of a partly collapsed disk. Rise before reaching over the rim.
+          a.body.position.set(0,0,0);
+          if(chipSlot && !reduced){
+            tip.set(cx+disk.x+chipSlot.x,art.drive.sectorY(chipSector),disk.z+chipSlot.z);
+            a.root.worldToLocal(tip);
+            a.chipGrip.getWorldPosition(gripPoint);a.root.worldToLocal(gripPoint);
+            const reach=e.carrying?1-T.MathUtils.smoothstep(age,.08,.60):T.MathUtils.smoothstep(phase%18,2.24,2.98);
+            a.body.position.subVectors(tip,gripPoint).multiplyScalar(reach);
+            a.body.position.y+=.55*Math.sin(Math.PI*reach);
+          }
+          a.hp.position.copy(a.body.position);a.hp.position.y+=1.96;
         }
         if(e.carrying){
           tip.set(0,.08,.31);
           a.jaw.localToWorld(tip);a.body.worldToLocal(tip);
           a.parcel.position.copy(tip);
-          const pickup=reduced?0:1-T.MathUtils.smoothstep(age,0,.55);
+          const pickup=reduced?0:1-T.MathUtils.smoothstep(age,0,a.chipGrip ? .30 : .55);
+          if(a.chipGrip && !reduced && age<.64){
+            a.chipGrip.getWorldPosition(tip);a.body.worldToLocal(tip);
+            a.parcel.position.lerp(tip,1-T.MathUtils.smoothstep(age,.30,.64));
+          }
           if(pickup){
             const origin=sectorOffset(e.sector);
             tip.set(cx+disk.x+origin.x,art.drive.sectorY(e.sector),disk.z+origin.z);
@@ -481,7 +538,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
   prompt.onclick=interact;
   return {brief,hud,interact,attack,pulseHit,scriptHit,pauseAudio,
     tick(dt,active,reduced){
-      if(!active){prompt.hidden=true;pauseAudio();scan.cancel();return}
+      if(!active){prompt.hidden=true;pauseAudio();scan.cancel();claw.cancel();return}
       cracked=false;
       const before=state.clock;
       const note=stepBoard(state,dt,Math.random,markCrack);
@@ -511,6 +568,10 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
       const fraction=Math.min(dt,shove.time)/dt,result={vx:shove.vx*fraction,vz:shove.vz*fraction};
       shove.time-=dt;if(shove.time<=0)shove=null;return result;
     },
-    dispose(){guardianSound.dispose();gpuSound.dispose();cpuSound.dispose();crack.pause();crack.removeAttribute('src');crack.load();chirp.pause();chirp.removeAttribute('src');chirp.load();prompt.hidden=true;prompt.onclick=null;body.classList.remove('board-service')}
+    dispose(){
+      guardianSound.dispose();gpuSound.dispose();cpuSound.dispose();
+      for(const audio of [crack,chirp,snap]){audio.pause();audio.removeAttribute('src');audio.load()}
+      prompt.hidden=true;prompt.onclick=null;body.classList.remove('board-service');
+    }
   };
 }

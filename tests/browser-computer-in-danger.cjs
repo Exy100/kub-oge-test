@@ -19,6 +19,7 @@ const {chromium}=require('playwright');
       requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27');
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
+        if(this.src.endsWith('/cipher-claw.wav')){window.clawSounds++;window.clawClip=this}
         if(this.src.endsWith('/virus-laser-chirp.wav')){window.scanShots++;window.scanClip=this}
         if(this.src.endsWith('/hdd-shear.wav')){window.cracks++;window.crackClip=this}
         if(this.src.endsWith('/gpu-coolers.wav')){
@@ -28,7 +29,7 @@ const {chromium}=require('playwright');
         }
         return play.call(this);
       };
-      window.scanShots=0;window.fanAttempts=0;window.cracks=0;
+      window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
     });
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
       window.boardTest={
@@ -135,6 +136,21 @@ const {chromium}=require('playwright');
           e.clock=4.98;computer.tick(.04,true,false);
           return computer.shoveVelocity(.35);
         },
+        cipherAttack(){
+          const state=stage.board,e=state.enemies.find(enemy=>enemy.id==='cipher');
+          for(const enemy of state.enemies){enemy.hp=enemy===e?10:0;enemy.hold=0}
+          state.crabReach=null;state.crabTime=-20;e.carrying=false;e.clock=1806;
+          const root=island.getObjectByName('board-cipher'),arms=root.getObjectsByProperty('name','raider-grip');
+          const tick=t=>computer.tick(t,true,false);
+          const hp=()=>Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
+          playerReturn.reset();player.position.set(stage.center-35,0,34);
+          tick(4);computer.tick(0,true,false);
+          player.position.copy(root.position);player.position.z+=1.3;
+          window.clawSounds=0;tick(.01);tick(.36);
+          const raised=arms.some(arm=>arm.rotation.x<-.65) && hp()===10 && window.clawSounds===0;
+          tick(.21);tick(.22);
+          return {raised,hp:hp(),sounds:window.clawSounds};
+        },
         virusScan(){
           const root=island.getObjectByName('board-virus'),ribbon=island.getObjectByName('virus-scan-ribbon');
           const slit=root.getObjectByName('virus-reader-slit'),muzzle=root.getObjectByName('virus-beam-origin');
@@ -208,7 +224,9 @@ const {chromium}=require('playwright');
             return enemies.map(e=>{
               const body=island.getObjectByName('board-'+e.id);
               const jaw=body.getObjectByName('disk-chewing-jaw'),piece=body.getObjectByName('disk-bite-fragment');
-              return {id:e.id,jaw:jaw.visible,angle:jaw.rotation.x,fragment:piece.visible,size:piece.scale.x,sector:e.sector,cracks:window.cracks};
+              const grip=body.getObjectByName('cipher-chip-grip');
+              const gripGap=grip && grip.getWorldPosition(new THREE.Vector3()).distanceTo(piece.getWorldPosition(new THREE.Vector3()));
+              return {id:e.id,jaw:jaw.visible,angle:jaw.rotation.x,fragment:piece.visible,size:piece.scale.x,sector:e.sector,cracks:window.cracks,gripGap};
             });
           };
           return [frame(.125),frame(.25),frame(9.5),frame(.25)];
@@ -503,6 +521,8 @@ const {chromium}=require('playwright');
     assert.deepEqual([start,bite,last,swallowed].map(frame=>frame[0].cracks),[1,1,1,2]);
     await page.waitForFunction(()=>window.crackClip?.duration===1 && window.crackClip.currentTime>0,null,{polling:50});
     assert.equal(start.length,5);
+    assert.ok(start.find(e=>e.id==='cipher').gripGap<.001,'both claws reach the stolen sector at contact');
+    assert.ok(last.find(e=>e.id==='cipher').gripGap>.1,'the loose sector travels from the claws to the jaw');
     start.forEach((a,i)=>{
       assert.ok(a.jaw && a.fragment && last[i].fragment,a.id);
       assert.ok(bite[i].angle>a.angle && last[i].size<a.size,a.id);
@@ -535,6 +555,8 @@ const {chromium}=require('playwright');
     assert.deepEqual(scan,{warned:true,attached:true,shots:1,hp:9,flat:true});
     await page.waitForFunction(()=>window.scanClip?.currentTime>0 && Math.abs(scanClip.duration-.18)<.001,null,{polling:40});
     if(process.env.VIRUS_SCAN_PHOTO)fs.writeFileSync(process.env.VIRUS_SCAN_PHOTO,Buffer.from(photo.split(',')[1],'base64'));
+    assert.deepEqual(await page.evaluate(()=>boardTest.cipherAttack()),{raised:true,hp:9,sounds:1});
+    await page.waitForFunction(()=>window.clawClip?.duration>.30 && clawClip.currentTime>0,null,{polling:50});
     assert.deepEqual(errors,[]);
     console.log('PASS board combat, component diagnostics, recovery, key, exit and return');
   }finally{await browser?.close();server.kill()}

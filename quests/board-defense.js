@@ -165,23 +165,24 @@ export function sectorOffset(index){
   const angle=(index%WEDGES+.5)*2*Math.PI/WEDGES;
   return {x:-.8+2.2*Math.cos(angle),z:-2.2*Math.sin(angle)};
 }
-function removeSector(s,preferred){
+export function nextDiskSector(s,id){
+  const preferred=diskBites[id].sector;
   if(!s.sectors)return;
   for(let layer=0;layer<SECTOR_LAYERS;layer++)for(let i=0;i<WEDGES;i++){
     const slot=layer*WEDGES+(preferred+i)%WEDGES;
-    if(!s.lostSectors.includes(slot)){s.lostSectors.push(slot);s.sectors--;return slot}
+    if(!s.lostSectors.includes(slot))return slot;
   }
 }
 function swallow(e){
   e.carrying=false;e.sector=null;e.chewUntil=null;
 }
 function stepDiskBite(s,e,old,onDiskBite){
-  const {period,at,sector}=diskBites[e.id];
+  const {period,at}=diskBites[e.id];
   const next=at+(Math.floor((old-at)/period)+1)*period;
   for(let time=next;time<=e.clock;time+=period){
     if(e.carrying && time>=e.chewUntil)swallow(e);
     if(!e.carrying && s.sectors && !s.fixed.includes('disk')){
-      e.sector=removeSector(s,sector);
+      e.sector=nextDiskSector(s,e.id);s.lostSectors.push(e.sector);s.sectors--;
       e.carrying=true;e.chewUntil=time+DISK_CHEW_SECONDS;
       onDiskBite?.();
     }

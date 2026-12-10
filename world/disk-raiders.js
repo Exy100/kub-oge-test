@@ -1,6 +1,7 @@
 import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js?v=2';
 
+import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js';
 import {createCipherDisplay} from './cipher-display.js';
 import {cipherLampMaterial} from './cipher-lamps.js';
 import {cipherPaint,cipherArmor,cipherLock,cipherPalm,cipherFinger} from './cipher-shell.js';
@@ -311,6 +312,7 @@ export function diskRaiderWorkshop(reflections){
         });
       }
     }
+    const chipGrip=crab?pivot(torso,'cipher-chip-grip',0,.11,1.05):null;
     const jaw=pivot(head,'disk-chewing-jaw',0,-.16,crab?.30:.34);
     part(jaw,'raider-bite-plate',({block})=>{
       block(0,-.03,.12,.43,.13,.31,iron,.035);
@@ -321,10 +323,10 @@ export function diskRaiderWorkshop(reflections){
       for(let j=0;j<3;j++)kit.block(-.05+j*.10,-.06,.30,.032,.43,.02,ivory,.008,-.24);
     });
     parcel.visible=false;jaw.visible=false;
-    function pose(stride,walking,time,age,reduced){
+    function pose(stride,walking,time,age,reduced,strike=null,diskReady=true){
       for(const lamp of lamps)lamp.uniforms.time.value=reduced?0:time;
       const chewing=age!=null,beat=reduced || !chewing?0:(1-Math.cos(age*(crab?10:id==='wiper'?14:12)))*.5;
-      const prep=!reduced && !chewing && (crab || id==='virus' || id==='wiper') && time%18<3?T.MathUtils.smoothstep(time%18,2.25,2.96):0;
+      const prep=!reduced && !chewing && ((crab && diskReady) || id==='virus' || id==='wiper') && time%18<3?T.MathUtils.smoothstep(time%18,2.25,2.96):0;
       const dip=chewing && !reduced?Math.max(0,1-age/.42):prep;
       const step=walking?Math.sin(stride):0;
       torso.position.y=(crab?.56:.69)+.045*Math.abs(step)-.065*dip;
@@ -333,6 +335,37 @@ export function diskRaiderWorkshop(reflections){
       if(key)head.position.y=.60-.065*beat;
       for(const {finger,sign} of pincers)finger.rotation.z=sign*(.40*dip+.19*beat);
       for(let i=0;i<2;i++)arms[i].rotation.x=(i?1:-1)*step*.32-.40*dip-(chewing?.19+.14*beat:0);
+      if(crab){
+        const ease=T.MathUtils.smoothstep;
+        // Brace, hook both claws into the rim, then pull the loose sector up.
+        const hook=reduced?0:chewing?1-ease(age,.10,.44):prep;
+        const pull=reduced || !chewing?0:ease(age,0,.18)*(1-ease(age,.24,.61));
+        torso.position.z=.33*hook-.19*pull;
+        torso.rotation.x+=.15*hook-.24*pull;
+        for(let i=0;i<2;i++){
+          const side=i?1:-1;
+          arms[i].rotation.y=-side*(.83*hook+.28*pull);
+          arms[i].rotation.x+=.38*hook-.42*pull;
+          arms[i].position.z=.15+.24*hook;
+        }
+        if(strike){
+          const {age:t,side}=strike,arm=arms[side>0?1:0];
+          const lift=ease(t,0,.32)*(1-ease(t,.43,CLAW_CONTACT));
+          const snap=ease(t,.42,CLAW_CONTACT)*(1-ease(t,.64,CLAW_RECOVERY));
+          // Keep a readable warning and contact pose in reduced motion.
+          const wind=reduced?Number(t<.43)*.45:lift,cut=reduced?Number(t>=.43)*.65:snap;
+          torso.rotation.y=side*(.21*wind-.26*cut);
+          torso.position.z+=.24*cut;
+          arm.rotation.x-=.78*wind+.16*cut;
+          arm.rotation.y+=side*(.75*wind-.88*cut);
+          arm.position.z+=.38*cut;
+          for(const {finger,sign} of pincers){
+            if(finger.parent===arm)finger.rotation.z=sign*(-.48*wind+.50*cut);
+          }
+        }else{
+          for(const {finger,sign} of pincers)finger.rotation.z+=sign*(.20*pull-.45*prep*(1-ease(time%18,2.78,2.96)));
+        }
+      }
       if(id==='wiper')arms[1].rotation.x-=.48*dip+.22*beat;
       if(virus){
         arms[0].rotation.x=-.14-step*.18-.12*dip;
@@ -374,6 +407,6 @@ export function diskRaiderWorkshop(reflections){
       g.addGroup(0,plates.length,0);g.addGroup(plates.length,hardware.length,1);
       piece.material=[cipherFinish,metal];
     });
-    return {jaw,parcel,pose,scanner};
+    return {jaw,parcel,pose,scanner,chipGrip};
   };
 }
