@@ -299,3 +299,14 @@ test('CPU raids and empty-socket patrols keep moving between bites at different 
     stepBoard(s,1/hz,()=>.99);assert.notDeepEqual(track(held),start);
   }
 });
+
+test('the guardian can intercept the Cipher in its recessed patrol lane',()=>{
+  const state=createBoardState(),e=state.enemies.find(enemy=>enemy.id==='cipher');
+  for(const other of state.enemies)if(other!==e)other.hp=0;
+  e.clock=0;state.crabTime=9.99;
+  stepBoard(state,.02,()=>.99);
+  assert.equal(state.crabReach.sighted,e.id);
+  assert.equal(state.crabReach.z,track(e).z);
+  stepBoard(state,.7,()=>0);
+  assert.equal(state.crabReach.outcome,'caught');
+});

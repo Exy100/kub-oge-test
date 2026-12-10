@@ -137,6 +137,10 @@ function cpuTrack(e,n){
   }
   return {x:n.x+x,z:n.z+z,y:cpuFloor(x,z)};
 }
+// The Cipher needs room for its open claws at the HDD apron and at the
+// component bank beside the far end of its patrol.
+const cipherDockZ=6.2;
+
 // A disk thief closes on a file, takes one sector, carries it out to the edge and returns empty.
 export function track(enemy){
   const i=threats.findIndex(t=>t[0]===enemy.id),n=nodeFor(threats[i][2]);
@@ -146,6 +150,7 @@ export function track(enemy){
   if(enemy.id==='cpu-guard')return {x:n.x+5,z:n.z+8.7};
   if(i<3){
     const outward=phase<3?0:phase<10?(phase-3)/7:phase<13?1:(18-phase)/5;
+    if(enemy.id==='cipher')return {x:n.x+1+outward*1.8,z:n.z+cipherDockZ+outward*10};
     x+=i-1+(i-1)*outward*5;z+=outward*11;
   }else if(enemy.id==='locker'){x+=4;z+=3}
   else if(enemy.id==='miner'){x-=1.35;z=n.z+.06}
@@ -283,6 +288,10 @@ export function stepBoard(s,dt,random=Math.random,onDiskBite){
       const x=nodes[0].x+Math.floor(random()*3)-1;
       const scan={at:next,x,z:nodes[0].z+4.6,side:x<nodes[0].x?-1:1,outcome:'aim'};
       scan.sighted=occupant(s,scan)?.id;
+      if(!scan.sighted && x===nodes[0].x+1){
+        scan.z=nodes[0].z+cipherDockZ;
+        scan.sighted=occupant(s,scan)?.id;
+      }
       if(scan.sighted)s.crabReach=scan;
     }
   }
