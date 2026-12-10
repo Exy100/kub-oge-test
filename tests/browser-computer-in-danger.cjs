@@ -169,7 +169,10 @@ const {chromium}=require('playwright');
           computer.tick(.03,true,false);
           const ready=roots.every(root=>{
             const armor=root.getObjectByName('raider-armor'),mask=root.getObjectByName('raider-head').children[1];
-            return armor.material.map.image?.width===256 && armor.geometry.attributes.uv.count===armor.geometry.attributes.position.count &&
+            const finish=root.name==='board-cipher'?armor.material[0]:armor.material;
+            if(root.name==='board-cipher' && !(finish?.anisotropy>0 && finish.envMap.image?.width>0 &&
+              finish.roughnessMap.image?.width===256 && armor.material[1]?.isMeshStandardMaterial))return false;
+            return finish.map.image?.width===256 && armor.geometry.attributes.uv.count===armor.geometry.attributes.position.count &&
               mask.material.map.image?.width===1024;
           });
           const started=pose();computer.tick(.13,true,false);const walked=pose();
@@ -304,8 +307,8 @@ const {chromium}=require('playwright');
     `}));
     await page.goto('http://127.0.0.1:8592/game.html');await page.locator('#play').click();
     await page.evaluate(()=>{boardTest.go();boardTest.at(0,36)});
-    await page.waitForFunction(()=>boardTest.atlasReady());
-    await page.waitForFunction(()=>boardTest.guardianFinishReady());
+    await page.waitForFunction(()=>boardTest.atlasReady(),null,{polling:100});
+    await page.waitForFunction(()=>boardTest.guardianFinishReady(),null,{polling:100});
     assert.equal(await page.evaluate(()=>boardTest.pauseTime()),0);
     const {serviceTasks}=await import('../quests/board-service-tasks.js');
     const {nodes,threats}=await import('../quests/board-defense.js');

@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js';
 
-import {cipherArmor,cipherLock,cipherPalm,cipherFinger} from './cipher-shell.js';
+import {cipherPaint,cipherArmor,cipherLock,cipherPalm,cipherFinger} from './cipher-shell.js';
 
 const iron=0x34434a,rubber=0x242c32,nickel=0xb3bcba,copper=0xb98149,ivory=0xf0e6c6;
 // Variant 01 uses dark olive on the breastplate and lighter leaf-green enamel
@@ -10,7 +10,7 @@ const virusPaint={chest:0x506637,shell:0x83ad70,reader:0x84bb83,boot:0x71974c,li
 const styles={
   virus: {armor:virusPaint.shell,edge:virusPaint.lip,visor:0},
   wiper: {armor:0xb9c7c7,edge:0xe6e9da,visor:1},
-  cipher:{armor:0x93529f,edge:0xb777bf,visor:2},
+  cipher:{armor:cipherPaint.armor,edge:cipherPaint.edge,visor:2},
   rootkit:{armor:0x393644,edge:0x787086,visor:3},
   logger:{armor:0xd68f47,edge:0xf0c979,visor:4}
 };
@@ -28,9 +28,14 @@ export function diskRaiderWorkshop(){
   const virusFinish=new T.MeshStandardMaterial({vertexColors:true,map:lacquer,bumpMap:grain,bumpScale:.008,roughnessMap:grain,roughness:.71,metalness:.19});
   const enamelCipher=load('cipher-enamel.webp'),finishCipher=load('cipher-finish.webp');
   enamelCipher.colorSpace=T.SRGBColorSpace;
-  for(const map of [enamelCipher,finishCipher]){map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=4}
-  const cipherFinish=new T.MeshStandardMaterial({vertexColors:true,map:enamelCipher,roughnessMap:finishCipher,
-    roughness:.76,metalness:.26,bumpMap:finishCipher,bumpScale:.004});
+  for(const map of [enamelCipher,finishCipher]){map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(1.5,2);map.anisotropy=4}
+  const coatedColors=new Set(Object.values(cipherPaint));
+  const reflections=new T.TextureLoader().load(new URL('../assets/antivirus/soft-reflections.webp',import.meta.url).href);
+  reflections.mapping=T.EquirectangularReflectionMapping;reflections.colorSpace=T.SRGBColorSpace;
+  // Red stores the brushed relief, green stores the local roughness.
+  const cipherFinish=new T.MeshPhysicalMaterial({vertexColors:true,map:enamelCipher,
+    roughnessMap:finishCipher,roughness:.71,bumpMap:finishCipher,bumpScale:.00085,
+    metalness:.72,anisotropy:.48,envMap:reflections,envMapIntensity:1.08});
   const amber=new T.MeshStandardMaterial({color:0xe9a853,roughness:.16,metalness:.12,transparent:true,opacity:.22,depthWrite:false});
   const print=new T.MeshStandardMaterial({map:labels,roughness:.46,metalness:.13,emissiveMap:labels,emissive:0x606060,emissiveIntensity:.35});
   const inlay=new T.MeshBasicMaterial({vertexColors:true});
@@ -304,7 +309,22 @@ export function diskRaiderWorkshop(){
         body.position.y=reduced?0:Math.sin(attack*Math.PI)*4;
       }
     }
-    if(crab)body.traverse(piece=>{if(piece.material===metal && piece!==parcel)piece.material=cipherFinish});
+    if(crab)body.traverse(piece=>{
+      if(piece.material!==metal || piece===parcel)return;
+      // The baked parts also contain rubber, steel and the brass lock.
+      // Group the purple paint by triangle so only the dyed plates take this finish.
+      const g=piece.geometry,colors=g.attributes.color,plates=[],hardware=[];
+      const tint=new T.Color();
+      for(let i=0;i<colors.count;i+=3){
+        const coated=coatedColors.has(tint.fromBufferAttribute(colors,i).getHex());
+        (coated?plates:hardware).push(i,i+1,i+2);
+      }
+      if(!plates.length)return;
+      if(!hardware.length){piece.material=cipherFinish;return}
+      g.setIndex(plates.concat(hardware));
+      g.addGroup(0,plates.length,0);g.addGroup(plates.length,hardware.length,1);
+      piece.material=[cipherFinish,metal];
+    });
     if(virus)body.traverse(piece=>{if(piece.material===metal)piece.material=virusFinish});
     return {jaw,parcel,pose,scanner};
   };

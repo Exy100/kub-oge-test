@@ -1,5 +1,6 @@
 // Variant 03. The crown and jaws are faceted along their long axes.
-const plum=0x773b87, violet=0x9953a5, orchid=0xb96bbc, shadow=0x45264f;
+const plum=0x542476, violet=0x79399a, orchid=0x9c54b8, shadow=0x3d214e;
+export const cipherPaint={plum,violet,orchid,shadow,armor:0x753ca1,edge:0xa45ac0};
 const graphite=0x34313c, steel=0x706775, gold=0xffbd43;
 
 export function cipherArmor({face,band,block}){
