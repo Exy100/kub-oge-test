@@ -2,7 +2,7 @@ import {buildOakGate} from './world/oak-gate.js?v=2';
 import {createMaryaShuttle} from './world/marya-shuttle.js?v=4';
 import {AMULET_ID} from './catalog/antivirus-amulet.js';
 import {makeAntivirusAmulet} from './world/antivirus-amulet.js';
-import {createComputerDefense,boardExit} from './quests/computer-in-danger.js?v=26';
+import {createComputerDefense,boardExit} from './quests/computer-in-danger.js?v=27';
 import {createWorldAtlas} from './world-atlas.js?v=4';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=3';
 import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=15';
