@@ -15,6 +15,14 @@ test('warns, snaps once at contact, then rests and changes claw',()=>{
   assert.deepEqual(f.hits,[true]);assert.deepEqual(f.snaps,[true]);
   assert.equal(f.step(2),null);assert.equal(f.step(3.4).side,-side);
 });
+test('the claw reaches four cells and rechecks distance at contact',()=>{
+  const f=fight();
+  f.player.z=4.01;assert.equal(f.step(0),null);
+  f.player.z=4;assert.ok(f.step(.1));
+  f.step(.1+CLAW_CONTACT);assert.equal(f.hits.length,1);
+  f.step(2);f.step(4);f.player.z=4.01;f.step(4+CLAW_CONTACT+.001);
+  assert.deepEqual(f.snaps,[true,false]);
+});
 test('moving aside, jumping and solid cover defeat a committed swipe',()=>{
   for(const evade of [f=>f.player.set(1.4,0,0),f=>{f.player.y=2},f=>f.solids.push({position:new Vector3(0,.75,.70),scale:new Vector3(1,1.5,.12)})]){
     const f=fight();f.step(0);evade(f);f.step(.64);

@@ -1,7 +1,12 @@
 // Timings are in seconds of active board simulation. One world unit is one board cell.
 const WINDUP=.45, SETTLE=.28, RECOVERY=1.45;
+const ATTACK_RADIUS=4;
+export function withinMalwareReach(dx,dz){
+  return dx*dx+dz*dz<=ATTACK_RADIUS*ATTACK_RADIUS;
+}
+
 export function withinBoardMelee(dx,dy,dz){
-  return dx*dx+dz*dz<4 && Math.abs(dy)<1.8;
+  return withinMalwareReach(dx,dz) && Math.abs(dy)<1.8;
 }
 
 export function createBoardMelee(){

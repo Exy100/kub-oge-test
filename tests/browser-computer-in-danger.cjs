@@ -186,11 +186,13 @@ const {chromium}=require('playwright');
             enemy.hp=10;enemy.clock=enemy.id==='cipher'?3610:enemy.id.startsWith('cpu-')?14:1;
             computer.tick(0,true,true);
             const root=island.getObjectByName('board-'+enemy.id);
+            // Start facing away. The guard stands still, so it also exercises the exact boundary.
+            if(enemy.id!=='miner')root.rotation.y=Math.PI;
             for(let f=0;f<19;f++){
-              player.position.copy(root.position);player.position.z+=1.85;
+              player.position.copy(root.position);player.position.z+=enemy.id==='cpu-guard'?4:3.85;
               computer.tick(.035,true,false);
             }
-            result[enemy.id]=hp();
+            result[enemy.id]={hp:hp(),facing:Math.cos(root.rotation.y)};
           }
           return result;
         },
@@ -204,8 +206,8 @@ const {chromium}=require('playwright');
           const advance=n=>{for(let i=0;i<n;i++)computer.tick(.025,true,true)};
           const hp=()=>Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
           const approach=(distance,y=0)=>{player.position.copy(root.position);player.position.z+=distance;player.position.y+=y};
-          approach(2);advance(25);
-          approach(1.9);advance(10);approach(2.1);advance(13);
+          approach(4.05);advance(25);
+          approach(3.9);advance(10);approach(4.1);advance(13);
           approach(1.9,2.5);advance(25);
           const wall=new THREE.Object3D();wall.position.copy(root.position);wall.position.y+=1;wall.position.z+=.9;
           wall.scale.set(2,2,.20);solids.push(wall);approach(1.9);advance(23);solids.pop();
@@ -651,7 +653,11 @@ const {chromium}=require('playwright');
     assert.deepEqual(await page.evaluate(()=>boardTest.cipherAttack()),{raised:true,focused:true,hp:9,sounds:1});
     await page.waitForFunction(()=>window.clawClip?.duration>.30 && clawClip.currentTime>0,null,{polling:50});
     const close=await page.evaluate(()=>boardTest.closeDefense());
-    for(const [id] of threats)assert.equal(close[id],9,id+' damages player stability at close range');
+    for(const [id] of threats){
+      assert.equal(close[id].hp,9,id+' damages player stability in the four-cell radius');
+      // The docked miner aims its optical head independently of the chassis.
+      if(id!=='miner')assert.ok(close[id].facing>.95,id+' turns to face the player');
+    }
     assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,concealed:true,protected:10});
     await page.reload();await page.locator('#play').click();await page.evaluate(()=>boardTest.go());
     assert.equal(await page.evaluate(()=>boardTest.collisionRoutes()),null);

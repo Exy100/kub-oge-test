@@ -2,7 +2,7 @@ import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js?v=2';
 
 import {DISK_CHEW_SECONDS} from '../quests/board-defense.js?v=16';
-import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js';
+import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js?v=2';
 import {createCipherDisplay} from './cipher-display.js?v=2';
 import {cipherLampMaterial} from './cipher-lamps.js';
 import {cipherPaint,cipherArmor,cipherLock,cipherPalm,cipherFinger} from './cipher-shell.js?v=2';

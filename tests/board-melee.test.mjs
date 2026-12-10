@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {withinBoardMelee,createBoardMelee} from '../world/board-melee.js';
 
-test('two-cell activation uses actual distance and an accessible elevation',()=>{
-  assert.ok(withinBoardMelee(1.99,0,0));
-  assert.ok(!withinBoardMelee(2,0,0));
-  assert.ok(!withinBoardMelee(1.5,0,1.5));
+test('four-cell activation uses actual distance and an accessible elevation',()=>{
+  assert.ok(withinBoardMelee(-4,0,0));
+  assert.ok(withinBoardMelee(0,0,4));
+  assert.ok(withinBoardMelee(2.4,0,-3.2));
+  assert.ok(!withinBoardMelee(4.001,0,0));
+  assert.ok(!withinBoardMelee(3,0,3));
   assert.ok(!withinBoardMelee(0,2,0));
 });
 
