@@ -1,6 +1,6 @@
 import {buildBoardFloor} from './board-floor.js?v=5';
 import {buildProcessorPackage} from './processor-socket.js?v=3';
-import {buildDowndraftCooler} from './processor-cooler.js?v=2';
+import {addScrewHeads,buildDowndraftCooler} from './processor-cooler.js?v=3';
 import {buildMinerCard} from './miner-card.js?v=4';
 import {loadDriveAtlas} from './hdd-surfaces.js';
 import {buildDamagedDrive} from './damaged-drive.js?v=8';
@@ -45,7 +45,18 @@ export function buildDangerBoard({island,box,center}){
     const disc=(dx,y,dz,w,h,d,color,rx=0)=>part('round',x+dx,y,z+dz,w,h,d,color,rx);
     const solid=(dx,y,dz,w,h,d,color)=>box(center+x+dx,y,z+dz,w,h,d,color,true);
     solid(0,.32,0,12,.64,7.5,0x386552);
-    for(const dx of [-5.6,5.6])for(const dz of [-3.3,3.3])disc(dx,.69,dz,.38,.12,.38,brass);
+    const corners=[[-5.6,-3.3],[-5.6,3.3],[5.6,-3.3],[5.6,3.3]];
+    if(n.id==='disk'){
+      const grain=new T.TextureLoader().load(new URL('../assets/oak-gate/brushed-copper.webp',import.meta.url).href);
+      grain.colorSpace=T.SRGBColorSpace;
+      grain.wrapS=grain.wrapT=T.RepeatWrapping;
+      grain.repeat.set(3,3);grain.offset.set(.5,.5);
+      const copper=new T.MeshStandardMaterial({map:grain,color:0xffb393,metalness:.45,roughness:.40});
+      const bolts=corners.map(([dx,dz],i)=>[center+x+dx,.69,z+dz,-Math.PI/2,0,i*.41,1.4]);
+      addScrewHeads(island,bolts,copper).name='hdd-mounting-bolts';
+    }else{
+      for(const [dx,dz] of corners)disc(dx,.69,dz,.38,.12,.38,brass);
+    }
     if(n.id==='disk'){
       drive=buildDamagedDrive(island,solid,center+x,z,loadDriveAtlas());
     }else if(n.id==='cpu'){
