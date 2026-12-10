@@ -1,6 +1,12 @@
 import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js?v=2';
 
+import {DISK_CHEW_SECONDS} from '../quests/board-defense.js?v=15';
+import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js';
+import {createCipherDisplay} from './cipher-display.js?v=2';
+import {cipherLampMaterial} from './cipher-lamps.js';
+import {cipherPaint,cipherArmor,cipherLock,cipherPalm,cipherFinger} from './cipher-shell.js?v=2';
+
 const iron=0x34434a,rubber=0x242c32,nickel=0xb3bcba,copper=0xb98149,ivory=0xf0e6c6;
 // Variant 01 uses dark olive on the breastplate and lighter leaf-green enamel
 // on the reader, pauldrons and boots. The lime marks are illuminated inlays.
@@ -8,7 +14,7 @@ const virusPaint={chest:0x506637,shell:0x83ad70,reader:0x84bb83,boot:0x71974c,li
 const styles={
   virus: {armor:virusPaint.shell,edge:virusPaint.lip,visor:0},
   wiper: {armor:0xb9c7c7,edge:0xe6e9da,visor:1},
-  cipher:{armor:0x80569f,edge:0xb38fc7,visor:2},
+  cipher:{armor:cipherPaint.armor,edge:cipherPaint.edge,visor:2},
   rootkit:{armor:0x393644,edge:0x787086,visor:3},
   logger:{armor:0xd68f47,edge:0xf0c979,visor:4}
 };
@@ -48,6 +54,18 @@ export function diskRaiderWorkshop(reflections){
   lacquer.colorSpace=T.SRGBColorSpace;
   for(const map of [lacquer,grain]){map.anisotropy=4}
   const virusFinish=new T.MeshStandardMaterial({vertexColors:true,map:lacquer,bumpMap:grain,bumpScale:.010,roughnessMap:grain,metalnessMap:grain,roughness:1,metalness:1,envMap:reflections,envMapIntensity:.48});
+  const enamelCipher=load('cipher-enamel.webp'),finishCipher=load('cipher-finish.webp');
+  enamelCipher.colorSpace=T.SRGBColorSpace;
+  for(const map of [enamelCipher,finishCipher]){map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(1.5,2);map.anisotropy=4}
+  const display=createCipherDisplay(load,reflections);
+  const lampOptics=load('cipher-lamp.webp');
+  lampOptics.anisotropy=4;
+  const lensGeometry=new T.PlaneGeometry(.46,.20);
+  const coatedColors=new Set(Object.values(cipherPaint));
+  // Red stores the brushed relief, green stores the local roughness.
+  const cipherFinish=new T.MeshPhysicalMaterial({vertexColors:true,map:enamelCipher,
+    roughnessMap:finishCipher,roughness:.71,bumpMap:finishCipher,bumpScale:.00085,
+    metalness:.72,anisotropy:.48,envMap:reflections,envMapIntensity:1.08});
   const amber=new T.MeshStandardMaterial({color:0xe9a853,roughness:.16,metalness:.12,transparent:true,opacity:.22,depthWrite:false});
   const print=new T.MeshStandardMaterial({map:labels,roughness:.46,metalness:.13,emissiveMap:labels,emissive:0x606060,emissiveIntensity:.35});
   const inlay=new T.MeshBasicMaterial({vertexColors:true});
@@ -92,17 +110,12 @@ export function diskRaiderWorkshop(reflections){
       return paintedPart(parent,name,virusFinish,paint,(points,hex)=>virusPanelUV(points,hex,name));
     }
     let scanner,copyCard;
+    const lamps=[];
     const torso=pivot(body,'raider-chassis',0,crab?.56:.69,0);
     part(torso,'raider-armor',kit=>{
       const {block}=kit;
       if(crab){
-        plate(kit,[[-.89,.04],[-.62,-.17],[.62,-.17],[.89,.04],[.76,.39],[.4,.58],[-.4,.58],[-.76,.39]],-.68,.39,armor,edge);
-        for(let j=-1;j<=1;j++)block(j*.46,.38,.01,.51,.34,1.12,j===0?edge:armor,.12,-j*.25);
-        block(0,.58,.30,.46,.36,.18,0x533e5e,.06);
-        for(const s of [-1,1])for(let j=0;j<4;j++){
-          block(s*(.80+.018*(j%2)),.09,-.48+j*.23,.12,.11,.20,iron,.024,j%2?.27:-.27);
-          block(s*.85,.13,-.48+j*.23,.07,.045,.13,nickel,.018);
-        }
+        cipherArmor(kit);
       }else if(virus){
         plate(kit,[[-.61,.20],[-.54,-.17],[-.34,-.30],[.35,-.30],[.57,-.14],[.62,.21],[.48,.45],[-.48,.45]],-.48,.42,virusPaint.chest,0x90a16d);
         block(0,-.26,0,.86,.21,.74,virusPaint.graphite,.06);
@@ -187,16 +200,40 @@ export function diskRaiderWorkshop(reflections){
         if(id==='wiper')for(let j=0;j<5;j++)block(-.31+j*.155,.26,-.08,.073,.13,.39,iron,.025);
       }
       block(0,0,crab?.30:.36,crab?.72:.81,.29,.09,rubber,.035);
+      if(crab){
+        for(const side of [-1,1]){
+          block(0,side*.121,.351,.67,.019,.030,0x4a505a,.006);
+          block(side*.339,0,.351,.018,.23,.030,0x373d48,.006);
+        }
+      }
     });
-    const screen=badge(head,visor,0,0,crab?.348:.408,crab?.67:.75,.235);
+    const setEyes=crab?display(head):null;
+    if(!crab){
+      const screen=badge(head,visor,0,0,.408,.75,.235);
+      if(virus)screen.material=virusScreen;
+    }
     if(virus){
-      screen.material=virusScreen;
       paintedPart(head,'virus-status-lights',inlay,({block})=>{
         block(0,.217,.435,.35,.045,.023,virusPaint.lime,.009);
         for(const s of [-1,1])block(s*.276,.63,-.027,.077,.084,.018,0xe8ff9a,.009);
       });
     }
-    if(crab)badge(torso,6,0,.61,.397,.41,.30);
+    if(crab){
+      const mount=pivot(torso,'cipher-lock',0,.48,.50);
+      mount.rotation.x=-.59;
+      part(mount,'cipher-lock-insignia',cipherLock);
+      for(const side of [-1,1]){
+        const slit=pivot(torso,'cipher-amber-inset',side*.52,.38,.41);
+        slit.rotation.set(-.58,side*.52,side*.45);
+        part(slit,'cipher-lamp-housing',({block})=>{
+          block(0,0,0,.328,.103,.046,rubber,.016);
+          block(0,0,.017,.309,.083,.026,0x956329,.012);
+        });
+        const lens=new T.Mesh(lensGeometry,cipherLampMaterial(lampOptics,side));
+        lens.name='cipher-shell-light';lens.position.z=.033;slit.add(lens);
+        lamps.push(lens.material);
+      }
+    }
     for(const s of [-1,1]){
       const arm=pivot(torso,'raider-grip',s*(crab?.79:virus?.57:.49),crab?.11:virus?.23:.19,crab?.15:.015);
       arms.push(arm);
@@ -205,7 +242,7 @@ export function diskRaiderWorkshop(reflections){
         block(0,0,0,.30,.32,.39,armor,.085);
         if(crab){
           block(s*.12,-.06,.25,.31,.27,.58,iron,.07);
-          block(s*.18,-.01,.54,.44,.31,.50,armor,.09);
+          cipherPalm(kit,s);
           block(s*.35,.04,.51,.06,.17,.16,copper,.035);
         }else{
           block(0,-.20,0,.18,.28,.25,rubber,.035);
@@ -245,12 +282,9 @@ export function diskRaiderWorkshop(reflections){
         }};
       }
       if(crab)for(const f of [-1,1]){
-        const finger=pivot(arm,'cipher-pincer',s*.18+f*.15,.015,.66);
-        part(finger,'cipher-pincer-tip',({block})=>{
-          block(f*.04,0,.12,.15,.21,.37,armor,.05);
-          block(0,0,.32,.094,.13,.14,edge,.032);
-        });
-        pincers.push({finger,sign:f});
+        const finger=pivot(arm,'cipher-pincer',s*.23,f*.092,.64);
+        part(finger,'cipher-pincer-tip',kit=>cipherFinger(kit,s,f>0));
+        pincers.push({finger,sign:s*f});
       }
       if(virus && s===1){
         badge(arm,5,.05,-.30,.293,.40,.41);
@@ -279,6 +313,7 @@ export function diskRaiderWorkshop(reflections){
         });
       }
     }
+    const chipGrip=crab?pivot(torso,'cipher-chip-grip',0,.11,1.05):null;
     const jaw=pivot(head,'disk-chewing-jaw',0,-.16,crab?.30:.34);
     part(jaw,'raider-bite-plate',({block})=>{
       block(0,-.03,.12,.43,.13,.31,iron,.035);
@@ -289,17 +324,52 @@ export function diskRaiderWorkshop(reflections){
       for(let j=0;j<3;j++)kit.block(-.05+j*.10,-.06,.30,.032,.43,.02,ivory,.008,-.24);
     });
     parcel.visible=false;jaw.visible=false;
-    function pose(stride,walking,time,age,reduced){
+    function pose(stride,walking,time,age,reduced,strike=null,diskReady=true){
+      for(const lamp of lamps)lamp.uniforms.time.value=reduced?0:time;
       const chewing=age!=null,beat=reduced || !chewing?0:(1-Math.cos(age*(crab?10:id==='wiper'?14:12)))*.5;
-      const prep=!reduced && !chewing && (crab || id==='virus' || id==='wiper') && time%18<3?T.MathUtils.smoothstep(time%18,2.25,2.96):0;
+      const prep=!reduced && !chewing && ((crab && diskReady) || id==='virus' || id==='wiper') && time%18<3?T.MathUtils.smoothstep(time%18,2.25,2.96):0;
       const dip=chewing && !reduced?Math.max(0,1-age/.42):prep;
       const step=walking?Math.sin(stride):0;
       torso.position.y=(crab?.56:.69)+.045*Math.abs(step)-.065*dip;
       torso.rotation.set(.20*dip+.035*beat,0,step*(crab?.045:.055));
       head.rotation.x=.17*dip-.095*beat;
       if(key)head.position.y=.60-.065*beat;
-      for(const {finger,sign} of pincers)finger.rotation.y=sign*(.16+.38*dip-.27*beat);
+      for(const {finger,sign} of pincers)finger.rotation.z=sign*(.40*dip+.19*beat);
       for(let i=0;i<2;i++)arms[i].rotation.x=(i?1:-1)*step*.32-.40*dip-(chewing?.19+.14*beat:0);
+      if(crab){
+        const ease=T.MathUtils.smoothstep;
+        const focus=strike?(reduced?1:ease(strike.age,0,.32)*(1-ease(strike.age,CLAW_CONTACT,CLAW_RECOVERY))):0;
+        const smile=chewing?(reduced?1:ease(age,.30,.65)*(1-ease(age,DISK_CHEW_SECONDS-.32,DISK_CHEW_SECONDS))*(.85+.15*beat)):0;
+        setEyes(focus,smile);
+        // Brace, hook both claws into the rim, then pull the loose sector up.
+        const hook=reduced?0:chewing?1-ease(age,.10,.44):prep;
+        const pull=reduced || !chewing?0:ease(age,0,.18)*(1-ease(age,.24,.61));
+        torso.position.z=.33*hook-.19*pull;
+        torso.rotation.x+=.15*hook-.24*pull;
+        for(let i=0;i<2;i++){
+          const side=i?1:-1;
+          arms[i].rotation.y=-side*(.83*hook+.28*pull);
+          arms[i].rotation.x+=.38*hook-.42*pull;
+          arms[i].position.z=.15+.24*hook;
+        }
+        if(strike){
+          const {age:t,side}=strike,arm=arms[side>0?1:0];
+          const lift=ease(t,0,.32)*(1-ease(t,.43,CLAW_CONTACT));
+          const snap=ease(t,.42,CLAW_CONTACT)*(1-ease(t,.64,CLAW_RECOVERY));
+          // Keep a readable warning and contact pose in reduced motion.
+          const wind=reduced?Number(t<.43)*.45:lift,cut=reduced?Number(t>=.43)*.65:snap;
+          torso.rotation.y=side*(.21*wind-.26*cut);
+          torso.position.z+=.24*cut;
+          arm.rotation.x-=.78*wind+.16*cut;
+          arm.rotation.y+=side*(.75*wind-.88*cut);
+          arm.position.z+=.38*cut;
+          for(const {finger,sign} of pincers){
+            if(finger.parent===arm)finger.rotation.z=sign*(-.48*wind+.50*cut);
+          }
+        }else{
+          for(const {finger,sign} of pincers)finger.rotation.z+=sign*(.20*pull-.45*prep*(1-ease(time%18,2.78,2.96)));
+        }
+      }
       if(id==='wiper')arms[1].rotation.x-=.48*dip+.22*beat;
       if(virus){
         arms[0].rotation.x=-.14-step*.18-.12*dip;
@@ -325,6 +395,22 @@ export function diskRaiderWorkshop(reflections){
         body.position.y=reduced?0:Math.sin(attack*Math.PI)*4;
       }
     }
-    return {jaw,parcel,pose,scanner};
+    if(crab)body.traverse(piece=>{
+      if(piece.material!==metal || piece===parcel)return;
+      // The baked parts also contain rubber, steel and the brass lock.
+      // Group the purple paint by triangle so only the dyed plates take this finish.
+      const g=piece.geometry,colors=g.attributes.color,plates=[],hardware=[];
+      const tint=new T.Color();
+      for(let i=0;i<colors.count;i+=3){
+        const coated=coatedColors.has(tint.fromBufferAttribute(colors,i).getHex());
+        (coated?plates:hardware).push(i,i+1,i+2);
+      }
+      if(!plates.length)return;
+      if(!hardware.length){piece.material=cipherFinish;return}
+      g.setIndex(plates.concat(hardware));
+      g.addGroup(0,plates.length,0);g.addGroup(plates.length,hardware.length,1);
+      piece.material=[cipherFinish,metal];
+    });
+    return {jaw,parcel,pose,scanner,chipGrip};
   };
 }
