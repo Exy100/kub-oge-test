@@ -19,6 +19,7 @@ const {chromium}=require('playwright');
       requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27');
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
+        if(this.src.endsWith('/virus-laser-chirp.wav')){window.scanShots++;window.scanClip=this}
         if(this.src.endsWith('/hdd-shear.wav')){window.cracks++;window.crackClip=this}
         if(this.src.endsWith('/gpu-coolers.wav')){
           if(!window.fanClip)window.fanClip=this;
@@ -27,7 +28,7 @@ const {chromium}=require('playwright');
         }
         return play.call(this);
       };
-      window.fanAttempts=0;window.cracks=0;
+      window.scanShots=0;window.fanAttempts=0;window.cracks=0;
     });
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
       window.boardTest={
@@ -187,8 +188,10 @@ const {chromium}=require('playwright');
           e.clock=10.05;computer.tick(0,true,false);
           player.position.copy(root.position);player.position.z+=5;
           const stability=()=>Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
+          const shotsBefore=window.scanShots;
           for(let n=0;n<16;n++)computer.tick(.05,true,false);
-          const warned=ribbon.visible && ribbon.scale.x<.1 && slit.material.emissiveIntensity>1 && stability()===10;
+          const quiet=window.scanShots===shotsBefore;
+          const warned=quiet && ribbon.visible && ribbon.scale.x<.1 && slit.material.emissiveIntensity>1 && stability()===10;
           for(let n=0;n<4;n++)computer.tick(.05,true,false);
           const start=ribbon.localToWorld(new THREE.Vector3(0,0,-.5));
           const attached=start.distanceTo(muzzle.getWorldPosition(new THREE.Vector3()))<.001;
@@ -197,7 +200,7 @@ const {chromium}=require('playwright');
           camera.lookAt(root.position.x,.91,root.position.z+2.3);
           player.visible=true;player.rotation.y=Math.PI;renderer.setSize(925,500);
           renderer.render(scene,camera);
-          return {warned,attached,hp:stability(),flat:ribbon.scale.x>8*ribbon.scale.y,photo:renderer.domElement.toDataURL()};
+          return {warned,attached,shots:window.scanShots-shotsBefore,hp:stability(),flat:ribbon.scale.x>8*ribbon.scale.y,photo:renderer.domElement.toDataURL()};
         },
         raiderMotion(){
           const ids=['virus','wiper','cipher','rootkit','logger'];
@@ -561,7 +564,8 @@ const {chromium}=require('playwright');
     assert.deepEqual(await page.evaluate(()=>boardTest.raiderMotion()),
       {ready:true,legs:[2,2,6,2,2],held:true,walk:true,chew:true,reduced:true});
     const {photo,...scan}=await page.evaluate(()=>boardTest.virusScan());
-    assert.deepEqual(scan,{warned:true,attached:true,hp:9,flat:true});
+    assert.deepEqual(scan,{warned:true,attached:true,shots:1,hp:9,flat:true});
+    await page.waitForFunction(()=>window.scanClip?.currentTime>0 && Math.abs(scanClip.duration-.18)<.001,null,{polling:40});
     if(process.env.VIRUS_SCAN_PHOTO)fs.writeFileSync(process.env.VIRUS_SCAN_PHOTO,Buffer.from(photo.split(',')[1],'base64'));
     const close=await page.evaluate(()=>boardTest.closeDefense());
     for(const [id] of threats)assert.equal(close[id],9,id+' damages player stability at close range');

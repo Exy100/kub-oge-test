@@ -1,5 +1,5 @@
 import {createBoardMelee,withinBoardMelee} from '../world/board-melee.js';
-import {createVirusScan} from '../world/virus-scan.js';
+import {createVirusScan} from '../world/virus-scan.js?v=2';
 import {inspectBoard} from './board-diagnostics.js?v=4';
 import {GUARDIAN_CONTACT,GUARDIAN_RELEASE,FRAGMENT_ARRIVAL} from '../world/guardian-motion.js';
 import {guardianAudio} from '../audio/guardian-intercept.js';
@@ -27,10 +27,16 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
   const cpuSpeed=5.4;
   const crack=new Audio(new URL('../assets/audio/hdd-shear.wav',import.meta.url).href);
   crack.preload='auto';
+  const chirp=new Audio(new URL('../assets/audio/virus-laser-chirp.wav',import.meta.url).href);
+  chirp.preload='auto';
+  function playScan(distance){
+    chirp.volume=.65*(1-T.MathUtils.smoothstep(distance,3,15));
+    chirp.currentTime=0;chirp.play().catch(()=>{});
+  }
   let cracked=false;
   const markCrack=()=>{cracked=true};
   const guardianSound=guardianAudio();
-  function pauseAudio(){gpuSound.pause();cpuSound.pause();guardianSound.pause();crack.pause()}
+  function pauseAudio(){gpuSound.pause();cpuSound.pause();guardianSound.pause();crack.pause();chirp.pause()}
   const snailFinish=minerFinish();
   const crab=makeAntivirusGuardian(island);
   const art=buildDangerBoard({island,box,center:cx}),creature=boardCreatures(island,snailFinish,crab.reflections);
@@ -55,7 +61,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
     return true;
   }
   const virusIndex=threats.findIndex(([id])=>id==='virus');
-  const scan=createVirusScan(island,actors[virusIndex].scanner,solids,onPlayerHit);
+  const scan=createVirusScan(island,actors[virusIndex].scanner,solids,onPlayerHit,playScan);
   const ghostFinishes=new Map();
   actors[5].body.traverse(obj=>{
     if(!obj.material)return;
@@ -536,6 +542,6 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
       const fraction=Math.min(dt,shove.time)/dt,result={vx:shove.vx*fraction,vz:shove.vz*fraction};
       shove.time-=dt;if(shove.time<=0)shove=null;return result;
     },
-    dispose(){guardianSound.dispose();gpuSound.dispose();cpuSound.dispose();crack.pause();crack.removeAttribute('src');crack.load();prompt.hidden=true;prompt.onclick=null;body.classList.remove('board-service')}
+    dispose(){guardianSound.dispose();gpuSound.dispose();cpuSound.dispose();crack.pause();crack.removeAttribute('src');crack.load();chirp.pause();chirp.removeAttribute('src');chirp.load();prompt.hidden=true;prompt.onclick=null;body.classList.remove('board-service')}
   };
 }
