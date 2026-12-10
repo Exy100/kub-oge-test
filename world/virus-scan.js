@@ -3,8 +3,8 @@
 import * as T from '../vendor/three.module.js';
 import {PLAYER_HEIGHT,PLAYER_RADIUS} from '../physics.js';
 
-const RANGE=8, WINDUP=.90, FLASH=.32, REST=4.2;
-export function createVirusScan(parent,scanner,solids,onHit){
+const RANGE=8, WINDUP=.90, FLASH=.32, PERIOD=3;
+export function createVirusScan(parent,scanner,solids,onHit,onFire){
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{power:{value:0},phase:{value:0}},
     vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -30,7 +30,6 @@ export function createVirusScan(parent,scanner,solids,onHit){
   const ray=new T.Ray(),bounds=new T.Box3(),half=new T.Vector3();
   let elapsed=null,cooldown=0,fired=false,impact=RANGE;
   function cancel(){
-    if(elapsed!==null)cooldown=REST;
     elapsed=null;fired=false;ribbon.visible=false;glints.visible=false;scanner.light.material.emissiveIntensity=.45;
   }
   function trace(){
@@ -48,14 +47,18 @@ export function createVirusScan(parent,scanner,solids,onHit){
   function tick(dt,enemy,player,reduced){
     if(!enemy.hp || enemy.hold){cancel();return}
     if(dt<=0)return;
+    const untilStart=cooldown;
+    cooldown=Math.max(0,cooldown-dt);
     if(elapsed===null){
-      cooldown=Math.max(0,cooldown-dt);
       if(cooldown>0 || scanner.arm.getWorldPosition(origin).distanceToSquared(player)>100)return;
       scanner.muzzle.getWorldPosition(origin);
       aim.copy(player);aim.y+=PLAYER_HEIGHT*.55;
       const distance=origin.distanceTo(aim);
       if(distance>RANGE || distance<.35 || trace()+.01<distance)return;
-      elapsed=0;impact=RANGE;
+      // Keep the fraction of the frame after the scheduled start so frame
+      // rounding does not accumulate from one shot to the next.
+      elapsed=Math.min(.10,dt-untilStart);
+      cooldown=PERIOD-elapsed;impact=RANGE;
     }else elapsed+=dt;
     if(elapsed>=WINDUP+FLASH && fired){cancel();return}
     const charge=Math.min(1,elapsed/WINDUP);
@@ -65,6 +68,7 @@ export function createVirusScan(parent,scanner,solids,onHit){
     const release=elapsed>=WINDUP;
     if(release && !fired){
       fired=true;
+      onFire(origin.distanceTo(player));
       bounds.min.set(player.x-PLAYER_RADIUS-.10,player.y,player.z-PLAYER_RADIUS-.10);
       bounds.max.set(player.x+PLAYER_RADIUS+.10,player.y+PLAYER_HEIGHT,player.z+PLAYER_RADIUS+.10);
       if(bounds.containsPoint(origin) || (ray.intersectBox(bounds,point) && origin.distanceTo(point)<length)){
