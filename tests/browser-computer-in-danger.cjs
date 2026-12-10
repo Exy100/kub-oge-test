@@ -134,6 +134,29 @@ const {chromium}=require('playwright');
           e.clock=4.98;computer.tick(.04,true,false);
           return computer.shoveVelocity(.35);
         },
+        raiderMotion(){
+          const ids=['virus','wiper','cipher','rootkit','logger'];
+          const enemies=ids.map(id=>stage.board.enemies.find(e=>e.id===id));
+          const roots=ids.map(id=>island.getObjectByName('board-'+id));
+          const legs=roots.map(root=>root.getObjectsByProperty('name','raider-leg'));
+          const pose=()=>roots.map((root,i)=>[
+            ...legs[i].map(foot=>foot.rotation.x),root.getObjectByName('raider-head').rotation.x,
+            root.getObjectByName('disk-chewing-jaw').rotation.x,root.getObjectByName('raider-grip').rotation.x
+          ]);
+          enemies.forEach((e,i)=>{e.hp=10;e.hold=0;e.clock=i===3?5.45:5;e.carrying=true;e.chewUntil=e.clock+9});
+          computer.tick(.03,true,false);
+          const ready=roots.every(root=>{
+            const armor=root.getObjectByName('raider-armor'),mask=root.getObjectByName('raider-head').children[1];
+            return armor.material.map.image?.width===256 && armor.geometry.attributes.uv.count===armor.geometry.attributes.position.count &&
+              mask.material.map.image?.width===1024;
+          });
+          const started=pose();computer.tick(.13,true,false);const walked=pose();
+          enemies.forEach(e=>e.hold=1);computer.tick(.25,true,false);const held=pose();
+          computer.tick(.1,true,true);const reduced=pose();
+          return {ready,legs:legs.map(group=>group.length),held:JSON.stringify(held)===JSON.stringify(walked),
+            walk:started.every((row,i)=>row[0]!==walked[i][0]),chew:started.every((row,i)=>row.at(-2)!==walked[i].at(-2)),
+            reduced:legs.every(group=>group.every(foot=>foot.rotation.x===0)) && reduced.every(row=>row.at(-2)===.14)};
+        },
         mealFrames(){
           this.at(-34,22);window.cracks=0;
           const bites={virus:3,wiper:3,cipher:3,rootkit:6,logger:20};
@@ -466,6 +489,8 @@ const {chromium}=require('playwright');
     assert.equal((await cooling(true,true)).angle,running.angle);
     assert.equal((await cooling(false,false)).angle,running.angle);
     assert.notEqual((await cooling(true,false)).angle,running.angle);
+    assert.deepEqual(await page.evaluate(()=>boardTest.raiderMotion()),
+      {ready:true,legs:[2,2,6,2,2],held:true,walk:true,chew:true,reduced:true});
     assert.deepEqual(errors,[]);
     console.log('PASS board combat, component diagnostics, recovery, key, exit and return');
   }finally{await browser?.close();server.kill()}

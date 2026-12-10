@@ -8,7 +8,7 @@ import {createCoolerSound} from '../audio/cooler-sound.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=17';
-import {boardCreatures} from '../world/board-creatures.js?v=11';
+import {boardCreatures} from '../world/board-creatures.js?v=12';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=5';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -315,18 +315,20 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
       const dx=player.position.x-cx-p.x,dz=player.position.z-p.z;
       const thief=eatsCpu(id);
       const stepX=cx+p.x-old.x,stepZ=p.z-old.z;
-      const traveled=thief && a.stride!=null?Math.hypot(stepX,stepZ):0;
+      const hasStride=thief || !!a.poseRaider;
+      const traveled=hasStride && a.stride!=null?Math.hypot(stepX,stepZ):0;
       if(id==='miner'){
         a.root.rotation.y=MINER_YAW;
         const near=Math.abs(player.position.y-cardRoof(state.broken))<1.8 && adjacentCells(player.position,{x:cx+p.x,z:p.z});
         const angle=Math.atan2(dx,dz)-MINER_YAW;
         a.animateMiner(phase,!e.hold,reduced,near?Math.atan2(Math.sin(angle),Math.cos(angle)):null,e.hp,!state.broken);
-      }else if(thief){
+      }else if(hasStride){
         const near=adjacentCells(player.position,{x:cx+p.x,z:p.z}) && Math.abs(player.position.y-(p.y??0))<1.8;
         const firstPose=a.stride==null;
-        if(firstPose || (!e.hold && (near || traveled>.00001))){
+        const facesDisk=i<3 && phase%18<3;
+        if(firstPose || (!e.hold && (near || facesDisk || traveled>.00001))){
           const ahead=firstPose?track({...e,clock:e.clock+.02}):null;
-          const yaw=near?Math.atan2(dx,dz):ahead?Math.atan2(ahead.x-p.x,ahead.z-p.z):Math.atan2(stepX,stepZ);
+          const yaw=near?Math.atan2(dx,dz):facesDisk?Math.atan2(disk.x-p.x,disk.z-p.z):ahead?Math.atan2(ahead.x-p.x,ahead.z-p.z):Math.atan2(stepX,stepZ);
           const turn=yaw-a.root.rotation.y;
           a.root.rotation.y+=firstPose?turn:T.MathUtils.clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-8*dt,8*dt);
         }
@@ -340,21 +342,15 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
       }
       const moving=!reduced && !e.hold;
       let walk=moving?Math.sin(phase*8):0;
-      if(thief)walk=moving && traveled>.00001?Math.sin(a.stride):0;
+      if(hasStride)walk=moving && traveled>.00001?Math.sin(a.stride):0;
       if(id==='cpu-guard')walk=0;
-      a.body.position.y=id==='ghost'?.42+(moving?.12*Math.sin(phase*3):0):id==='miner' || id==='worm'?0:Math.abs(walk)*.05;
+      if(!a.poseRaider)a.body.position.y=id==='ghost'?.42+(moving?.12*Math.sin(phase*3):0):id==='miner' || id==='worm'?0:Math.abs(walk)*.05;
       a.legs.forEach((leg,j)=>leg.rotation.x=walk*(j%2?.4:-.4));
       if(a.animateWorm)a.animateWorm(phase,reduced,T.MathUtils.smoothstep(phase%7,5.9,6.95));
       if(id==='ghost'){
         const visiblePhase=phase%15;
         const opacity=reduced?1:Math.min(1,.16+visiblePhase*2,(10-visiblePhase)*2);
         for(const mat of ghostFinishes.values())mat.opacity=opacity;
-      }
-      if(id==='rootkit'){
-        const fold=T.MathUtils.smoothstep(phase%9,3,4.5)*(1-T.MathUtils.smoothstep(phase%9,7.5,9));
-        a.body.scale.y=.42+.58*fold;
-        const dash=Math.max(0,1-Math.abs(phase%10-6)/1.45);
-        a.body.position.y+=Math.sin(dash*Math.PI)*4;
       }
       a.parcel.visible=e.carrying;
       if(a.keyBuffer){
@@ -377,11 +373,15 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
       }
       if(a.jaw){
         a.jaw.visible=e.carrying;
+        const age=e.carrying?DISK_CHEW_SECONDS-(e.chewUntil-phase):null;
+        if(!e.hold || reduced || !a.raiderPosed){
+          a.poseRaider(a.stride,moving && traveled>.00001,phase,age,reduced);
+          a.raiderPosed=true;
+        }
         if(e.carrying){
-          const age=DISK_CHEW_SECONDS-(e.chewUntil-phase);
-          const bite=reduced?0:(1-Math.cos(age*12))*.5;
-          a.jaw.rotation.x=.14+.52*bite;
-          a.parcel.position.set(0,a.jaw.position.y+.045-.05*bite,.88);
+          tip.set(0,.08,.31);
+          a.jaw.localToWorld(tip);a.body.worldToLocal(tip);
+          a.parcel.position.copy(tip);
           const pickup=reduced?0:1-T.MathUtils.smoothstep(age,0,.55);
           if(pickup){
             const origin=sectorOffset(e.sector);
@@ -389,7 +389,7 @@ export function createComputerDefense({stage,island,box,player,camera,dialog,pau
             a.body.worldToLocal(tip);a.parcel.position.lerp(tip,pickup);
           }
           const remaining=1-.82*T.MathUtils.smoothstep(age,0,DISK_CHEW_SECONDS);
-          a.parcel.rotation.z=.14*bite;
+          a.parcel.rotation.z=.23*(a.jaw.rotation.x-.14);
           a.parcel.scale.set(.56,.20,.45).multiplyScalar(remaining);
         }
       }
