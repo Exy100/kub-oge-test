@@ -302,6 +302,12 @@ const {chromium}=require('playwright');
           const ready=roots.every((root,i)=>{
             const armor=root.getObjectByName('raider-armor'),mask=root.getObjectByName('raider-head').children[1];
             const finish=root.name==='board-cipher'?armor.material[0]:armor.material;
+            if(root.name==='board-wiper'){
+              const scraper=root.getObjectByName('wiper-scraper');
+              return [finish,scraper.material].every(m=>m.map.image?.width===512 && m.bumpMap.image?.height===512 &&
+                m.bumpMap===m.roughnessMap && m.metalnessMap===m.roughnessMap) &&
+                finish.map!==scraper.material.map && mask.name==='wiper-visor';
+            }
             if(root.name==='board-cipher' && !(finish?.anisotropy>0 && finish.envMap.image?.width>0 &&
               finish.roughnessMap.image?.width===256 && armor.material[1]?.isMeshStandardMaterial))return false;
             const mapped=i!==0 || (finish.roughnessMap===finish.metalnessMap && finish.bumpMap===finish.roughnessMap &&
@@ -337,9 +343,16 @@ const {chromium}=require('playwright');
           const hardware=solids.filter(s=>s.position.x>stage.center-48 && s.position.x<stage.center-15 &&
             s.position.z>-7 && s.position.z<37);
           const bounds=new THREE.Box3(),part=new THREE.Box3(),overlap=new THREE.Box3(),size=new THREE.Vector3();
+          const edge=root.getObjectByName('wiper-cutting-edge');
+          const rim=hardware.find(s=>s.name==='hdd-case-half' && s.position.x>stage.center-34);
           for(let frame=0;frame<360;frame++){
             if(approach){player.position.copy(root.position);player.position.z+=1.3}
             computer.tick(.05,true,false);root.updateWorldMatrix(true,true);
+            if(edge && frame===59){
+              edge.getWorldPosition(size);
+              const gap=bounds.setFromCenterAndSize(rim.position,rim.scale).distanceToPoint(size);
+              if(gap>.025)return {part:edge.name,gap,time:e.clock};
+            }
             let collision;
             rig.traverseVisible(mesh=>{
               if(!mesh.isMesh || mesh.name==='disk-bite-fragment')return;
@@ -366,10 +379,11 @@ const {chromium}=require('playwright');
             return enemies.map(e=>{
               const body=island.getObjectByName('board-'+e.id);
               const jaw=body.getObjectByName('disk-chewing-jaw'),piece=body.getObjectByName('disk-bite-fragment');
-              const grip=body.getObjectByName('cipher-chip-grip');
+              const grip=body.getObjectByName('cipher-chip-grip')??body.getObjectByName('wiper-cutting-edge');
               const gripGap=grip && grip.getWorldPosition(new THREE.Vector3()).distanceTo(piece.getWorldPosition(new THREE.Vector3()));
-              const smile=grip && body.getObjectByName('cipher-display-emitters').material.uniforms.expression.value.y;
-              return {id:e.id,smile,jaw:jaw.visible,angle:jaw.rotation.x,fragment:piece.visible,size:piece.scale.x,sector:e.sector,cracks:window.cracks,gripGap};
+              const smile=body.getObjectByName('cipher-display-emitters')?.material.uniforms.expression.value.y;
+              const piston=e.id==='wiper'?body.getObjectByName('wiper-crosshead').position.y:null;
+              return {id:e.id,piston,smile,jaw:jaw.visible,angle:jaw.rotation.x,fragment:piece.visible,size:piece.scale.x,sector:e.sector,cracks:window.cracks,gripGap};
             });
           };
           return [frame(.125),frame(.30),frame(9.45),frame(.25)];
@@ -669,6 +683,9 @@ const {chromium}=require('playwright');
     assert.ok(start.find(e=>e.id==='cipher').gripGap>1,'the fragment breaks off the platter first');
     assert.ok(bite.find(e=>e.id==='cipher').gripGap<.001,'the fragment reaches the claws at the rim');
     assert.ok(last.find(e=>e.id==='cipher').gripGap>.1,'the loose sector travels from the claws to the jaw');
+    const pressFrames=[start,bite,last].map(f=>f.find(e=>e.id==='wiper'));
+    assert.ok(pressFrames[0].piston<pressFrames[1].piston && pressFrames[2].piston-pressFrames[0].piston>.25);
+    assert.ok(pressFrames[1].gripGap<.001,'the Wiper catches its sector at the scraper teeth');
     start.forEach((a,i)=>{
       assert.ok(a.jaw && a.fragment && last[i].fragment,a.id);
       assert.ok(bite[i].angle>a.angle && last[i].size<a.size,a.id);
@@ -720,7 +737,7 @@ const {chromium}=require('playwright');
       if(id!=='miner')assert.ok(close[id].facing>.95,id+' turns to face the player');
     }
     assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,concealed:true,protected:10});
-    for(const scenario of [['cipher',0,false],['cipher',50,true],['virus-north',0,false],['virus-north',50,true]]){
+    for(const scenario of [['cipher',0,false],['cipher',50,true],['virus-north',0,false],['virus-north',50,true],['wiper',0,false],['wiper',50,true]]){
       assert.equal(await page.evaluate(args=>boardTest.hddRoute(...args),scenario),null);
     }
     await page.reload();await page.locator('#play').click();await page.evaluate(()=>boardTest.go());
