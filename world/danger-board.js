@@ -1,3 +1,4 @@
+import {buildBoardFloor} from './board-floor.js';
 import {buildProcessorPackage} from './processor-socket.js?v=3';
 import {buildDowndraftCooler} from './processor-cooler.js?v=2';
 import {buildMinerCard} from './miner-card.js?v=4';
@@ -8,59 +9,6 @@ import * as T from '../vendor/three.module.js';
 import {nodes,chipOffset} from '../quests/board-defense.js?v=14';
 
 const brass=0xd6aa58, graphite=0x35414c, steel=0x95a4ae, ivory=0xe4dec5;
-function surface(){
-  const canvas=document.createElement('canvas'),u=16,w=109,h=89;
-  canvas.width=w*u;canvas.height=h*u;
-  const c=canvas.getContext('2d');
-  c.translate(54.5*u,44.5*u);c.scale(u,u);
-  c.fillStyle='#245c4b';c.fillRect(-54.5,-44.5,w,h);
-  for(let x=-54;x<=54;x+=4)for(let z=-44;z<=44;z+=4){
-    const sign=(x+z)%8?1:-1;
-    c.strokeStyle='#569075';c.lineWidth=.07;c.beginPath();c.moveTo(x-2,z);c.lineTo(x,z);c.lineTo(x+1,z+sign);c.lineTo(x+2,z+sign);c.stroke();
-    c.fillStyle='#c39d60';c.fillRect(x-.12,z-.12,.24,.24);
-  }
-  function road(x,z,width,depth){
-    c.fillStyle='#9b8256';c.fillRect(x-.12,z-.12,width+.24,depth+.24);
-    c.fillStyle='#b5b29b';c.fillRect(x,z,width,depth);
-    for(let dx=0;dx<width;dx++)for(let dz=0;dz<depth;dz++){
-      c.fillStyle=(dx+dz)%3?'#d5cdb0':'#c8c5a9';c.fillRect(x+dx+.04,z+dz+.04,.92,.92);
-    }
-  }
-  // East and west service loops join at the CPU. Short cross-links offer alternate approaches.
-  for(const [x,z,width,depth] of [
-    [-3,34,7,6],[-2,24,3,12],[-46,23,48,2],[-46,0,2,25],[-46,0,63,3],
-    [14,0,2,25],[0,23,47,2],[45,-23,2,48],[14,0,33,3],
-    [-46,-21,2,22],[-46,-21,32,2],[-16,-32,2,13],[-16,-33,32,2],
-    [14,-32,2,34],[14,-22,33,2],[45,-37,2,16],[39,-38,8,2],
-    [0,34,21,2],[19,23,2,13],[-17,12,33,2],[-17,12,2,13],
-    [-50,-1,6,2],[-50,-18,2,19],[-50,-18,6,2],
-  ])road(x,z,width,depth);
-  for(const n of nodes){
-    road(n.x+4,n.z+4,3,4);
-    const join=n.x<0?-45:n.x>0?46:15;
-    road(Math.min(join,n.x+4),n.z+6,Math.abs(join-n.x-4)+2,2);
-  }
-  for(const [x,z,w,d] of [[-17,11,3,4],[19,28,2,4],[-50,-12,3,4],[45,-32,2,4]])road(x,z,w,d);
-  // Silkscreen outlines, pin indices and paired copper traces stay crisp when seen close up.
-  c.lineJoin='round';
-  for(const [index,n] of nodes.entries()){
-    c.strokeStyle='#c1cdb5';c.lineWidth=.10;c.strokeRect(n.x-6.4,n.z-4.1,12.8,8.2);
-    c.textAlign='left';c.fillStyle='#d5d9bb';c.font='bold 1.1px monospace';
-    c.fillText('U'+(index+1)+' / '+n.code,n.x-5.9,n.z-4.7);
-    for(let k=0;k<5;k++){
-      const dx=n.x-6.5,z=n.z-2.6+k*.36,ex=dx-3-k*.4;
-      c.strokeStyle=k%2?'#9c9b58':'#7f9f71';c.lineWidth=.13;
-      c.beginPath();c.moveTo(dx,z);c.lineTo(ex,z);c.lineTo(ex-1.8,z+1.8);c.lineTo(ex-3.4,z+1.8);c.stroke();
-      c.beginPath();c.arc(ex-3.4,z+1.8,.19,0,Math.PI*2);c.fillStyle='#c3a569';c.fill();
-    }
-  }
-  for(const x of [-51.5,51.5])for(const z of [-41.5,41.5]){
-    c.beginPath();c.arc(x,z,1.36,0,2*Math.PI);c.fillStyle='#caa561';c.fill();
-    c.beginPath();c.arc(x,z,.83,0,2*Math.PI);c.fillStyle='#283c38';c.fill();
-  }
-  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
-  return new T.MeshStandardMaterial({map:tex,roughness:.86});
-}
 export function boardLabel(parent,text,x,y,z,width,color='#f1eacc'){
   const c=document.createElement('canvas');c.width=512;c.height=88;
   const ctx=c.getContext('2d');ctx.fillStyle='#163e38';ctx.fillRect(0,0,512,88);
@@ -75,8 +23,7 @@ export function buildDangerBoard({island,box,center}){
   box(center,-1.35,0,109,2.45,89,0x24483c);
   box(center,-2.9,0,107,1,87,0xb29a67);
   box(center,-4.4,0,101,2,81,0x4b5856);
-  const floor=new T.Mesh(new T.PlaneGeometry(109,89),surface());
-  floor.rotation.x=-Math.PI/2;floor.position.set(center,.006,0);floor.receiveShadow=true;island.add(floor);
+  buildBoardFloor(island,center,nodes);
   const batches=new Map(),shapes={block:new T.BoxGeometry(),round:new T.CylinderGeometry(.5,.5,1,24),ring:new T.TorusGeometry(.43,.07,6,24)};
   function part(type,x,y,z,w,h,d,color,rx=0,ry=0,rz=0){
     const list=batches.get(type)??[];batches.set(type,list);
