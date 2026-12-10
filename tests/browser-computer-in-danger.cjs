@@ -176,7 +176,11 @@ const {chromium}=require('playwright');
               finish.roughnessMap?.image?.height===512 &&
               Array.from(armor.geometry.attributes.uv.array).every(n=>n>0 && n<1));
             return mapped && finish.map.image?.width===(i===0?1024:256) && armor.geometry.attributes.uv.count===armor.geometry.attributes.position.count &&
-              mask.material.map.image?.width===1024;
+              (root.name==='board-cipher'
+                ? mask.name==='cipher-display-matrix' && mask.material.map.image?.width===640 &&
+                  root.getObjectByName('cipher-display-emitters').material.map.image?.width===640 &&
+                  root.getObjectByName('cipher-display-glass').material.clearcoat>0
+                : mask.material.map.image?.width===1024);
           });
           const lights=roots[ids.indexOf('cipher')].getObjectsByProperty('name','cipher-shell-light');
           const optics=lights.map(l=>l.material.uniforms);

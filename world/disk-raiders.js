@@ -1,6 +1,7 @@
 import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js?v=2';
 
+import {createCipherDisplay} from './cipher-display.js';
 import {cipherLampMaterial} from './cipher-lamps.js';
 import {cipherPaint,cipherArmor,cipherLock,cipherPalm,cipherFinger} from './cipher-shell.js';
 
@@ -54,6 +55,7 @@ export function diskRaiderWorkshop(reflections){
   const enamelCipher=load('cipher-enamel.webp'),finishCipher=load('cipher-finish.webp');
   enamelCipher.colorSpace=T.SRGBColorSpace;
   for(const map of [enamelCipher,finishCipher]){map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(1.5,2);map.anisotropy=4}
+  const display=createCipherDisplay(load,reflections);
   const lampOptics=load('cipher-lamp.webp');
   lampOptics.anisotropy=4;
   const lensGeometry=new T.PlaneGeometry(.46,.20);
@@ -196,10 +198,19 @@ export function diskRaiderWorkshop(reflections){
         if(id==='wiper')for(let j=0;j<5;j++)block(-.31+j*.155,.26,-.08,.073,.13,.39,iron,.025);
       }
       block(0,0,crab?.30:.36,crab?.72:.81,.29,.09,rubber,.035);
+      if(crab){
+        for(const side of [-1,1]){
+          block(0,side*.121,.351,.67,.019,.030,0x4a505a,.006);
+          block(side*.339,0,.351,.018,.23,.030,0x373d48,.006);
+        }
+      }
     });
-    const screen=badge(head,visor,0,0,crab?.348:.408,crab?.67:.75,.235);
+    if(crab)display(head);
+    else{
+      const screen=badge(head,visor,0,0,.408,.75,.235);
+      if(virus)screen.material=virusScreen;
+    }
     if(virus){
-      screen.material=virusScreen;
       paintedPart(head,'virus-status-lights',inlay,({block})=>{
         block(0,.217,.435,.35,.045,.023,virusPaint.lime,.009);
         for(const s of [-1,1])block(s*.276,.63,-.027,.077,.084,.018,0xe8ff9a,.009);
