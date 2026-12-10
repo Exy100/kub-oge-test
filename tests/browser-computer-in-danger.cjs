@@ -134,6 +134,28 @@ const {chromium}=require('playwright');
           e.clock=4.98;computer.tick(.04,true,false);
           return computer.shoveVelocity(.35);
         },
+        virusScan(){
+          const root=island.getObjectByName('board-virus'),ribbon=island.getObjectByName('virus-scan-ribbon');
+          const slit=root.getObjectByName('virus-reader-slit'),muzzle=root.getObjectByName('virus-beam-origin');
+          const e=stage.board.enemies.find(e=>e.id==='virus');
+          playerReturn.reset();e.hold=0;e.hp=10;
+          player.position.set(stage.center,0,38);
+          for(let n=0;n<60;n++)computer.tick(.1,true,false);
+          e.clock=10.05;computer.tick(0,true,false);
+          player.position.copy(root.position);player.position.z+=5;
+          const stability=()=>Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
+          for(let n=0;n<16;n++)computer.tick(.05,true,false);
+          const warned=ribbon.visible && ribbon.scale.x<.1 && slit.material.emissiveIntensity>1 && stability()===10;
+          for(let n=0;n<4;n++)computer.tick(.05,true,false);
+          const start=ribbon.localToWorld(new THREE.Vector3(0,0,-.5));
+          const attached=start.distanceTo(muzzle.getWorldPosition(new THREE.Vector3()))<.001;
+          const camera=new THREE.PerspectiveCamera(37,1.85,.05,120);
+          camera.position.copy(root.position).add(new THREE.Vector3(-5.4,3.1,5.6));
+          camera.lookAt(root.position.x,.91,root.position.z+2.3);
+          player.visible=true;player.rotation.y=Math.PI;renderer.setSize(925,500);
+          renderer.render(scene,camera);
+          return {warned,attached,hp:stability(),flat:ribbon.scale.x>8*ribbon.scale.y,photo:renderer.domElement.toDataURL()};
+        },
         raiderMotion(){
           const ids=['virus','wiper','cipher','rootkit','logger'];
           const enemies=ids.map(id=>stage.board.enemies.find(e=>e.id===id));
@@ -491,6 +513,9 @@ const {chromium}=require('playwright');
     assert.notEqual((await cooling(true,false)).angle,running.angle);
     assert.deepEqual(await page.evaluate(()=>boardTest.raiderMotion()),
       {ready:true,legs:[2,2,6,2,2],held:true,walk:true,chew:true,reduced:true});
+    const {photo,...scan}=await page.evaluate(()=>boardTest.virusScan());
+    assert.deepEqual(scan,{warned:true,attached:true,hp:9,flat:true});
+    if(process.env.VIRUS_SCAN_PHOTO)fs.writeFileSync(process.env.VIRUS_SCAN_PHOTO,Buffer.from(photo.split(',')[1],'base64'));
     assert.deepEqual(errors,[]);
     console.log('PASS board combat, component diagnostics, recovery, key, exit and return');
   }finally{await browser?.close();server.kill()}
