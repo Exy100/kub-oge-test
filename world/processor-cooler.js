@@ -27,7 +27,7 @@ function copies(parent,geometry,material,poses) {
   return mesh;
 }
 
-export function addScrewHeads(parent,poses) {
+export function addScrewHeads(parent,poses,headMaterial=metal(0xcbd0c6,.53,.29)) {
   // A blind cross recess has visible side walls and a dark floor inside the head.
   const radius=.131, head=new THREE.Shape();
   head.absarc(0,0,radius,0,TAU,false);
@@ -38,7 +38,7 @@ export function addScrewHeads(parent,poses) {
   const washer=new THREE.CylinderGeometry(.163,.154,.032,24);
   washer.rotateX(Math.PI/2);washer.translate(0,0,-.020);
   copies(parent,washer,metal(0x374448,.32,.58),poses);
-  copies(parent,headGeometry,metal(0xcbd0c6,.53,.29),poses);
+  return copies(parent,headGeometry,headMaterial,poses);
 }
 
 function sweptBlade() {
