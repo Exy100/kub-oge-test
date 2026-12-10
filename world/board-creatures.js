@@ -1,3 +1,4 @@
+import {buildBootLocker} from './boot-locker.js';
 import * as T from '../vendor/three.module.js';
 import {diskRaiderWorkshop} from './disk-raiders.js?v=9';
 import {createWormBuilder} from './network-worm.js';
@@ -33,7 +34,9 @@ export function boardCreatures(island,snailFinish,reflections){
     const faceY=tall?1.18:.76;
     let animateMiner,animateWorm;
     const raider=chewsDisk?buildRaider(body,id):null;
-    if(snail){
+    if(id==='locker'){
+      buildBootLocker(body,reflections);
+    }else if(snail){
       animateMiner=buildMinerSnail(body,snailFinish);
     }else if(worm){
       animateWorm=buildWorm(body);
@@ -62,19 +65,19 @@ export function boardCreatures(island,snailFinish,reflections){
       if(id==='cpu-borer'){
         for(let j=0;j<3;j++)block(j%2?ink:cream,.50,.65,.38+j*.16,.27-.07*j,.27-.07*j,.18);
       }
-      if(id==='locker' || id==='cpu-guard'){
+      if(id==='cpu-guard'){
         block(cream,0,.84,.57,1.28,.32,.14);
         for(const dx of [-.48,-.06,.36])block(0xc6584c,dx,.84,.66,.19,.31,.05).rotation.z=-.28;
       }
     }
-    if(!raider && !snail && !worm){
+    if(!raider && !snail && !worm && id!=='locker'){
       block(ink,0,faceY+.015,.53,.78,.37,.19);
       for(const s of [-1,1]){
         const brow=block(ink,s*.22,faceY+.14,.65,.29,.09,.08);brow.rotation.z=s*.17;
         block(crab?gold:0x99f7cc,s*.21,faceY+.05,.64,.15,.095,.06);
       }
     }
-    if(!raider && !worm&&!snail && id!=='ghost'){
+    if(!raider && !worm&&!snail && id!=='ghost' && id!=='locker'){
       for(const s of [-1,1]){
         const leg=new T.Group();leg.position.set(s*.25,.37,carriedTile?-.02:-.35);body.add(leg);
         mesh(leg,cube,ink,s*.09,-.12,0,.19,.32,.19);

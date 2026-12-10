@@ -12,7 +12,7 @@ import {createCoolerSound} from '../audio/cooler-sound.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=24';
-import {boardCreatures} from '../world/board-creatures.js?v=20';
+import {boardCreatures} from '../world/board-creatures.js?v=21';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=6';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -428,7 +428,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
       const moving=!reduced && !e.hold;
       let walk=moving?Math.sin(phase*8):0;
       if(hasStride)walk=moving && traveled>.00001?Math.sin(a.stride):0;
-      if(id==='cpu-guard')walk=0;
+      if(pushesPlayer(id))walk=0;
       if(!a.poseRaider)a.body.position.y=id==='ghost'?.42+(moving?.12*Math.sin(phase*3):0):id==='miner' || id==='worm'?0:Math.abs(walk)*.05;
       a.legs.forEach((leg,j)=>leg.rotation.x=walk*(j%2?.4:-.4));
       if(a.animateWorm)a.animateWorm(phase,reduced,T.MathUtils.smoothstep(phase%7,5.9,6.95));
