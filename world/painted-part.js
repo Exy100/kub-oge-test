@@ -1,11 +1,14 @@
 import * as THREE from '../vendor/three.module.js';
 
 // Bake the painted facets of each moving part into a single mesh.
-export function paintedPart(parent, name, material, paint) {
-  const positions=[], colors=[];
+export function paintedPart(parent, name, material, paint, mapFace) {
+  const positions=[], colors=[], uvs=[];
   function face(points, hex) {
     const color=new THREE.Color(hex);
-    for(let j=1;j<points.length-1;j++) for(const vertex of [points[0],points[j],points[j+1]]) {
+    const mapped=mapFace?.(points,hex);
+    for(let j=1;j<points.length-1;j++) for(const index of [0,j,j+1]) {
+      const vertex=points[index];
+      if(mapped)uvs.push(...mapped[index]);
       positions.push(...vertex);colors.push(color.r,color.g,color.b);
     }
   }
@@ -31,6 +34,7 @@ export function paintedPart(parent, name, material, paint) {
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  if(mapFace)geo.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
   geo.computeVertexNormals();
   const mesh=new THREE.Mesh(geo,material);
   mesh.name=name;mesh.castShadow=mesh.receiveShadow=true;parent.add(mesh);
