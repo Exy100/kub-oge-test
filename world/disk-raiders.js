@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js?v=2';
 
-import {DISK_CHEW_SECONDS} from '../quests/board-defense.js?v=15';
+import {DISK_CHEW_SECONDS} from '../quests/board-defense.js?v=16';
 import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js';
 import {createCipherDisplay} from './cipher-display.js?v=2';
 import {cipherLampMaterial} from './cipher-lamps.js';
@@ -392,7 +392,6 @@ export function diskRaiderWorkshop(reflections){
         const attack=Math.max(0,1-Math.abs(time%10-6)/1.45);
         const open=T.MathUtils.smoothstep(attack,0,.5);
         torso.scale.y=.56+.44*open;head.rotation.x+=.23*(1-open);
-        body.position.y=reduced?0:Math.sin(attack*Math.PI)*4;
       }
     }
     if(crab)body.traverse(piece=>{
