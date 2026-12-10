@@ -1,8 +1,9 @@
 import * as T from '../vendor/three.module.js';
 import {PLAYER_HEIGHT,PLAYER_RADIUS} from '../physics.js';
+import {withinMalwareReach} from './board-melee.js?v=2';
 
 export const CLAW_CONTACT=.56, CLAW_RECOVERY=.98;
-const reach=1.58+PLAYER_RADIUS, rest=2.4;
+const rest=2.4;
 
 // Lock the direction on the wind-up. Resolve cover, height and the player's
 // actual position only once, when the claw crosses the centre of its sweep.
@@ -22,7 +23,7 @@ export function createCipherStrike(solids,onHit,onSnap){
   }
   function update(clock,position,player){
     const dx=player.x-position.x,dz=player.z-position.z,distance=Math.hypot(dx,dz);
-    const near=distance<=reach && player.y<=position.y+1.12 && player.y+PLAYER_HEIGHT>=position.y+.4;
+    const near=withinMalwareReach(dx,dz) && player.y<=position.y+1.12 && player.y+PLAYER_HEIGHT>=position.y+.4;
     if(!swing){
       if(clock<nextAttack || !near || !clearPath(position,player))return null;
       swing={start:clock,age:0,side:nextSide,yaw:Math.atan2(dx,dz),snapped:false};
