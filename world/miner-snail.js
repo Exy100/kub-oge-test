@@ -181,7 +181,7 @@ export function buildMinerSnail(body,metal=minerFinish()){
     const wave=Math.sin(Math.PI*(t-start)/(end-start));return wave*wave;
   };
   let lastTime=null,lastHP=null,hitTime=-Infinity;
-  return (time,active,reduced,bearing=null,hp=null,docked=true)=>{
+  return (time,active,reduced,bearing=null,hp=null,docked=true,stroke=0)=>{
     const dt=lastTime===null?null:Math.max(0,time-lastTime);
     lastTime=time;
     if(hp!==null && lastHP!==null && hp<lastHP && active)hitTime=time;
@@ -189,16 +189,18 @@ export function buildMinerSnail(body,metal=minerFinish()){
     const phase=loadPhase(time);
     signal.phase.value=reduced?0:Math.min(1,phase/.35);
     signal.running.value=active && docked && !reduced?1-T.MathUtils.smoothstep(phase,.35,.52):0;
-    if(!active && !reduced)return; // Hold the captured pose while the enemy clock is paused.
+    if(!active && !reduced)return head.rotation.y; // Hold the captured pose while the enemy clock is paused.
     const t=reduced?0:time%11;
     const windup=reduced || !docked?0:envelope(phase,.02,.28,.40);
     const push=reduced || !docked?0:envelope(phase,.29,.44,.70);
     hinge.rotation.x=-.095*windup+.155*push;
     hinge.scale.y=1+.035*windup-.07*push;
-    head.position.z=.73+.095*push;
     const inspect=gesture(t,1.2,4.9),glance=gesture(t,6.1,7.9);
-    const target=T.MathUtils.clamp(bearing??(.23*inspect-.31*glance),-.65,.65);
-    head.rotation.y=reduced || dt===null?target:T.MathUtils.damp(head.rotation.y,target,10,dt);
+    const target=bearing??(.23*inspect-.31*glance);
+    const turn=target-head.rotation.y;
+    head.rotation.y=reduced || dt===null?target:head.rotation.y+Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-10*dt));
+    head.position.z=.73+.095*push+Math.cos(head.rotation.y)*stroke*(reduced?.25:1);
+    head.position.x=Math.sin(head.rotation.y)*stroke*(reduced?.25:1);
     const recoil=reduced?0:gesture(time-hitTime,0,.42);
     head.rotation.x=.17*push-.065*windup+.24*recoil+.12*inspect-.07*glance+(reduced?0:.019*Math.sin(time*2.42));
     for(const {pivot,iris,side} of eyes){
@@ -209,6 +211,7 @@ export function buildMinerSnail(body,metal=minerFinish()){
       const blink=Math.max(gesture(local,3.1,3.39),gesture(local,8.3,8.57),gesture(local,8.71,8.94));
       iris.scale.y=1-.88*blink;
     }
+    return head.rotation.y;
   };
 }
 
