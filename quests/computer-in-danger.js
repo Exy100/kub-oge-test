@@ -23,7 +23,8 @@ import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=28';
 import {createStomp,showDiskFragment} from '../world/fragment-stomp.js?v=4';
-import {boardCreatures} from '../world/board-creatures.js?v=35';
+import {boardCreatures} from '../world/board-creatures.js?v=36';
+import {loggerEffects,LOGGER_CATCH} from '../world/logger-catch.js';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=7';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -173,8 +174,14 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
     const material=new T.MeshBasicMaterial({color:0xffce73,side:T.DoubleSide,transparent:true,depthWrite:false});
     a.pulse=new T.Mesh(pulseGeometry,material);a.pulse.rotation.x=-Math.PI/2;island.add(a.pulse);
   }
-  const packet=new T.Mesh(new T.BoxGeometry(.62,.42,.54),new T.MeshStandardMaterial({color:0xffc169,emissive:0x664619}));
-  island.add(packet);
+  const loggerIndex=state.enemies.findIndex(e=>e.id==='logger');
+  const keyboard=nodes.find(n=>n.id==='keys');
+  function sectorPoint(sector,point){
+    const origin=sectorOffset(sector);
+    return point.set(cx+disk.x+origin.x,art.drive.sectorY(sector),disk.z+origin.z);
+  }
+  const showLogger=loggerEffects(actors[loggerIndex],{x:cx+keyboard.x,z:keyboard.z},art.ethernet.target,sectorPoint);
+  const catchSound=attackSound('logger-catch.wav',.56);
   const wormIndex=state.enemies.findIndex(e=>e.id==='worm');
   const wormStrike=createWormStrike(actors[wormIndex],{
     charge:attackSound('worm-charge.wav',.49),
@@ -480,8 +487,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         lastFlight=reach;
       }
       const fraction=T.MathUtils.smoothstep(age,GUARDIAN_CONTACT,FRAGMENT_ARRIVAL);
-      const slot=sectorOffset(reach.fragment);
-      tip.set(cx+disk.x+slot.x,art.drive.sectorY(reach.fragment),disk.z+slot.z);
+      sectorPoint(reach.fragment,tip);
       fragment.position.copy(fragmentStart).lerp(tip,fraction);
       // Rise outside the chassis first to keep the returning piece visible.
       fragment.position.y=T.MathUtils.lerp(fragmentStart.y,tip.y,T.MathUtils.smoothstep(fraction,0,.55))+1.5*Math.sin(Math.PI*fraction);
@@ -503,6 +509,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       if(held){
         if(a.chipGrip){a.body.position.set(0,0,0);a.body.rotation.x=0}
         a.root.position.set(cx+reach.point.x,reach.point.y??0,reach.point.z);
+        if(i===loggerIndex)showLogger(e,null,reduced,true);
         a.parcel.visible=false;a.hp.visible=false;a.stomp?.(null,reduced);
         return;
       }
@@ -510,7 +517,9 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       const diskReady=state.sectors>0 && !state.fixed.includes('disk');
       const chipAge=fragmentAge(e)??Infinity;
       const crushing=e.carrying && chipAge>=dropAge(id);
-      const grasp=e.carrying?T.MathUtils.smoothstep(chipAge,.26,.65)*
+      const closeHand=i===loggerIndex?T.MathUtils.smoothstep(chipAge,LOGGER_CATCH-.14,LOGGER_CATCH):
+        T.MathUtils.smoothstep(chipAge,.26,.65);
+      const grasp=e.carrying?closeHand*
         (1-T.MathUtils.smoothstep(chipAge-dropAge(id),0,LOWER_SECONDS)):0;
       const chipping=id==='cipher' && ((diskReady && phase%18>=2.12 && phase%18<3) || chipAge<.63);
       const scraping=!!a.scraperTip && ((diskReady && phase%18>=2.25 && phase%18<3) || (chipAge>=0 && chipAge<.35));
@@ -560,7 +569,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         a.animateMiner(phase,!e.hold,reduced,near?Math.atan2(Math.sin(angle),Math.cos(angle)):null,e.hp,!state.broken);
       }else if(hasStride){
         const firstPose=a.stride==null;
-        const facesDisk=(i<3 || id==='virus-north') && phase%18<3;
+        const facesDisk=i===loggerIndex?chipAge<LOGGER_CATCH+.3:(i<3 || id==='virus-north') && phase%18<3;
         const aim=!near?a.scan?.target:null;
         if(crushing && id==='rootkit' && !e.hold){
           const turn=-a.root.rotation.y;
@@ -621,10 +630,6 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         wormStrike.pose(wormProgress,landed,player.position,reduced);
       }
       a.parcel.visible=e.carrying;
-      if(a.keyBuffer){
-        a.keyBuffer.visible=!e.carrying && phase%20>4;
-        a.keyBuffer.scale.y=.17+.045*(phase%20);
-      }
       if(eatsCpu(id)){
         // Lift the tile from its socket and settle it onto the moving palm.
         const age=chipAge;
@@ -702,14 +707,13 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
           showDiskFragment(a.parcel,e.plasticFragment);
           followGrip(a);
           const grip=a.chipGrip??a.scraperTip??a.knuckles;
-          const pickup=reduced?0:1-T.MathUtils.smoothstep(age,0,grip ? .30 : .55);
+          const pickup=reduced || i===loggerIndex?0:1-T.MathUtils.smoothstep(age,0,grip ? .30 : .55);
           if(grip && !reduced && age<.64){
             grip.getWorldPosition(tip);a.body.worldToLocal(tip);
             a.parcel.position.lerp(tip,1-T.MathUtils.smoothstep(age,.30,.64));
           }
           if(pickup){
-            const origin=sectorOffset(e.sector);
-            tip.set(cx+disk.x+origin.x,art.drive.sectorY(e.sector),disk.z+origin.z);
+            sectorPoint(e.sector,tip);
             if(a.knuckles){
               // Clear the front lip before descending to the fist.
               const piece=a.body.localToWorld(a.parcel.position);
@@ -728,6 +732,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         }
       }
       a.stomp?.(e.carrying?chipAge:null,reduced,grasp);
+      if(i===loggerIndex)showLogger(e,chipAge,reduced,false);
       a.fill.scale.x=e.hp/10;a.fill.position.x=(e.hp/10-1)/2;
       a.root.getWorldQuaternion(worldRotation);a.hp.quaternion.copy(worldRotation.invert()).multiply(camera.quaternion);
       showStun(a.hp,e.repel?.age,reduced);
@@ -745,13 +750,6 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
     });
     actors.forEach((a,i)=>{if(a.pulse)showPulse(a.pulse,i)});
     transfer.update(state.enemies[wormIndex],player,reduced,dt);
-    const logger=state.enemies[8];
-    const packetT=(logger.clock%20)/1.7;
-    packet.visible=!!logger.hp && logger.cycles>0 && packetT<1;
-    if(packet.visible){
-      packet.position.copy(actors[8].root.position);packet.position.lerp(new T.Vector3(cx+nodes[3].x,1.7,nodes[3].z+2.4),packetT);
-      packet.position.y+=1+Math.sin(packetT*Math.PI)*4;
-    }
     if(reach){
       let point=reach.point??reach;
       if(reach.outcome==='aim' && reach.sighted){
@@ -795,6 +793,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       if(!active){prompt.hidden=true;pauseAudio();wormStrike.cancel();for(const a of actors){a.scan?.cancel();a.ghostPulse?.cancel()}claw.cancel();ambushStrike.cancel();for(const strike of melee)strike.cancel();return}
       loot?.tick(dt);
       cracked=false;
+      const logger=state.enemies[loggerIndex],beforeCatch=fragmentAge(logger)??-1;
       const before=state.clock;
       const note=stepBoard(state,dt,Math.random,markCrack);
       if(note){notify(note);changed()}
@@ -808,6 +807,10 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       guardianSound.advance(before,state.clock,state.crabReach,Math.hypot(player.position.x-cx-disk.x,player.position.z-disk.z));
       if(!reduced)art.cpuRotor.rotation.y=(art.cpuRotor.rotation.y+dt*cpuSpeed)%(2*Math.PI);
       const speed=pose(reduced,dt);
+      if(logger.hp && beforeCatch<LOGGER_CATCH && fragmentAge(logger)>=LOGGER_CATCH){
+        const p=actors[loggerIndex].root.position;
+        catchSound(Math.hypot(player.position.x-p.x,player.position.z-p.z));
+      }
       actors.forEach((a,i)=>{
         if(a.inMelee || a.crushing)a.scan?.cancel();
         else a.scan?.tick(dt,state.enemies[i],player.position,reduced);
