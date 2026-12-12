@@ -22,6 +22,7 @@ const {chromium}=require('playwright');
         if(this.src.endsWith('/locker-whoosh.wav')){window.lockerSounds.push(this.playbackRate);window.lockerClip=this}
         if(this.src.endsWith('/wiper-ram.wav'))window.scraperAudio.push('swing');
         if(this.src.endsWith('/wiper-scraper-hit.wav'))window.scraperAudio.push('hit');
+        if(this.dataset.track==='worm-transfer.wav'){window.transfers++;window.transferSound=this}
         if(this.src.endsWith('/cipher-claw.wav')){window.clawSounds++;window.clawClip=this}
         if(this.src.endsWith('/virus-laser-chirp.wav')){window.scanShots++;window.scanClip=this}
         if(this.src.endsWith('/hdd-shear.wav')){window.cracks++;window.crackClip=this}
@@ -32,7 +33,7 @@ const {chromium}=require('playwright');
         }
         return play.call(this);
       };
-      window.scraperAudio=[];window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
+      window.transfers=0;window.scraperAudio=[];window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
     });
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
       window.boardTest={
@@ -578,6 +579,62 @@ const {chromium}=require('playwright');
           return {angle:rotor.rotation.y,clear:tiles.length===8 && tiles.every(t=>
             new THREE.Box3().setFromObject(t).min.z>housing.max.z)};
         },
+        wormContacts(){
+          const worm=stage.board.enemies.find(e=>e.id==='worm');
+          Object.assign(worm,{clock:6.2,hp:10,hold:0,cycles:0});
+          const root=island.getObjectByName('board-worm');
+          const tail=root.getObjectByName('worm-plate-7');
+          computer.tick(0,true,false);
+          // Isolate the curved silhouette on an open patch, facing +Z.
+          root.position.set(stage.center,0,28);root.rotation.y=0;
+          const tip=tail.getWorldPosition(new THREE.Vector3());
+          const p=player.position;
+          p.copy(tip);p.y=0;
+          const boxes=computer.settlePlayer().filter(box=>box.enemy===worm);
+          const moved=p.distanceTo(tip)>.25;
+          const ray=(x,y,z)=>computer.pulseHit(new THREE.Raycaster(
+            new THREE.Vector3(x-2,y,z),new THREE.Vector3(1,0,0),0,4),true);
+          const miss=ray(tip.x,1.45,tip.z);
+          const head=ray(root.position.x,1.46,root.position.z+.15);
+          const end=ray(tip.x,tip.y,tip.z);
+          p.copy(tip);p.z-=.8;p.y=0;
+          const melee=computer.attack();
+          const hp=worm.hp;
+          computer.scriptHit(()=>true,0,1,false);
+          const once=hp-worm.hp;
+          worm.hp=0;p.copy(tip);p.y=0;
+          const removed=computer.settlePlayer().every(box=>box.enemy!==worm);
+          return {moved,tailBox:boxes.some(box=>box.node===tail),miss,head:head<4,end:end<4,melee,once,removed};
+        },
+        startTransfer(){
+          const worm=stage.board.enemies.find(e=>e.id==='worm');
+          Object.assign(worm,{clock:6.27,hp:10,cycles:0,hold:0});
+          player.position.set(stage.center-34,0,1);
+          window.transfers=0;
+          computer.tick(.03,true,false);computer.tick(.05,true,false);
+        },
+        transferStatus(){
+          const copy=island.getObjectByName('board-worm-copy');
+          const bits=island.getObjectByName('worm-data-stream');
+          const lamp=island.getObjectByName('lan-activity');
+          const advance=dt=>computer.tick(dt,true,false);
+          computer.tick(.1,false,false);
+          const paused=window.transferSound.paused;
+          advance(7.15-stage.board.enemies.find(e=>e.id==='worm').clock);
+          const split=copy.visible && bits.visible && copy.getObjectByName('worm-plate-7').scale.x<.1;
+          const resumeOffset=window.transferSound.currentTime;
+          advance(.6);
+          const full=copy.getObjectByName('worm-plate-7').scale.x>.9;
+          advance(.42);
+          const arrival=lamp.material.color.r>.9 && copy.visible;
+          advance(.5);
+          const settled=!copy.visible && !bits.visible && lamp.material.color.r<.2 && window.transferSound.paused;
+          player.position.set(stage.center+30,0,0);
+          advance(4.7);
+          computer.tick(.92,true,true);
+          const quiet=copy.visible && !bits.visible && window.transferSound.paused;
+          return {paused,split,resumeOffset,full,arrival,settled,quiet,plays:window.transfers};
+        },
         wormFrame(dt=0,reduced=false){
           computer.tick(dt,true,reduced);
           const source=island.getObjectByName('board-worm'),copy=island.getObjectByName('board-worm-copy');
@@ -865,6 +922,16 @@ const {chromium}=require('playwright');
     assert.ok(Math.abs(contacts.intact-2.025)<.001 && Math.abs(contacts.empty-1.685)<.001,JSON.stringify(contacts));
     assert.equal(contacts.restored,contacts.intact);
     assert.ok(contacts.pushed>.30 && contacts.afterDefeat===0,JSON.stringify(contacts));
+    assert.deepEqual(await page.evaluate(()=>boardTest.wormContacts()),
+      {moved:true,tailBox:true,miss:4,head:true,end:true,melee:true,once:1,removed:true});
+    await page.evaluate(()=>boardTest.startTransfer());
+    // After a reload the audio blob may still be decoding during the simulated patrol.
+    await page.waitForFunction(()=>{boardTest.wormFrame(.001);return window.transfers>0},null,{polling:50});
+    assert.equal(await page.evaluate(()=>window.transfers),1);
+    await page.waitForFunction(()=>window.transferSound?.currentTime>0 && Math.abs(transferSound.duration-2.27)<.01,null,{polling:40});
+    const {resumeOffset,...transfer}=await page.evaluate(()=>boardTest.transferStatus());
+    assert.ok(Math.abs(resumeOffset-.87)<.05,'transfer resumed at '+resumeOffset);
+    assert.deepEqual(transfer,{paused:true,split:true,full:true,arrival:true,settled:true,quiet:true,plays:2});
     assert.deepEqual(errors,[]);
     console.log('PASS board combat, component diagnostics, recovery, key, exit and return');
   }finally{await browser?.close();server.kill()}
