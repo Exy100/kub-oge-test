@@ -40,7 +40,7 @@ export function clearBoardContact(p,nearby,limits){
 
 export function boardMovementContacts(solids,actors,enemies,guardian){
   const nearby=[];
-  const shapes={rootkit:[1.24,1.85,1.03],miner:[1.22,1.50,1.70],cipher:[1.55,1.03,1.16]};
+  const shapes={ghost:[1.38,1.61,.88],rootkit:[1.24,1.85,1.03],miner:[1.22,1.50,1.70],cipher:[1.55,1.03,1.16]};
   function bodyBox(node,root,enemy,[width,height,depth]){
     return {node,root,enemy,width,height,depth,position:node.position.clone(),scale:{x:width,y:height,z:depth}};
   }
