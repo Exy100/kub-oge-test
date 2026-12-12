@@ -23,7 +23,7 @@ import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=29';
 import {createStomp,showDiskFragment} from '../world/fragment-stomp.js?v=4';
-import {boardCreatures} from '../world/board-creatures.js?v=36';
+import {boardCreatures} from '../world/board-creatures.js?v=37';
 import {loggerEffects,LOGGER_CATCH} from '../world/logger-catch.js';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=7';
 import {minerFinish} from '../world/miner-finish.js?v=2';
@@ -624,6 +624,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         a.poseGhost(phase,stroke,reduced,progress);
         a.ghostPulse.update(progress,player.position,clear,landed,reduced);
       }else if(!a.poseRaider)a.body.position.y=id==='miner' || id==='worm'?0:Math.abs(walk)*.05;
+      a.poseBorer?.(phase,e.chipTarget!=null,walk,stroke,reduced);
       a.legs.forEach((leg,j)=>leg.rotation.x=walk*(j%2?.4:-.4));
       if(a.animateWorm){
         a.animateWorm(phase,reduced,T.MathUtils.smoothstep(phase%7,5.9,6.95));
