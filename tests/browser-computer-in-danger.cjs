@@ -155,7 +155,7 @@ const {chromium}=require('playwright');
           this.at(0,35);
           const actors=stage.board.enemies.filter(e=>e.id.startsWith('cpu-') && e.id!=='cpu-guard').map(e=>{
             const root=island.getObjectByName('board-'+e.id);
-            const legs=root.children[0].children.filter(obj=>obj.isGroup && obj.children.length===2);
+            const legs=root.getObjectsByProperty('name','cpu-leg');
             return {e,root,legs,previous:root.position.clone(),walks:false,bites:false};
           });
           let slides=0;
@@ -275,7 +275,7 @@ const {chromium}=require('playwright');
           playerReturn.reset();e.hold=0;
           player.position.set(stage.center,0,38);
           for(let n=0;n<60;n++)computer.tick(.1,true,false);
-          Object.assign(e,{clock:10.05,carrying:false,chewUntil:null,sector:null});computer.tick(0,true,false);
+          Object.assign(e,{clock:10.05,carrying:false,takenAt:null,stompTime:0,sector:null});computer.tick(0,true,false);
           player.position.copy(root.position);player.position.z+=5;
           const stability=()=>Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
           const shotsBefore=window.scanShots;
@@ -299,13 +299,19 @@ const {chromium}=require('playwright');
           const legs=roots.map(root=>root.getObjectsByProperty('name','raider-leg'));
           const pose=()=>roots.map((root,i)=>[
             ...legs[i].map(foot=>foot.rotation.x),root.getObjectByName('raider-head').rotation.x,
-            root.getObjectByName('disk-chewing-jaw').rotation.x,root.getObjectByName('raider-grip').rotation.x
+            root.getObjectByName('raider-grip').rotation.x
           ]);
-          enemies.forEach((e,i)=>{e.hp=10;e.hold=0;e.clock=i===3?5.45:5;e.carrying=true;e.chewUntil=e.clock+9});
+          enemies.forEach((e,i)=>{e.hp=10;e.hold=0;e.clock=i===3?5.45:5;e.carrying=true;e.takenAt=e.clock-1;e.stompTime=0});
           computer.tick(.03,true,false);
           const ready=roots.every((root,i)=>{
             const armor=root.getObjectByName('raider-armor'),mask=root.getObjectByName('raider-head').children[1];
             const finish=root.name==='board-cipher'?armor.material[0]:armor.material;
+            if(root.name==='board-rootkit'){
+              const eyes=root.getObjectByName('rootkit-amber');
+              const lids=root.getObjectsByProperty('name','rootkit-hinge');
+              return finish.map.image?.width===256 && eyes.material.isMeshBasicMaterial &&
+                lids.length===2 && lids[0].rotation.z>.3 && lids[1].rotation.z<-.3;
+            }
             if(root.name==='board-wiper'){
               const scraper=root.getObjectByName('wiper-scraper');
               return [finish,scraper.material].every(m=>m.map.image?.width===512 && m.bumpMap.image?.height===512 &&
@@ -333,8 +339,8 @@ const {chromium}=require('playwright');
           enemies.forEach(e=>e.hold=1);computer.tick(.25,true,false);const held=pose();
           computer.tick(.1,true,true);const reduced=pose();
           return {ready,lamps:lit && optics.every(u=>u.time.value===0),legs:legs.map(group=>group.length),held:JSON.stringify(held)===JSON.stringify(walked),
-            walk:started.every((row,i)=>row[0]!==walked[i][0]),chew:started.every((row,i)=>row.at(-2)!==walked[i].at(-2)),
-            reduced:legs.every(group=>group.every(foot=>foot.rotation.x===0)) && reduced.every(row=>row.at(-2)===.14)};
+            walk:started.every((row,i)=>row[0]!==walked[i][0]),
+            reduced:legs.every(group=>group.every(foot=>foot.rotation.x===0)) };
         },
         hddRoute(id,damage,approach){
           const state=stage.board,e=state.enemies.find(e=>e.id===id);
@@ -342,24 +348,40 @@ const {chromium}=require('playwright');
           state.crabReach=null;state.crabTime=-100;state.fixed=[];
           state.lostSectors=Array.from({length:damage},(_,i)=>i);state.sectors=72-damage;
           for(const other of state.enemies){other.hp=other===e?10:0;other.hold=0}
-          Object.assign(e,{clock:0,carrying:false,sector:null,chewUntil:null});
+          Object.assign(e,{clock:0,carrying:false,sector:null,takenAt:null,stompTime:0});
           player.position.set(stage.center,0,38);
           const hardware=solids.filter(s=>s.position.x>stage.center-48 && s.position.x<stage.center-15 &&
             s.position.z>-7 && s.position.z<37);
           const bounds=new THREE.Box3(),part=new THREE.Box3(),overlap=new THREE.Box3(),size=new THREE.Vector3();
-          const edge=root.getObjectByName('wiper-cutting-edge');
+          const knuckles=root.getObjectByName('rootkit-knuckles');
+          const edge=knuckles??root.getObjectByName('wiper-cutting-edge');
           const rim=hardware.find(s=>s.name==='hdd-case-half' && s.position.x>stage.center-34);
-          for(let frame=0;frame<360;frame++){
+          for(let frame=0;frame<520;frame++){
             if(approach){player.position.copy(root.position);player.position.z+=1.3}
             computer.tick(.05,true,false);root.updateWorldMatrix(true,true);
-            if(edge && frame===59){
+            if(knuckles && frame<90){
+              const chipTop=root.position.y;
+              for(const name of ['raider-boot','rootkit-cape','rootkit-cloak-back']){
+                for(const mesh of root.getObjectsByProperty('name',name)){
+                  const low=part.setFromObject(mesh,true).min.y;
+                  if(low<chipTop-.001 || (name==='raider-boot' && low>chipTop+.001)){
+                    return {part:name,ground:chipTop,low,time:e.clock};
+                  }
+                }
+              }
+            }
+            if(knuckles && (frame===10 || frame===403)){
+              const lid=root.getObjectByName('rootkit-hinge');
+              if(Math.abs(lid.rotation.z)>.001 || Math.abs(root.position.y-1.795)>.001)return 'not folded on BIOS';
+            }
+            if(edge && frame===(knuckles?119:59)){
               edge.getWorldPosition(size);
               const gap=bounds.setFromCenterAndSize(rim.position,rim.scale).distanceToPoint(size);
               if(gap>.025)return {part:edge.name,gap,time:e.clock};
             }
             let collision;
             rig.traverseVisible(mesh=>{
-              if(!mesh.isMesh || mesh.name==='disk-bite-fragment')return;
+              if(!mesh.isMesh || mesh.parent.name==='disk-bite-fragment')return;
               if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
               part.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
               for(const solid of hardware){
@@ -381,7 +403,7 @@ const {chromium}=require('playwright');
           const shells=arms.flatMap((arm,i)=>['wiper-shoulder','wiper-shoulder-cap','wiper-forearm'].map(name=>{
             const mesh=arm.getObjectByName(name);mesh.geometry.computeBoundingBox();return {mesh,side:i?1:-1};
           }));
-          Object.assign(e,{clock:1.5,hp:10,hold:0,carrying:false,sector:null,chewUntil:null});
+          Object.assign(e,{clock:1.5,hp:10,hold:0,carrying:false,sector:null,takenAt:null,stompTime:0});
           stage.board.crabReach=null;stage.board.crabTime=-100;
           stage.board.sectors=72;stage.board.lostSectors=[];stage.board.fixed=[];
           player.position.set(stage.center,0,38);
@@ -396,9 +418,61 @@ const {chromium}=require('playwright');
           }
           return gap;
         },
-        mealFrames(){
+        stompCheck(id,plasticFragment){
+          const state=stage.board,e=state.enemies.find(enemy=>enemy.id===id);
+          const root=island.getObjectByName('board-'+id),cpu=id.startsWith('cpu');
+          const piece=root.getObjectByName(cpu?'cpu-stolen-tile':'disk-bite-fragment');
+          const foot=root.getObjectByName('stamping-leg'),sparks=root.getObjectByName('fragment-sparks');
+          const takenAt=cpu || id==='rootkit'?6:id==='logger'?20:3;
+          const travel=cpu?4.5:id==='rootkit'?1.5:7;
+          for(const enemy of state.enemies)enemy.hp=0;
+          state.crabTime=-100;state.crabReach=null;
+          player.position.set(stage.center,0,38);
+          Object.assign(e,{clock:takenAt+.73,carrying:true,plasticFragment,hp:10,hold:0,sector:7,chipTarget:0,takenAt,stompTime:0});
+          const grip=root.getObjectByName('fragment-grip');
+          const model=cpu?piece:piece.getObjectByName(plasticFragment?'hdd-plastic-panel':'hdd-circuit-shard');
+          if(plasticFragment && model.material!==island.getObjectByName('hdd-case-half').material){
+            return 'fragment does not match the HDD case material';
+          }
+          const correct=()=>piece.visible && (cpu || (model.visible && piece.children.filter(m=>m.visible).length===1));
+          for(let i=0;i<8;i++){
+            computer.tick(.05,true,false);
+            const pos=grip.getWorldPosition(new THREE.Vector3()),q=grip.getWorldQuaternion(new THREE.Quaternion());
+            if(!correct() || pos.distanceTo(piece.getWorldPosition(new THREE.Vector3()))>.0001 ||
+                q.angleTo(piece.getWorldQuaternion(new THREE.Quaternion()))>.0001)return 'slipping grip';
+          }
+          e.clock=takenAt+travel;e.stompTime=.4+3.77-.13;
+          const sample=dt=>{
+            computer.tick(dt,true,false);root.updateWorldMatrix(true,true);
+            if(!correct())throw Error(id+" changed fragment while stomping");
+            return new THREE.Box3().setFromObject(model,true);
+          };
+          const before=sample(.02),raised=new THREE.Box3().setFromObject(foot,true).min.y;
+          e.hold=.5;
+          const paused=sample(.4).equals(before) && raised===new THREE.Box3().setFromObject(foot,true).min.y;
+          e.hold=0;
+          const after=sample(.17),sole=new THREE.Box3().setFromObject(foot,true);
+          const cracked=root.getObjectsByProperty('name','fragment-crack').filter(c=>c.visible).length;
+          return {paused,raised:raised>sole.min.y+.06,cracked,sparks:sparks.visible,
+            fixed:Math.abs(after.min.y-root.position.y)<.001 &&
+              before.getCenter(new THREE.Vector3()).setY(0).distanceTo(after.getCenter(new THREE.Vector3()).setY(0))<.015,
+            contact:Math.abs(sole.min.y-after.max.y)<.01 && sole.max.x>after.min.x && sole.min.x<after.max.x &&
+              sole.max.z>after.min.z && sole.min.z<after.max.z};
+        },
+        returnedModel(plasticFragment){
+          const state=stage.board,e=state.enemies.find(enemy=>enemy.id==='virus');
+          for(const enemy of state.enemies)enemy.hp=0;
+          e.plasticFragment=plasticFragment;
+          state.lostSectors=[];state.sectors=72;
+          state.crabReach={at:state.clock-.72,x:-35,z:20.6,point:{x:-35,z:20.6},side:-1,
+            enemy:e.id,fragment:8,outcome:'caught'};
+          computer.tick(0,true,false);
+          const returned=island.getObjectByName('guardian-returned-sector');
+          return returned.visible && returned.children.filter(m=>m.visible).map(m=>m.name);
+        },
+        theftFrames(){
           this.at(-34,22);window.cracks=0;
-          const bites={virus:3,wiper:3,cipher:3,rootkit:6,logger:20};
+          const bites={virus:3,'virus-north':3,wiper:3,cipher:3,rootkit:6,logger:20};
           const enemies=stage.board.enemies.filter(e=>Object.hasOwn(bites,e.id));
           stage.board.crabTime=-20;
           for(const e of enemies)e.clock=bites[e.id]-.125;
@@ -406,15 +480,15 @@ const {chromium}=require('playwright');
             computer.tick(dt,true,false);
             return enemies.map(e=>{
               const body=island.getObjectByName('board-'+e.id);
-              const jaw=body.getObjectByName('disk-chewing-jaw'),piece=body.getObjectByName('disk-bite-fragment');
-              const grip=body.getObjectByName('cipher-chip-grip')??body.getObjectByName('wiper-cutting-edge');
+              const piece=body.getObjectByName('disk-bite-fragment');
+              const grip=body.getObjectByName('cipher-chip-grip')??body.getObjectByName('wiper-cutting-edge')??body.getObjectByName('rootkit-knuckles');
               const gripGap=grip && grip.getWorldPosition(new THREE.Vector3()).distanceTo(piece.getWorldPosition(new THREE.Vector3()));
               const smile=body.getObjectByName('cipher-display-emitters')?.material.uniforms.expression.value.y;
               const piston=e.id==='wiper'?body.getObjectByName('wiper-crosshead').position.y:null;
-              return {id:e.id,piston,smile,jaw:jaw.visible,angle:jaw.rotation.x,fragment:piece.visible,size:piece.scale.x,sector:e.sector,cracks:window.cracks,gripGap};
+              return {id:e.id,piston,smile,fragment:piece.visible,height:piece.scale.y,sector:e.sector,cracks:window.cracks,gripGap};
             });
           };
-          return [frame(.125),frame(.30),frame(9.45),frame(.25)];
+          return [frame(.125),frame(.30),frame(7.2),frame(4.3),frame(5.7)];
         },
         pauseTime(){const before=stage.board.clock;computer.tick(10,false,true);return stage.board.clock-before},
         bolt(id){
@@ -702,23 +776,23 @@ const {chromium}=require('playwright');
     assert.equal(await page.evaluate(()=>boardTest.guardShove(5)),null);
     const shove=await page.evaluate(()=>boardTest.guardShove(2));
     assert.ok(shove && shove.vz>0 && Math.abs(shove.vx)<.001);
-    const [start,bite,last,swallowed]=await page.evaluate(()=>boardTest.mealFrames());
-    assert.deepEqual([start,bite,last,swallowed].map(frame=>frame[0].cracks),[1,1,1,2]);
+    const [start,bite,landed,last,destroyed]=await page.evaluate(()=>boardTest.theftFrames());
+    assert.deepEqual([start,bite,landed,last,destroyed].map(frame=>frame[0].cracks),[1,1,1,1,1]);
     await page.waitForFunction(()=>window.crackClip?.duration===1 && window.crackClip.currentTime>0,null,{polling:50});
-    assert.equal(start.length,5);
+    assert.equal(start.length,6);
     assert.ok(last.find(e=>e.id==='cipher').smile>.1);
-    assert.equal(swallowed.find(e=>e.id==='cipher').smile,0);
+    assert.equal(destroyed.find(e=>e.id==='cipher').smile,0);
     assert.ok(start.find(e=>e.id==='cipher').gripGap>1,'the fragment breaks off the platter first');
     assert.ok(bite.find(e=>e.id==='cipher').gripGap<.001,'the fragment reaches the claws at the rim');
-    assert.ok(last.find(e=>e.id==='cipher').gripGap>.1,'the loose sector travels from the claws to the jaw');
+    assert.ok(last.find(e=>e.id==='cipher').gripGap>.1,'the loose sector leaves the claws');
+    assert.ok(bite.find(e=>e.id==='rootkit').gripGap<.001,'Rootkit catches the fragment with the striking hand');
     const pressFrames=[start,bite,last].map(f=>f.find(e=>e.id==='wiper'));
     assert.ok(pressFrames[0].piston<pressFrames[1].piston && pressFrames[2].piston-pressFrames[0].piston>.25,JSON.stringify(pressFrames));
     assert.ok(pressFrames[1].gripGap<.001,'the Wiper catches its sector at the scraper teeth');
     start.forEach((a,i)=>{
-      assert.ok(a.jaw && a.fragment && last[i].fragment,a.id);
-      assert.ok(bite[i].angle>a.angle && last[i].size<a.size,a.id);
-      if(a.id==='rootkit')assert.notEqual(swallowed[i].sector,a.sector);
-      else assert.ok(!swallowed[i].jaw && !swallowed[i].fragment,a.id);
+      assert.ok(a.fragment && last[i].fragment,a.id);
+      assert.ok(last[i].height<landed[i].height,a.id);
+      assert.ok(!destroyed[i].fragment,a.id);
     });
     const frame=(dt,reduced=false)=>page.evaluate(([dt,reduced])=>boardTest.wormFrame(dt,reduced),[dt,reduced]);
     const current=await frame(0);
@@ -741,7 +815,7 @@ const {chromium}=require('playwright');
     assert.equal((await cooling(false,false)).angle,running.angle);
     assert.notEqual((await cooling(true,false)).angle,running.angle);
     assert.deepEqual(await page.evaluate(()=>boardTest.raiderMotion()),
-      {ready:true,lamps:true,legs:[2,2,6,2,2],held:true,walk:true,chew:true,reduced:true});
+      {ready:true,lamps:true,legs:[2,2,6,2,2],held:true,walk:true,reduced:true});
     const {photo,...scan}=await page.evaluate(()=>boardTest.virusScan());
     assert.deepEqual(scan,{warned:true,attached:true,shots:1,hp:9,flat:true});
     await page.waitForFunction(()=>window.scanClip?.currentTime>0 && Math.abs(scanClip.duration-.18)<.001,null,{polling:40});
@@ -768,8 +842,21 @@ const {chromium}=require('playwright');
     assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,blockedSounds:['swing'],concealed:true,protected:10});
     const clearance=await page.evaluate(()=>boardTest.wiperArmClearance());
     assert.ok(clearance>.025,'visible clearance between chest and arm panels: '+clearance);
-    for(const scenario of [['cipher',0,false],['cipher',50,true],['virus-north',0,false],['virus-north',50,true],['wiper',0,false],['wiper',50,true]]){
+    for(const scenario of [
+      ['cipher',0,false],['cipher',50,true],['virus-north',0,false],['virus-north',50,true],
+      ['wiper',0,false],['wiper',50,true],['rootkit',0,false],['rootkit',50,true],['rootkit',71,false]
+    ]){
       assert.equal(await page.evaluate(args=>boardTest.hddRoute(...args),scenario),null);
+    }
+    for(const id of ['virus','virus-north','wiper','cipher','rootkit','logger','cpu-virus','cpu-cutter','cpu-borer']){
+      for(const plastic of id.startsWith('cpu')?[false]:[true,false]){
+        assert.deepEqual(await page.evaluate(args=>boardTest.stompCheck(...args),[id,plastic]),
+          {paused:true,raised:true,cracked:2,sparks:true,fixed:true,contact:true},id);
+      }
+    }
+    for(const plastic of [true,false]){
+      assert.deepEqual(await page.evaluate(value=>boardTest.returnedModel(value),plastic),
+        [plastic?'hdd-plastic-panel':'hdd-circuit-shard']);
     }
     await page.reload();await page.locator('#play').click();await page.evaluate(()=>boardTest.go());
     assert.equal(await page.evaluate(()=>boardTest.collisionRoutes()),null);
