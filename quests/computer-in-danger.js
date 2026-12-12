@@ -1,10 +1,11 @@
+import {showStun} from '../world/stun-stars.js';
 import {createClearPlasticBlock} from '../world/plastic-block.js?v=2';
 import {createPlasticDrops} from './plastic-drops.js';
 import {itemIcon} from '../inventory-window.js?v=14';
 import {spawnPlayerLoot} from '../world/player-repair-loot.js?v=4';
 import {playRewardDrop} from '../audio/reward-drop.js';
 import {wormTransfer} from '../world/worm-transfer.js';
-import {boardMovementContacts,clearBoardContact} from '../world/board-collisions.js?v=4';
+import {boardMovementContacts,clearBoardContact,boardHull} from '../world/board-collisions.js?v=5';
 import {createCipherStrike} from '../world/cipher-strike.js?v=2';
 import {createRootkitAmbush,fistTouchesPlayer} from '../world/rootkit-ambush.js';
 import {createBoardMelee,withinBoardMelee} from '../world/board-melee.js?v=3';
@@ -25,10 +26,10 @@ import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=6'
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
 import {cardRoof} from '../world/miner-card.js?v=4';
-import {inWandArc} from './workshop.js?v=29';
+import {inWandArc} from './workshop.js?v=30';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {fragmentAge,dropAge,LOWER_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=25';
+import {fragmentAge,dropAge,LOWER_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable,repelEnemy} from './board-defense.js?v=26';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,solids,hasRoom,onPickup,dialog,pause,bag,notify,changed,onPunch,onPlayerHit,onGold}){
@@ -209,7 +210,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
     const image=itemIcon(id,'guardian-gift');
     image.alt=key?'Зелёный электронный ключ с бирюзовым чипом':'Амулет с оранжевой клешнёй';
     body.append(image);
-    let text='Этот амулет поможет тебе в пути. Надень его в ячейку «Талисман».';
+    let text='В комплекте «Бой» надень амулет и возьми Блокиратор. Нажми 2, чтобы оттолкнуть противников. Украденный кусочек диска при этом пропадёт.';
     if(key)text=existingKey?'Все восемь узлов снова работают. Твой ключ на месте, откроем врата!':
       'Все восемь узлов работают! Спасибо, что спас компьютер. Держи ключ от врат на Остров трёх арок.';
     const message=line(text);
@@ -403,6 +404,25 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
     if(best>=0 && damage)hit(best,STAFF_ATTACK.damage);
     return distance;
   }
+  function clawHit(push,pushGroup){
+    actors.forEach((a,i)=>{
+      const e=state.enemies[i];
+      if(!targetable(e))return;
+      const p=combatPosition(a);
+      const shift=a.segments?pushGroup(a.segments.map(node=>{
+        node.updateWorldMatrix(true,false);
+        bounds.copy(node.geometry.boundingBox).applyMatrix4(node.matrixWorld);
+        return {center:bounds.getCenter(new T.Vector3()),padding:bounds.getSize(new T.Vector3()).multiplyScalar(.5)};
+      })):push(p,...boardHull(a,e));
+      if(!shift)return;
+      repelEnemy(state,e,shift,p.x-cx,p.z);
+      melee[i].cancel();a.scan?.cancel();
+      if(a.knuckles)ambushStrike.cancel();
+      if(a.chipGrip)claw.cancel();
+      a.raiderPosed=false;a.carryPosed=false;
+      a.parcel.visible=false;
+    });
+  }
   function scriptHit(contains,hold,damage,resonant){
     actors.forEach((a,i)=>{
       const e=state.enemies[i];
@@ -451,7 +471,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
     crabLabel.position.y=crab.root.position.y+2.55;
     art.poseTiles(state.lostChips);
     actors.forEach((a,i)=>{
-      const e=state.enemies[i],p=track(e),id=e.id;
+      const e=state.enemies[i],p=track(e,reduced),id=e.id;
       const held=caught && e.id===reach.enemy && age<GUARDIAN_RELEASE;
       if(id==='cipher' && (!targetable(e) || held || e.hold))claw.cancel();
       if(a.knuckles && (!targetable(e) || held || e.hold || e.carrying))ambushStrike.cancel();
@@ -484,7 +504,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       const stepX=cx+p.x-old.x,stepZ=p.z-old.z;
       const hasStride=thief || !!a.poseRaider;
       const traveled=hasStride && a.stride!=null?Math.hypot(stepX,stepZ):0;
-      a.root.position.set(cx+p.x,id==='miner'?cardRoof(state.broken):(p.y??0),p.z);
+      a.root.position.set(cx+p.x,(id==='miner'?cardRoof(state.broken):0)+(p.y??0),p.z);
       if(landing){
         a.root.position.y-=T.MathUtils.clamp(3.23-art.drive.deckY(),0,1.82)*(1-T.MathUtils.smoothstep(toImpact,.11,.43));
       }
@@ -665,6 +685,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       a.stomp?.(e.carrying?chipAge:null,reduced,grasp);
       a.fill.scale.x=e.hp/10;a.fill.position.x=(e.hp/10-1)/2;
       a.root.getWorldQuaternion(worldRotation);a.hp.quaternion.copy(worldRotation.invert()).multiply(camera.quaternion);
+      showStun(a.hp,e.repel?.age,reduced);
       a.lock(e.resonant?e.hold:0,reduced);
       if(e.cycles!==intervals[i]){
         intervals[i]=e.cycles;
@@ -724,7 +745,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
   }
   syncGoal();pose(true);
   prompt.onclick=interact;
-  return {plastic,settlePlayer,brief,hud,interact,collect,attack,pulseHit,scriptHit,pauseAudio,
+  return {plastic,clawHit,settlePlayer,brief,hud,interact,collect,attack,pulseHit,scriptHit,pauseAudio,
     tick(dt,active,reduced){
       if(!active){prompt.hidden=true;pauseAudio();for(const a of actors)a.scan?.cancel();claw.cancel();ambushStrike.cancel();for(const strike of melee)strike.cancel();return}
       loot?.tick(dt);

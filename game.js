@@ -2,8 +2,9 @@ import {createClouds} from './world/clouds.js';
 import {buildOakGate} from './world/oak-gate.js?v=2';
 import {createMaryaShuttle} from './world/marya-shuttle.js?v=4';
 import {AMULET_ID} from './catalog/antivirus-amulet.js';
-import {makeAntivirusAmulet} from './world/antivirus-amulet.js';
-import {createComputerDefense,boardExit} from './quests/computer-in-danger.js?v=52';
+import {makeAntivirusAmulet} from './world/antivirus-amulet.js?v=2';
+import {createPlayerClaw} from './world/player-claw.js';
+import {createComputerDefense,boardExit} from './quests/computer-in-danger.js?v=53';
 import {createWorldAtlas} from './world-atlas.js?v=4';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=3';
 import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=15';
@@ -13,14 +14,14 @@ import {createPlayerScript} from './world/player-script.js?v=5';
 import { TK501_NAME } from './catalog/tk-501.js';
 import { createPlayerReturn } from './world/player-return.js';
 import { hoverPickup } from './world/pickup-hover.js';
-import { createMeadowDefense } from './quests/meadow-defense.js?v=27';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=28';
 import { createMeteorJournal } from './quests/meteor-journal.js?v=24';
 import {buildMeteorFracture} from './world/meteor-fracture.js?v=2';
 import { buildFieldCamp } from './world/field-camp.js?v=3';
 import { BLOCKER_ID, BLOCKER_DAMAGE, BLOCKER_REACH, FORGE_GOLD } from './catalog/blocker.js';
 import { STAFF_ID, STAFF_ATTACK, STAFF_SOUNDS } from './catalog/pulse-staff.js?v=3';
 import { timberMaterial } from './world/timber.js';
-import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/workshop.js?v=29';
+import { newRepair, repairBrief, hasArchWood, createWorkshop } from './quests/workshop.js?v=30';
 import { createProcessorLab, LAB_REWARD_COINS } from './quests/processor-lab.js?v=13';
 import { createSignalStation } from './quests/signal.js?v=2';
 import { pcParts } from './catalog/pc-parts.js';
@@ -35,11 +36,11 @@ import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=1
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=15';
 import { equipGatheringWand } from './gathering-wand.js?v=39';
-import { createPlayerPanel } from './player-panel.js?v=55';
+import { createPlayerPanel } from './player-panel.js?v=56';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=6';
-import { createForge } from './forge.js?v=46';
+import { createForge } from './forge.js?v=47';
 import { EXPLORER, loadAppearance } from './appearance.js?v=12';
 import { createCustomizer } from './customizer.js?v=20';
 import { createFollowState, followCamera } from './follow-camera.js?v=2';
@@ -243,6 +244,7 @@ function buildSound(filename) {
 }
 const playPickup = buildSound('pickup.wav');
 const playPlacement = buildSound('place.wav');
+const playerClaw=createPlayerClaw(scene,loadSound);
 const playBlockerSwing = buildSound('blocker-swing.wav');
 const playBlockerImpact = buildSound('blocker-impact.wav');
 const playStaffLaunch = buildSound(STAFF_SOUNDS.launch);
@@ -325,6 +327,7 @@ function spawnPickups(state){
   });
 }
 function unloadIsland() {
+  playerClaw.cancel();
   maryaDialogue.stop();
   computer?.dispose();computer=null;
   masterStation?.dispose();masterStation=null;playerScript=null;
@@ -495,6 +498,23 @@ function refreshStrike(){
   }
   const weapon=bag.loadouts.battle.weapon;
   panel.setStrike(weapon || workshop || forge || computer || meadowDefense?battleStrike:null,weapon);
+  refreshClaw();
+}
+function clawHint(){
+  const gear=bag.loadouts.battle;
+  if(gear.talisman!==AMULET_ID || gear.weapon!==BLOCKER_ID)return 'Для Клешни надень Амулет Антивируса и возьми Блокиратор в комплекте «Бой».';
+  if(!(workshop || forge || computer || meadowDefense))return 'Клешня доступна на островах с противниками.';
+}
+function refreshClaw(){
+  panel.setClaw(throwClaw,clawHint(),playerClaw.cooldown());
+}
+function throwClaw(){
+  if(!panel.isBattle() || modalOpen() || workshop?.presenting())return;
+  const hint=clawHint();
+  if(hint)return notify(hint);
+  if(playerClaw.cooldown())return notify('Клешня восстанавливается · '+playerClaw.cooldown()+' с');
+  playerClaw.start(player,stage,solids,workshop ?? forge ?? computer ?? meadowDefense,reducedHandMotion.matches);
+  refreshClaw();
 }
 function battleStrike(){
   if(!panel.isBattle() || modalOpen())return;
@@ -810,6 +830,11 @@ addEventListener('keydown',e=>{
     else applySkill();
     return;
   }
+  if(panel.isBattle() && (e.code==='Digit2' || e.code==='Numpad2') && !e.ctrlKey && !e.altKey && !e.metaKey){
+    e.preventDefault();
+    if(!e.repeat)throwClaw();
+    return;
+  }
   if(panel.input.down(e))return;
   if(e.code==='KeyE'&&!e.repeat){
     const wall=worldWall();
@@ -1008,6 +1033,11 @@ if (!outsideView) {
 }
 stage.pickups.forEach(m=>hoverPickup(m,now/1000,m.userData.animationPhase));
 const showingGift=workshop?.presenting() && !customizer.isOpen();
+if(active && !document.hidden){
+  const timer=playerClaw.cooldown();
+  playerClaw.tick(dt,reducedHandMotion.matches);
+  if(playerClaw.cooldown()!==timer)refreshClaw();
+}
 workshop?.tick(dt,active,reducedHandMotion.matches);
 if(showingGift){workshop.frameGift();player.visible=false}
 signalStation?.tick(dt,active,reducedHandMotion.matches);
@@ -1032,7 +1062,10 @@ if(wearingAmulet && !wornAmulet){
   wornAmulet.rotation.y=Math.PI;wornAmulet.scale.setScalar(.118);
   wornAmulet.position.set(0,1.072,-.226);player.getObjectByName('body').add(wornAmulet);
 }
-if(wornAmulet)wornAmulet.visible=wearingAmulet;
+if(wornAmulet){
+  wornAmulet.visible=wearingAmulet;
+  wornAmulet.userData.flash(reducedHandMotion.matches?0:playerClaw.flash());
+}
 const combatWand=panel.isBattle() && ['wand',BLOCKER_ID].includes(bag.loadouts.battle.weapon);
 const nearbyWall=worldWall();
 if(processorLab){

@@ -38,9 +38,22 @@ export function clearBoardContact(p,nearby,limits){
   return !!best;
 }
 
+const shapes={ghost:[1.38,1.61,.88],rootkit:[1.24,1.85,1.03],miner:[1.22,1.50,1.70],cipher:[1.55,1.03,1.16]};
+function hullSize(root,node,width,height,depth,out){
+  const c=Math.abs(Math.cos(root.rotation.y)),s=Math.abs(Math.sin(root.rotation.y));
+  width*=node.scale.x;depth*=node.scale.z;
+  out.x=width*c+depth*s;
+  out.z=width*s+depth*c;
+  out.y=(node.userData.shellHeight??height)*node.scale.y;
+  return out;
+}
+const fallback=[.82,1.45,.68];
+export function boardHull(actor,enemy){
+  const size=hullSize(actor.root,actor.body,...(shapes[enemy.id]??fallback),{});
+  return [size.x/2,size.z/2,size.y];
+}
 export function boardMovementContacts(solids,actors,enemies,guardian){
   const nearby=[];
-  const shapes={ghost:[1.38,1.61,.88],rootkit:[1.24,1.85,1.03],miner:[1.22,1.50,1.70],cipher:[1.55,1.03,1.16]};
   function bodyBox(node,root,enemy,[width,height,depth]){
     return {node,root,enemy,width,height,depth,position:node.position.clone(),scale:{x:width,y:height,z:depth}};
   }
@@ -48,7 +61,7 @@ export function boardMovementContacts(solids,actors,enemies,guardian){
   // successive physics steps, transforming their local bounds after each pose.
   const bodies=actors.flatMap(({body,root,segments},i)=>{
     const enemy=enemies[i];
-    if(!segments)return [bodyBox(body,root,enemy,shapes[enemy.id]??[.82,1.45,.68])];
+    if(!segments)return [bodyBox(body,root,enemy,shapes[enemy.id]??fallback)];
     return segments.map(node=>{
       node.geometry.computeBoundingBox();
       return {node,root,enemy,bounds:node.geometry.boundingBox.clone(),
@@ -75,11 +88,7 @@ export function boardMovementContacts(solids,actors,enemies,guardian){
         continue;
       }
       node.getWorldPosition(box.position);
-      const width=box.width*node.scale.x,depth=box.depth*node.scale.z;
-      const c=Math.abs(Math.cos(root.rotation.y)),s=Math.abs(Math.sin(root.rotation.y));
-      box.scale.x=width*c+depth*s;
-      box.scale.z=width*s+depth*c;
-      box.scale.y=(node.userData.shellHeight??box.height)*node.scale.y;
+      hullSize(root,node,box.width,box.height,box.depth,box.scale);
       box.position.y+=box.scale.y/2;
       if(near(box))nearby.push(box);
     }

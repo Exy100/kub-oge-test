@@ -1,6 +1,6 @@
 import { workshopModels } from '../world/repair-models.js?v=9';
-import { createBugEncounter } from '../world/bug-encounter.js?v=6';
-import { inWandArc } from './workshop.js?v=29';
+import { createBugEncounter } from '../world/bug-encounter.js?v=8';
+import { inWandArc } from './workshop.js?v=30';
 import { orangeBug, UNARMED_DAMAGE } from '../catalog/bugs.js';
 import { STAFF_ATTACK } from '../catalog/pulse-staff.js';
 import { diagnostics } from './forge-tasks.js?v=3';
@@ -87,6 +87,9 @@ export function createForgeBugs({scene,geometry,player,camera,state,dialog,pause
       hit(i,damage);
       onContact?.(bugs[i].body);
       return true;
+    },
+    clawHit(push){
+      bugs.forEach(({encounter},i)=>{if(state.bugs[i].hp)encounter.clawHit(push)});
     },
     scriptHit(contains,hold,damage,resonant){
       bugs.forEach(({g},i)=>{if(state.bugs[i].hp && contains(g.position)){hit(i,damage,false);bugs[i].encounter.bind(hold,resonant)}});

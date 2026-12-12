@@ -1,3 +1,4 @@
+import {RECOVERY,displacement} from '../skills/antivirus-claw.js';
 import {GUARDIAN_CONTACT} from '../world/guardian-motion.js';
 import {DRIVE_CAPACITY,SECTOR_LAYERS,WEDGES} from '../catalog/board-drive.js?v=4';
 import {serviceTasks} from './board-service-tasks.js';
@@ -161,7 +162,17 @@ function cpuTrack(e,n){
 const cipherDockZ=6.2;
 
 // A disk thief closes on a file, takes one sector, carries it out to the edge and returns empty.
-export function track(enemy){
+export function track(enemy,reduced=false){
+  const p=patrolPosition(enemy);
+  if(!enemy.repel)return p;
+  const shift=displacement(enemy.repel,reduced);
+  // A lunge or an extended claw can put the visible body ahead of its patrol.
+  p.x+=(enemy.repel.startX-p.x)*shift.back+shift.x;
+  p.z+=(enemy.repel.startZ-p.z)*shift.back+shift.z;
+  p.y=(p.y??0)+shift.y;
+  return p;
+}
+function patrolPosition(enemy){
   const i=threats.findIndex(t=>t[0]===enemy.id),n=nodeFor(threats[i][2]);
   const t=enemy.clock, phase=t%18;
   let x=n.x,z=n.z+4.6;
@@ -257,9 +268,27 @@ export function returnSector(s,e){
   }
   clearFragment(e);
 }
+export function repelEnemy(s,e,push,startX,startZ){
+  if(!targetable(e))return;
+  if(e.carrying && eatsCpu(e.id)){
+    // The empty outbound lane takes longer. Match its progress before switching lanes.
+    const t=e.clock%18;
+    if(t>6.35)e.clock+=(t-6.35)*(12-CPU_DROP)/(CPU_DROP-6.35);
+    returnSector(s,e);
+  }else if(e.carrying){
+    // Theft already debited the HDD. Discard the parcel without restoring its sector.
+    clearFragment(e);
+  }
+  e.repel={...push,startX,startZ};
+  e.hold=Math.max(e.hold,RECOVERY);
+}
 function advanceEnemies(s,dt,onDiskBite){
   for(const e of s.enemies){
     if(!e.hp)continue;
+    if(e.repel){
+      e.repel.age+=dt;
+      if(e.repel.age>=RECOVERY)delete e.repel;
+    }
     const active=Math.max(0,dt-e.hold);
     e.hold=Math.max(0,e.hold-dt);
     const old=e.clock;e.clock+=active;

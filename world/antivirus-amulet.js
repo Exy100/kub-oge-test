@@ -91,5 +91,6 @@ export function makeAntivirusAmulet(){
     }
     root.add(new T.Mesh(merged,material));
   }
+  root.userData.flash=value=>enamel.emissiveIntensity=.28+value*5;
   return root;
 }

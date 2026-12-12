@@ -8,7 +8,7 @@ import {createTurtleMechanic} from '../world/turtle-mechanic.js?v=4';
 import {pcParts} from '../catalog/pc-parts.js';
 import {workshopModels} from '../world/repair-models.js?v=9';
 
-import {adjacentCells,createBugEncounter} from '../world/bug-encounter.js?v=7';
+import {adjacentCells,createBugEncounter} from '../world/bug-encounter.js?v=8';
 
 const puzzles = [
   {enemy:orangeBug, color:'оранжевого', parts:[0,1], lines:[
@@ -263,6 +263,9 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
     onContact?.(bugs[i].body);
     return true;
   }
+  function clawHit(push){
+    encounters.forEach((encounter,i)=>{if(state.bugs[i].phase==='running')encounter.clawHit(push)});
+  }
   function scriptHit(contains,hold,damage,resonant){
     bugs.forEach(({g},i)=>{if(state.bugs[i].phase==='running' && contains(g.position)){damageBug(i,damage,false);encounters[i].bind(hold,resonant)}});
   }
@@ -355,7 +358,7 @@ export function createWorkshop({stage,parent,geometry,box,solids,player,camera,c
   }
   prompt.onclick=interact;
   sync();
-  return {tick,attack,scriptHit,pulseHit,interact,shoveVelocity:encounters[0].shoveVelocity,
+  return {tick,attack,clawHit,scriptHit,pulseHit,interact,shoveVelocity:encounters[0].shoveVelocity,
     presenting:()=>giftTime!==null,
     frameGift(){
       camera.position.copy(giftCamera);camera.lookAt(giftFocus);
