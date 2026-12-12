@@ -260,6 +260,77 @@ const {chromium}=require('playwright');
           ghost.clock=10;advance(24);
           return {outside,blockedSounds,concealed:!hidden.visible,protected:hp()};
         },
+        ghostLoot(){
+          const state=stage.board,ghost=state.enemies.find(e=>e.id==='ghost');
+          for(const enemy of state.enemies)enemy.hp=enemy===ghost?10:0;
+          const hit=()=>computer.scriptHit(()=>true,0,10,false);
+          ghost.clock=11;computer.tick(0,true,false);hit();
+          const hidden=state.clearPlasticDrops.length;
+          ghost.clock=16;computer.tick(0,true,false);hit();hit();
+          const drops=island.getObjectsByProperty('name','ghost-clear-plastic');
+          const heading=drops[0].rotation.y;
+          computer.tick(.8,true,false);
+          return {hidden,count:drops.length,spinning:drops[0].rotation.y!==heading,
+            clear:drops.every(m=>m.material.transparent && m.userData.objectId==='clear-plastic')};
+        },
+        takePlastic(tool){
+          if(panel.isBattle())panel.toggleMode();
+          const block=island.getObjectsByProperty('name','ghost-clear-plastic').find(m=>m.visible);
+          player.position.copy(block.position);player.position.z+=2;player.position.y=0;
+          camera.position.copy(player.position);camera.position.y=1.5;
+          camera.lookAt(block.position.x,block.position.y+.25,block.position.z);
+          camera.updateMatrixWorld();island.updateMatrixWorld(true);
+          bag.loadouts.build.tool=tool;
+          act(0);
+          return bag.items().find(item=>item.id==='clear-plastic')?.quantity??0;
+        },
+        revisitBoard(){
+          goToIsland(meadowIndex);goToIsland(dangerIndex);
+          return island.getObjectsByProperty('name','ghost-clear-plastic').length;
+        },
+        ghostRig(){
+          const ghost=stage.board.enemies.find(e=>e.id==='ghost');
+          const root=island.getObjectByName('board-ghost');
+          const trail=root.getObjectByName('ghost-ion-trail');
+          const hands=root.getObjectsByProperty('name','ghost-wrist');
+          const sample=(clock,reduced=false)=>{
+            ghost.clock=clock;computer.tick(0,true,reduced);
+            return {visible:root.visible,height:trail.position.y,light:trail.material.opacity};
+          };
+          player.position.set(stage.center+42,0,38);
+          const lit=sample(9),fade=sample(9.7),hidden=sample(10),last=sample(14.99),back=sample(15.8);
+          const still=sample(16,true).height===sample(17,true).height;
+          let clearance=Infinity,open=Infinity,closed=0,palmsDown=true;
+          const point=new THREE.Vector3();
+          // Project vertices on a separating axis in each wrist's frame. A positive
+          // gap keeps the inward thumb clear of both rows of moving finger joints.
+          function extent(mesh,axis,sign){
+            const vertices=mesh.geometry.attributes.position;
+            let max=-Infinity;
+            for(let i=0;i<vertices.count;i++){
+              point.fromBufferAttribute(vertices,i).applyMatrix4(mesh.matrixWorld);
+              max=Math.max(max,point.dot(axis)*sign);
+            }
+            return max;
+          }
+          for(let i=0;i<32;i++){
+            player.position.copy(root.position);player.position.z+=2;
+            computer.tick(.025,true,false);root.updateMatrixWorld(true);
+            for(const hand of hands){
+              const side=Math.sign(hand.parent.parent.position.x);
+              const thumb=hand.getObjectByName('ghost-thumb'),fingers=hand.getObjectByName('ghost-fingers');
+              const tips=fingers.getObjectByName('ghost-fingertips');
+              const axis=new THREE.Vector3(-side,1,-.75).transformDirection(hand.matrixWorld);
+              clearance=Math.min(clearance,-extent(thumb,axis,-1)-Math.max(extent(fingers,axis,1),extent(tips,axis,1)));
+              closed=Math.max(closed,tips.rotation.x);
+              open=Math.min(open,tips.rotation.x);
+              if(tips.rotation.x<.15)palmsDown &&= point.set(0,0,-1).transformDirection(hand.matrixWorld).y<-.75;
+            }
+          }
+          return {hands:hands.length,clear:clearance>.005,palmsDown,curl:closed-open>.32,still,
+            cycle:lit.visible && fade.visible && lit.light>fade.light && !hidden.visible && !last.visible && back.visible,
+            textured:root.getObjectByName('ghost-helmet').material.map.image?.width>0};
+        },
         guardShove(distance){
           const e=stage.board.enemies.find(e=>e.id==='cpu-guard');
           const root=island.getObjectByName('board-cpu-guard');
@@ -995,6 +1066,8 @@ const {chromium}=require('playwright');
     }
     assert.deepEqual(await page.evaluate(()=>window.scraperAudio),['swing','hit']);
     assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,blockedSounds:['swing'],concealed:true,protected:10});
+    assert.deepEqual(await page.evaluate(()=>boardTest.ghostRig()),
+      {hands:2,clear:true,palmsDown:true,curl:true,still:true,cycle:true,textured:true});
     for(const reduced of [false,true]){
       assert.deepEqual(await page.evaluate(r=>boardTest.ambush('hit',r),reduced),
         {hp:9,sounds:['swing','hit'],opened:true,lit:!reduced,touched:true,closed:true});
@@ -1041,6 +1114,17 @@ const {chromium}=require('playwright');
     const {resumeOffset,...transfer}=await page.evaluate(()=>boardTest.transferStatus());
     assert.ok(Math.abs(resumeOffset-.87)<.05,'transfer resumed at '+resumeOffset);
     assert.deepEqual(transfer,{paused:true,split:true,full:true,arrival:true,settled:true,quiet:true,plays:2});
+    await page.reload();await page.locator('#play').click();await page.evaluate(()=>boardTest.go());
+    assert.deepEqual(await page.evaluate(()=>boardTest.ghostLoot()),{hidden:0,count:2,spinning:true,clear:true});
+    assert.equal(await page.evaluate(()=>boardTest.takePlastic('wood-axe')),0);
+    assert.equal(await page.evaluate(()=>boardTest.takePlastic('wand')),1);
+    assert.equal(await page.evaluate(()=>boardTest.revisitBoard()),1);
+    assert.equal(await page.evaluate(()=>boardTest.takePlastic('wand')),2);
+    assert.equal(await page.evaluate(()=>boardTest.revisitBoard()),0);
+    await page.keyboard.press('KeyB');
+    const stack=page.locator('#inventory-dialog [data-item="clear-plastic"]');
+    assert.match(await stack.innerText(),/×2$/);
+    await stack.locator('img').evaluate(image=>image.decode());
     assert.deepEqual(errors,[]);
     console.log('PASS board combat, component diagnostics, recovery, key, exit and return');
   }finally{await browser?.close();server.kill()}

@@ -1,7 +1,7 @@
 import {createQuestMark} from '../world/quest-mark.js';
 import { TK501_NAME } from '../catalog/tk-501.js';
 import * as T from '../vendor/three.module.js';
-import {createMeadowPlastic} from './meadow-plastic.js?v=3';
+import {createMeadowPlastic} from './meadow-plastic.js?v=4';
 import {createMeadowSight} from './meadow-sight.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';

@@ -1,8 +1,10 @@
+import {createClearPlasticBlock} from '../world/plastic-block.js?v=2';
+import {createPlasticDrops} from './plastic-drops.js';
 import {itemIcon} from '../inventory-window.js?v=14';
 import {spawnPlayerLoot} from '../world/player-repair-loot.js?v=4';
 import {playRewardDrop} from '../audio/reward-drop.js';
 import {wormTransfer} from '../world/worm-transfer.js';
-import {boardMovementContacts,clearBoardContact} from '../world/board-collisions.js?v=3';
+import {boardMovementContacts,clearBoardContact} from '../world/board-collisions.js?v=4';
 import {createCipherStrike} from '../world/cipher-strike.js?v=2';
 import {createRootkitAmbush,fistTouchesPlayer} from '../world/rootkit-ambush.js';
 import {createBoardMelee,withinBoardMelee} from '../world/board-melee.js?v=3';
@@ -18,7 +20,7 @@ import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=28';
 import {createStomp,showDiskFragment} from '../world/fragment-stomp.js?v=4';
-import {boardCreatures} from '../world/board-creatures.js?v=32';
+import {boardCreatures} from '../world/board-creatures.js?v=33';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=6';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -29,8 +31,11 @@ import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {fragmentAge,dropAge,LOWER_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=25';
 
 export const boardExit={x:40,z:-37};
-export function createComputerDefense({stage,island,box,player,camera,solids,dialog,pause,bag,notify,changed,onPunch,onPlayerHit,onGold}){
+export function createComputerDefense({stage,island,box,player,camera,solids,hasRoom,onPickup,dialog,pause,bag,notify,changed,onPunch,onPlayerHit,onGold}){
   const state=restoreBoardParts(stage.board??=createBoardState()),cx=stage.center;
+  const plastic=createPlasticDrops({id:'clear-plastic',createBlock:createClearPlasticBlock,
+    drops:state.clearPlasticDrops??=[],clock:()=>state.clock,parent:island,player,hasRoom,collect:onPickup,notify});
+  let reducedMotion=true;
   const gpuSound=createCoolerSound(),cpuSound=createCoolerSound(.32);
   const cpuSpeed=5.4;
   const crack=new Audio(new URL('../assets/audio/hdd-shear.wav',import.meta.url).href);
@@ -114,15 +119,6 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
     if(actor.scanner)actor.scan=createVirusScan(island,actor.scanner,solids,onPlayerHit,
       attackSound('virus-laser-chirp.wav',.65),threats[i][0].slice('virus'.length));
   }
-  const ghostFinishes=new Map();
-  actors[5].body.traverse(obj=>{
-    if(!obj.material)return;
-    const source=obj.material;
-    if(!ghostFinishes.has(source)){
-      const veil=source.clone();veil.transparent=true;veil.depthWrite=false;ghostFinishes.set(source,veil);
-    }
-    obj.material=ghostFinishes.get(source);
-  });
   const disk=nodes[0],gpu=nodes[1];
   const tip=new T.Vector3(),fragmentStart=new T.Vector3();
   const fragment=actors[0].parcel.clone();
@@ -355,10 +351,11 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
       const e=state.enemies[i];a.root.visible=false;
       actors[i].scan?.cancel();
       if(e.id==='cipher')claw.cancel();
+      if(e.id==='ghost' && !state.clearPlasticDrops.length)plastic.release(2,a.root.position,reducedMotion);
       if(e.id==='worm' && !state.wormLoot){
         const {x,z}=a.root.position;
         state.wormLoot={x,z,taken:[]};
-        showWormLoot(!matchMedia('(prefers-reduced-motion: reduce)').matches);
+        showWormLoot(!reducedMotion);
         playRewardDrop('coin');
         notify('Червь отключён. Подбери жезлом мешочек с золотом в режиме сборки.',4000);
       }else notify(threats[i][1]+(e.carrying?(eatsCpu(e.id)?' отключён. Фрагмент возвращён на ядро.':' отключён. Украденный сектор возвращён на диск.'):' отключён.'));
@@ -425,6 +422,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
     ring.scale.setScalar(.7+2.7*charge);ring.material.opacity=.22+.59*charge;
   }
   function pose(reduced,dt=0){
+    reducedMotion=reduced;plastic.animate(reduced);
     const t=state.clock;
     const reach=state.crabReach,age=reach?t-reach.at:Infinity;
     const caught=reach?.outcome==='caught';
@@ -553,14 +551,10 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
       let walk=moving?Math.sin(phase*8):0;
       if(hasStride)walk=moving && !crushing && traveled>.00001?Math.sin(a.stride):0;
       if(pushesPlayer(id))walk=0;
-      if(!a.poseRaider)a.body.position.y=id==='ghost'?.42+(moving?.12*Math.sin(phase*3):0):id==='miner' || id==='worm'?0:Math.abs(walk)*.05;
+      if(a.poseGhost)a.poseGhost(phase,stroke,reduced);
+      else if(!a.poseRaider)a.body.position.y=id==='miner' || id==='worm'?0:Math.abs(walk)*.05;
       a.legs.forEach((leg,j)=>leg.rotation.x=walk*(j%2?.4:-.4));
       if(a.animateWorm)a.animateWorm(phase,reduced,T.MathUtils.smoothstep(phase%7,5.9,6.95));
-      if(id==='ghost'){
-        const visiblePhase=phase%15;
-        const opacity=reduced?1:Math.min(1,.16+visiblePhase*2,(10-visiblePhase)*2);
-        for(const mat of ghostFinishes.values())mat.opacity=opacity;
-      }
       a.parcel.visible=e.carrying;
       if(a.keyBuffer){
         a.keyBuffer.visible=!e.carrying && phase%20>4;
@@ -730,7 +724,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
   }
   syncGoal();pose(true);
   prompt.onclick=interact;
-  return {settlePlayer,brief,hud,interact,collect,attack,pulseHit,scriptHit,pauseAudio,
+  return {plastic,settlePlayer,brief,hud,interact,collect,attack,pulseHit,scriptHit,pauseAudio,
     tick(dt,active,reduced){
       if(!active){prompt.hidden=true;pauseAudio();for(const a of actors)a.scan?.cancel();claw.cancel();ambushStrike.cancel();for(const strike of melee)strike.cancel();return}
       loot?.tick(dt);

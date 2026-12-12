@@ -45,3 +45,28 @@ test('plastic stays in the world when the bag is full and only uncollected piece
   assert.equal(state.plasticDrops.filter(d=>d.collected).length,3);
   assert.deepEqual(releases,['plastic','plastic']);
 });
+
+test('ghost plastic plays one cue for two blocks and checks its own stack for room',async()=>{
+  const {createPlasticDrops}=await import('../quests/plastic-drops.js');
+  const {createClearPlasticBlock}=await import('../world/plastic-block.js');
+  const player={position:new T.Vector3(0,0,2)},parent=new T.Group(),drops=[],sounds=[],messages=[];
+  let room=false;
+  const plastic=createPlasticDrops({id:'clear-plastic',createBlock:createClearPlasticBlock,drops,clock:()=>10,parent,player,
+    hasRoom:id=>room && id==='clear-plastic',collect:mesh=>assert.equal(mesh.userData.objectId,'clear-plastic'),
+    notify:text=>messages.push(text),onDrop:id=>sounds.push(id)});
+  plastic.release(2,new T.Vector3(),true);
+  assert.deepEqual(sounds,['clear-plastic']);
+  assert.equal(parent.children.length,2);
+  assert.equal(parent.children[0].geometry,parent.children[1].geometry);
+  const eye=new T.Vector3(0,1.5,2);
+  for(const block of parent.children){
+    const aim=new T.Raycaster(eye,block.localToWorld(new T.Vector3(0,.22,0)).sub(eye).normalize());
+    assert.equal(plastic.take(aim,[],[]),false);
+    assert.equal(block.visible,true);
+    room=true;
+    assert.ok(plastic.take(aim,[],[]));
+    room=false;
+  }
+  assert.deepEqual(messages,['Прозрачный пластик +1','Прозрачный пластик +1']);
+  assert.ok(drops.every(drop=>drop.collected));
+});

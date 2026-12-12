@@ -3,7 +3,7 @@ import {buildOakGate} from './world/oak-gate.js?v=2';
 import {createMaryaShuttle} from './world/marya-shuttle.js?v=4';
 import {AMULET_ID} from './catalog/antivirus-amulet.js';
 import {makeAntivirusAmulet} from './world/antivirus-amulet.js';
-import {createComputerDefense,boardExit} from './quests/computer-in-danger.js?v=51';
+import {createComputerDefense,boardExit} from './quests/computer-in-danger.js?v=52';
 import {createWorldAtlas} from './world-atlas.js?v=4';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=3';
 import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=15';
@@ -13,7 +13,7 @@ import {createPlayerScript} from './world/player-script.js?v=5';
 import { TK501_NAME } from './catalog/tk-501.js';
 import { createPlayerReturn } from './world/player-return.js';
 import { hoverPickup } from './world/pickup-hover.js';
-import { createMeadowDefense } from './quests/meadow-defense.js?v=26';
+import { createMeadowDefense } from './quests/meadow-defense.js?v=27';
 import { createMeteorJournal } from './quests/meteor-journal.js?v=24';
 import {buildMeteorFracture} from './world/meteor-fracture.js?v=2';
 import { buildFieldCamp } from './world/field-camp.js?v=3';
@@ -27,13 +27,13 @@ import { pcParts } from './catalog/pc-parts.js';
 import { createScanStore, resetDailyFindings } from './skills/explorer-scan.js?v=3';
 import { createScanInteraction } from './skills/scan-interaction.js?v=3';
 import { installCheatMenu } from './dev/cheat-menu.js?v=3';
-import { BUILD_MATERIALS } from './catalog/index.js';
+import { BUILD_MATERIALS } from './catalog/index.js?v=13';
 import { LOCATIONS } from './locations/index.js?v=18';
 import { createSimpleArchEffect } from './world/simple-arch.js';
 import { buildIslandTerrain } from './world/island-terrain.js?v=16';
 import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=10';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
-import { createPlayerInventory } from './player-inventory.js?v=14';
+import { createPlayerInventory } from './player-inventory.js?v=15';
 import { equipGatheringWand } from './gathering-wand.js?v=39';
 import { createPlayerPanel } from './player-panel.js?v=55';
 import * as THREE from './vendor/three.module.js';
@@ -218,6 +218,7 @@ const bag=createPlayerInventory(()=>[
   ...pcParts.map((part,i)=>({id:part.id,quantity:stages.some(s=>s.repair?.parts[i]==='bag')?1:0})),
   ...BUILD_MATERIALS.map((item,i)=>({id:item.id,quantity:stages.reduce((sum,island)=>sum+island.inventory[i],0)})),
   {id:'plastic',quantity:(testerMaterials.get('plastic')??0)+stages.reduce((sum,s)=>sum+(s.defense?.plasticDrops?.filter(drop=>drop.collected).length??0),0)},
+  {id:'clear-plastic',quantity:stages[dangerIndex].board?.clearPlasticDrops?.filter(drop=>drop.collected).length??0},
   {id:'bit',quantity:forgeState.bits},
   {id:'byte',quantity:forgeState.bytes},
 ]);
@@ -464,7 +465,7 @@ function enterIsland(next) {
     signalStation=createSignalStation({stage,box,player,pause:pauseForScanMenu,changed:update});
   }
   if(stage.index===dangerIndex){
-    computer=createComputerDefense({stage,island,box,player,camera,solids,dialog:fieldDialog,pause:pauseForScanMenu,bag,notify,changed:update,onPunch:()=>character.react(),onPlayerHit:playerReturn.hit,
+    computer=createComputerDefense({stage,island,box,player,camera,solids,hasRoom:hasBagRoom,onPickup:onCollect,dialog:fieldDialog,pause:pauseForScanMenu,bag,notify,changed:update,onPunch:()=>character.react(),onPlayerHit:playerReturn.hit,
       onGold(mesh,amount){playerAccount.coins+=amount;onCollect(mesh);character.react();update()}});
     exitGlow=travelArch(stage.center+boardExit.x,boardExit.z);
     returnGlow=travelArch(stage.center-4,38);
@@ -851,7 +852,7 @@ function act(button){
   ray.setFromCamera(new THREE.Vector2(),camera);
   if(button===0 && computer?.collect(ray,bag.loadouts.build.tool))return;
   if(button===0 && masterStation?.collect(ray,bag.loadouts.build.tool,solids))return;
-  if(button===0 && bag.loadouts.build.tool==='wand' && meadowDefense?.plastic.take(ray,solids,cameraObstacles)){
+  if(button===0 && bag.loadouts.build.tool==='wand' && (meadowDefense?.plastic??computer?.plastic)?.take(ray,solids,cameraObstacles)){
     character.react();update();return;
   }
   if(button===0 && bag.loadouts.build.tool==='wood-axe'){
