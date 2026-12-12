@@ -21,7 +21,7 @@ import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 import {createCoolers} from '../audio/cooler-sound.js?v=2';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=28';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=29';
 import {createStomp,showDiskFragment} from '../world/fragment-stomp.js?v=4';
 import {boardCreatures} from '../world/board-creatures.js?v=36';
 import {loggerEffects,LOGGER_CATCH} from '../world/logger-catch.js';

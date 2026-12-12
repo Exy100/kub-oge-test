@@ -1,4 +1,4 @@
-import {buildEthernetPort} from './ethernet-port.js';
+import {buildEthernetPort} from './ethernet-port.js?v=2';
 import {buildBoardFloor} from './board-floor.js?v=5';
 import {buildProcessorPackage} from './processor-socket.js?v=3';
 import {addScrewHeads,buildDowndraftCooler} from './processor-cooler.js?v=3';

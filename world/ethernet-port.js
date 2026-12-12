@@ -18,7 +18,8 @@ export function buildEthernetPort(island,x,z,reflections){
       block(side*2.54,1.75,1.32,.92,1.94,1.82,nickel,.057);
       block(side*2.09,1.73,2.21,.12,1.86,.11,edge,.023);
       block(side*1.37,2.54,2.18,1.39,.28,.14,edge,.023);
-      block(side*2.65,1.79,-.76,.51,2.16,2.54,edge,.05);
+      // Keep the front seam at z=.51 and bury the rail ends inside the back wall.
+      block(side*2.65,1.79,-.70,.51,2.16,2.42,edge,.05);
       for(let j=0;j<3;j++)block(side*1.61,2.84,-1.43+j*.44,.85,.045,.17,0x748997,.018);
     }
     block(0,.88,2.19,4.23,.14,.14,edge,.024);
@@ -29,7 +30,7 @@ export function buildEthernetPort(island,x,z,reflections){
     block(0,1.77,.65,4.19,1.87,.22,shadow);
     block(0,.97,1.5,4.15,.16,1.42,insulator);
     // Recessed network symbol on the stamped cover.
-    block(0,2.829,1.27,1.14,.015,.075,0x49606b,.004);
+    block(0,2.829,1.27,1.14,.022,.075,0x49606b,.004);
     block(0,2.829,1.51,.073,.015,.48,0x49606b,.004);
     for(const u of [-.54,0,.54]){
       block(u,2.829,1.12,.069,.015,.3,0x49606b,.004);
@@ -38,7 +39,8 @@ export function buildEthernetPort(island,x,z,reflections){
     block(0,2.835,1.8,.34,.02,.24,0x39505d,.005);
     for(const side of [-1,1]){
       block(side*1.93,1.71,1.47,.28,1.62,1.38,insulator);
-      block(side*1.22,2.46,1.47,1.37,.31,1.37,insulator);
+      // Only the narrow latch guides should be visible on the inner faces.
+      block(side*1.24,2.46,1.47,1.33,.31,1.37,insulator);
       block(side*.61,2.51,1.47,.15,.37,1.38,0x334853);
       block(side*2.56,2.27,2.24,.63,.37,.11,insulator,.044);
       for(let j=0;j<4;j++)block(side*2.56,1.19+j*.19,2.235,.48,.078,.06,0x314552,.014);
