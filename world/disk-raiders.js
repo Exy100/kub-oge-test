@@ -4,7 +4,7 @@ import {paintedPart} from './painted-part.js?v=2';
 import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js?v=2';
 import {createCipherDisplay} from './cipher-display.js?v=2';
 import {diskFragment} from './fragment-stomp.js?v=4';
-import {buildRootkit} from './rootkit.js?v=3';
+import {buildRootkit} from './rootkit.js?v=4';
 import {wiperWorkshop} from './wiper-press.js?v=3';
 import {cipherLampMaterial} from './cipher-lamps.js';
 import {cipherPaint,cipherArmor,cipherLock,cipherPalm,cipherFinger} from './cipher-shell.js?v=2';

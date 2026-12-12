@@ -2,7 +2,7 @@ import {buildOakGate} from './world/oak-gate.js?v=2';
 import {createMaryaShuttle} from './world/marya-shuttle.js?v=4';
 import {AMULET_ID} from './catalog/antivirus-amulet.js';
 import {makeAntivirusAmulet} from './world/antivirus-amulet.js';
-import {createComputerDefense,boardExit} from './quests/computer-in-danger.js?v=48';
+import {createComputerDefense,boardExit} from './quests/computer-in-danger.js?v=50';
 import {createWorldAtlas} from './world-atlas.js?v=4';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=3';
 import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=15';
@@ -34,7 +34,7 @@ import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=1
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=14';
 import { equipGatheringWand } from './gathering-wand.js?v=39';
-import { createPlayerPanel } from './player-panel.js?v=54';
+import { createPlayerPanel } from './player-panel.js?v=55';
 import * as THREE from './vendor/three.module.js';
 import { createCharacter } from './character.js?v=20';
 import { createPhysicsState, movePlayer } from './physics.js?v=6';
@@ -654,7 +654,7 @@ function nearbyRoute(){
   if(player.position.y>=1)return null;
   const routes=[];
   const back=masterStation || computer?meadowIndex:stage.index===archesIndex && stages[dangerIndex].unlocked?dangerIndex:stage.index-1;
-  if(computer)routes.push({x:stage.center+boardExit.x,z:boardExit.z,to:archesIndex,ready:stage.unlocked,label:'Перейти на Остров трёх арок',locked:'Восстанови восемь узлов и получи защитный ключ.'});
+  if(computer)routes.push({x:stage.center+boardExit.x,z:boardExit.z,to:archesIndex,ready:stage.unlocked,label:'Перейти на Остров трёх арок',locked:'Восстанови восемь узлов и забери ключ у Антивируса на жёстком диске.'});
   if(boardGate)routes.push({x:boardGate.x,z:boardGate.z,to:dangerIndex,ready:order.returnTrip==='welcomed',label:'Перейти в «Компьютер в опасности»',
     title:order.returnTrip==='welcomed'?'Врата отремонтированы':'Врата у дуба',
     locked:'Медный контакт погас.'});

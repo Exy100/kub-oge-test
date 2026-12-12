@@ -20,6 +20,8 @@ const {chromium}=require('playwright');
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
         if(this.src.endsWith('/locker-whoosh.wav')){window.lockerSounds.push(this.playbackRate);window.lockerClip=this}
+        if(this.src.endsWith('/rootkit-swing.wav')){window.rootkitSounds.push('swing');window.rootkitSwing=this}
+        if(this.src.endsWith('/rootkit-impact.wav')){window.rootkitSounds.push('hit');window.rootkitHit=this}
         if(this.src.endsWith('/wiper-ram.wav'))window.scraperAudio.push('swing');
         if(this.src.endsWith('/wiper-scraper-hit.wav'))window.scraperAudio.push('hit');
         if(this.dataset.track==='worm-transfer.wav'){window.transfers++;window.transferSound=this}
@@ -33,11 +35,11 @@ const {chromium}=require('playwright');
         }
         return play.call(this);
       };
-      window.transfers=0;window.scraperAudio=[];window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
+      window.transfers=0;window.rootkitSounds=[];window.scraperAudio=[];window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
     });
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
       window.boardTest={
-        full(value){const add=this.add??=bag.add;bag.add=value?item=>item.id==='key.computer-in-danger'?false:add(item):add},
+        full(id){const add=this.add??=bag.add;bag.add=id?item=>item.id!==id && add(item):add},
         go:()=>goToIsland(dangerIndex), id:()=>stage.locationId,
         at(x,z){player.position.set(stage.center+x,0,z);island.updateMatrixWorld(true);computer?.tick(.04,true,true)},
         state:()=>stage.board,bag:()=>bag.items(), unlocked:()=>stage.unlocked,
@@ -187,7 +189,7 @@ const {chromium}=require('playwright');
           for(const enemy of state.enemies){
             for(const e of state.enemies){e.hp=0;e.hold=0}
             player.position.set(stage.center,0,38);computer.tick(.04,true,false);playerReturn.reset();
-            enemy.hp=10;enemy.clock=enemy.id==='cipher'?3610:enemy.id.startsWith('cpu-')?14:1;
+            enemy.carrying=false;enemy.hp=10;enemy.clock=enemy.id==='cipher'?3610:enemy.id.startsWith('cpu-')?14:1;
             computer.tick(0,true,true);
             const root=island.getObjectByName('board-'+enemy.id);
             // Start facing away. The guard stands still, so it also exercises the exact boundary.
@@ -200,6 +202,38 @@ const {chromium}=require('playwright');
             result[enemy.id]={hp:hp(),facing:Math.cos(root.rotation.y)*(enemy.id.endsWith('-north')?-1:1)};
           }
           return result;
+        },
+        ambush(scenario,reduced){
+          const state=stage.board,e=state.enemies.find(e=>e.id==='rootkit');
+          const root=island.getObjectByName('board-rootkit');
+          const hinge=root.getObjectByName('rootkit-hinge'),eyes=root.getObjectByName('rootkit-amber');
+          const hand=root.getObjectByName('rootkit-knuckles'),point=new THREE.Vector3();
+          for(const enemy of state.enemies)enemy.hp=0;
+          state.clock+=3;computer.tick(.01,true,false);playerReturn.reset();
+          Object.assign(e,{hp:10,clock:0,carrying:false,hold:0});
+          state.crabReach=null;state.crabTime=-100;
+          player.position.set(stage.center+4,.64,-29);
+          root.rotation.y=Math.PI/2;
+          const wall=new THREE.Object3D();
+          wall.position.set(stage.center+3.3,1.75,-29);wall.scale.set(.18,2,2);
+          window.rootkitSounds=[];
+          let opened=false,lit=false,touched=false;
+          for(let frame=0;frame<36;frame++){
+            if(frame===7){
+              if(scenario==='dodge')player.position.set(stage.center+3.75,.64,-28);
+              if(scenario==='interrupt')computer.scriptHit(()=>true,1.1,1,false);
+              if(scenario==='cover')solids.push(wall);
+            }
+            computer.tick(.03,true,reduced);computer.settlePlayer();
+            opened ||= Math.abs(hinge.rotation.z)>.37;
+            lit ||= eyes.material.color.r>2;
+            hand.getWorldPosition(point);
+            const p=player.position;
+            touched ||= Math.abs(point.x-p.x)<=.3 && Math.abs(point.z-p.z)<=.3 && point.y>=p.y && point.y<=p.y+1.7;
+          }
+          if(scenario==='cover')solids.pop();
+          const hp=Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
+          return {hp,sounds:window.rootkitSounds,opened,lit,touched,closed:hinge.rotation.z===0};
         },
         meleeSafety(){
           const state=stage.board;
@@ -365,13 +399,13 @@ const {chromium}=require('playwright');
               for(const name of ['raider-boot','rootkit-cape','rootkit-cloak-back']){
                 for(const mesh of root.getObjectsByProperty('name',name)){
                   const low=part.setFromObject(mesh,true).min.y;
-                  if(low<chipTop-.001 || (name==='raider-boot' && low>chipTop+.001)){
+                  if(low<chipTop-.001 || (name==='raider-boot' && !approach && low>chipTop+.001)){
                     return {part:name,ground:chipTop,low,time:e.clock};
                   }
                 }
               }
             }
-            if(knuckles && (frame===10 || frame===403)){
+            if(knuckles && !approach && (frame===10 || frame===403)){
               const lid=root.getObjectByName('rootkit-hinge');
               if(Math.abs(lid.rotation.z)>.001 || Math.abs(root.position.y-1.795)>.001)return 'not folded on BIOS';
             }
@@ -759,7 +793,6 @@ const {chromium}=require('playwright');
       for(let n=0;n<5;n++)await page.evaluate(id=>boardTest.bolt(id),id);
     }
     assert.deepEqual((await page.evaluate(()=>boardTest.state())).enemies.filter(e=>e.hp>0).map(e=>[e.id,e.hp]),[]);
-    await page.evaluate(()=>boardTest.full(true));
     for(const n of nodes){
       await page.evaluate(n=>boardTest.at(n.x+5,n.z+5),n);await page.keyboard.press('KeyE');
       const cards=serviceTasks[n.id].cards;
@@ -785,16 +818,50 @@ const {chromium}=require('playwright');
     assert.equal(restored.shapes,12);assert.equal(restored.disk,72);assert.equal(restored.crabY,drive.crabY);assert.equal(restored.cpu,8);
     assert.ok(restored.crabY>damaged.crabY+.45);
     assert.equal((await page.evaluate(()=>boardTest.thermalPose())).roof,intact.roof);
-    assert.ok(!await page.evaluate(()=>boardTest.unlocked()),'the key can be claimed later when a slot is free');
-    await page.evaluate(()=>boardTest.full(false));await page.keyboard.press('KeyE');
-    assert.ok(await page.evaluate(()=>boardTest.unlocked()));
-    const key=(await page.evaluate(()=>boardTest.bag())).find(i=>i.kind==='key');assert.equal(key.quantity,1);
-    await page.evaluate(()=>boardTest.at(-27,19));await page.keyboard.press('KeyE');
-    await dialog.getByRole('button',{name:'Забрать амулет'}).click();
+    const keys=()=>page.evaluate(()=>boardTest.bag().filter(i=>i.kind==='key').map(i=>i.quantity));
+    assert.deepEqual(await keys(),[]);
+    assert.equal((await page.evaluate(()=>boardTest.state())).goal,'disk');
+    assert.match(await page.locator('#quest-action').textContent(),/ключ у Антивируса/);
+    await page.evaluate(()=>boardTest.at(0,36));await page.keyboard.press('KeyE');
+    assert.equal(await dialog.getByRole('button',{name:'Забрать ключ'}).count(),0);
+    await page.keyboard.press('Escape');
+    assert.ok(!await page.evaluate(()=>boardTest.unlocked()));
+    await page.evaluate(()=>boardTest.at(-27,19));
+    assert.match(await page.locator('#field-action').textContent(),/Антивирус/);
     await page.keyboard.press('KeyE');
-    assert.equal(await dialog.getByRole('button',{name:'Забрать амулет'}).count(),0);
+    assert.equal(await dialog.locator('h2').textContent(),'Антивирус');
+    const gift=await dialog.locator('.guardian-gift').evaluate(async i=>{await i.decode();return i.src});
+    if(process.env.KEY_GIFT)await dialog.screenshot({path:process.env.KEY_GIFT});
+    const takeKey=dialog.getByRole('button',{name:'Забрать ключ'});
+    await page.evaluate(()=>boardTest.full('key.computer-in-danger'));
+    await takeKey.click();
+    assert.match(await dialog.innerText(),/Освободи одну ячейку/);
+    assert.deepEqual(await keys(),[]);
+    assert.ok(!await page.evaluate(()=>boardTest.unlocked()));
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>{boardTest.full('talisman.antivirus');boardTest.at(-34,21)});
+    await page.keyboard.press('KeyE');await takeKey.click();
+    assert.ok(await page.evaluate(()=>boardTest.unlocked()));
+    assert.deepEqual(await keys(),[1]);
+    const takeAmulet=dialog.getByRole('button',{name:'Забрать амулет'});
+    await takeAmulet.click();
+    assert.match(await dialog.innerText(),/сохраню амулет/);
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>boardTest.full(null));
+    await page.keyboard.press('KeyE');
+    assert.equal(await takeKey.count(),0);
+    await takeAmulet.click();
+    await page.keyboard.press('KeyE');
+    assert.equal(await takeAmulet.count(),0);
+    assert.deepEqual(await keys(),[1]);
     await page.keyboard.press('Escape');await page.keyboard.press('KeyB');
     await page.locator('[data-item="talisman.antivirus"] img').evaluate(i=>i.decode());
+    const keyCell=page.locator('[data-item="key.computer-in-danger"]');
+    assert.equal(await keyCell.locator('img').evaluate(async i=>{await i.decode();return i.src}),gift);
+    if(process.env.KEY_BAG){
+      await keyCell.click();
+      await page.locator('#inventory-dialog').screenshot({path:process.env.KEY_BAG});
+    }
     if(process.env.AMULET_BAG){
       await page.locator('[data-item="talisman.antivirus"]').click();
       await page.locator('#inventory-dialog').screenshot({path:process.env.AMULET_BAG});
@@ -897,6 +964,17 @@ const {chromium}=require('playwright');
     }
     assert.deepEqual(await page.evaluate(()=>window.scraperAudio),['swing','hit']);
     assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,blockedSounds:['swing'],concealed:true,protected:10});
+    for(const reduced of [false,true]){
+      assert.deepEqual(await page.evaluate(r=>boardTest.ambush('hit',r),reduced),
+        {hp:9,sounds:['swing','hit'],opened:true,lit:!reduced,touched:true,closed:true});
+    }
+    await page.waitForFunction(()=>window.rootkitSwing?.currentTime>0 && window.rootkitHit?.currentTime>0,null,{polling:50});
+    assert.deepEqual(await page.evaluate(()=>boardTest.ambush('dodge',false)),
+      {hp:10,sounds:['swing'],opened:true,lit:true,touched:false,closed:true});
+    assert.deepEqual(await page.evaluate(()=>boardTest.ambush('interrupt',false)),
+      {hp:10,sounds:[],opened:false,lit:true,touched:false,closed:false});
+    const blocked=await page.evaluate(()=>boardTest.ambush('cover',false));
+    assert.equal(blocked.hp,10);assert.deepEqual(blocked.sounds,['swing']);
     const clearance=await page.evaluate(()=>boardTest.wiperArmClearance());
     assert.ok(clearance>.025,'visible clearance between chest and arm panels: '+clearance);
     for(const scenario of [
