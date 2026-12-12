@@ -4,7 +4,7 @@ import {createPlasticDrops} from './plastic-drops.js';
 import {itemIcon} from '../inventory-window.js?v=14';
 import {spawnPlayerLoot} from '../world/player-repair-loot.js?v=4';
 import {playRewardDrop} from '../audio/reward-drop.js';
-import {createWormStrike} from '../world/worm-strike.js';
+import {createWormStrike} from '../world/worm-strike.js?v=2';
 import {wormTransfer} from '../world/worm-transfer.js';
 import {boardMovementContacts,clearBoardContact,boardHull} from '../world/board-collisions.js?v=5';
 import {createCipherStrike} from '../world/cipher-strike.js?v=2';
@@ -176,7 +176,11 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
   const packet=new T.Mesh(new T.BoxGeometry(.62,.42,.54),new T.MeshStandardMaterial({color:0xffc169,emissive:0x664619}));
   island.add(packet);
   const wormIndex=state.enemies.findIndex(e=>e.id==='worm');
-  const wormStrike=createWormStrike(actors[wormIndex]);
+  const wormStrike=createWormStrike(actors[wormIndex],{
+    charge:attackSound('worm-charge.wav',.49),
+    swing:attackSound('worm-swing.wav',.60),
+    impact:attackSound('worm-impact.wav',.74)
+  });
   const wormReward=[{id:'gold',amount:20,x:0,z:1.1}];
   let loot;
   function showWormLoot(animate){

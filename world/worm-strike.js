@@ -70,11 +70,16 @@ function discharge(root){
   return {draw,hide(){spark.visible=core.visible=halo.visible=false}};
 }
 
-export function createWormStrike({root,segments}){
+export function createWormStrike({root,segments},sound){
   const plug=segments[0].parent,screen=plug.getObjectByName('worm-visor');
   const arc=discharge(root),target=new T.Vector3(),impact=new T.Vector3(),end=new T.Vector3();
-  let locked=false,connected=false;
+  let locked=false,connected=false,previous=-1;
   function cancel(){
+    if(previous>=0 && previous<1){
+      sound.charge.stop();
+      sound.swing.stop();
+    }
+    previous=-1;
     arc.hide();locked=connected=false;
   }
   cancel();
@@ -92,7 +97,16 @@ export function createWormStrike({root,segments}){
   // drive movement collisions, ray hits and the Antivirus claw.
   function pose(progress,landed,player,reduced){
     if(progress<0){cancel();return}
-    if(landed){connected=true;impact.copy(player)}
+    // Trigger on phase crossings so slow frames and repeated poses never
+    // replay a cue. The damage check alone authorises the electrical snap.
+    const distance=Math.hypot(player.x-root.position.x,player.z-root.position.z);
+    if(previous<0) sound.charge(distance);
+    if(previous<RELEASE && progress>=RELEASE) sound.swing(distance);
+    if(landed){
+      connected=true;impact.copy(player);
+      sound.impact(distance);
+    }
+    previous=progress;
     const release=smoothstep(progress,RELEASE,1);
     const recoil=1-smoothstep(progress,1.05,1.49);
     const coil=smoothstep(progress,0,RELEASE)*(1-release)*(reduced?.28:1);

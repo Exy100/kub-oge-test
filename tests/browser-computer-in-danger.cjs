@@ -19,6 +19,11 @@ const {chromium}=require('playwright');
       requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27');
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
+        const cue=this.src.match(/worm-(charge|swing|impact)[.]wav$/);
+        if(cue){
+          window.wormSounds.push(cue[1]);
+          window.wormClips[cue[1]]=this;
+        }
         if(this.src.endsWith('/ghost-charge.wav')){window.ghostSounds.push('charge');window.ghostCharge=this}
         if(this.src.endsWith('/ghost-impact.wav')){window.ghostSounds.push('impact');window.ghostImpact=this}
         if(this.src.endsWith('/locker-whoosh.wav')){window.lockerSounds.push(this.playbackRate);window.lockerClip=this}
@@ -37,6 +42,7 @@ const {chromium}=require('playwright');
         }
         return play.call(this);
       };
+      window.wormSounds=[];window.wormClips={};
       window.ghostSounds=[];window.transfers=0;window.rootkitSounds=[];window.scraperAudio=[];window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
     });
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
@@ -733,9 +739,11 @@ const {chromium}=require('playwright');
           const start=player.position.clone();
           const wall=new THREE.Object3D();wall.position.copy(root.position);wall.position.y=1;
           wall.position.z+=1.6;wall.scale.set(3,2,.2);
+          window.wormSounds=[];
           let charged=false,spark=false,reach=0,extended=false,early=false,duplicate=false;
           const hp=()=>Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
           for(let i=0;i<40;i++){
+            if(i===8 && scenario==='interrupt')computer.scriptHit(()=>true,1.1,1,true);
             if(i===17){
               if(scenario==='cover')solids.push(wall);
               if(scenario==='hold')computer.scriptHit(()=>true,1.1,1,true);
@@ -746,14 +754,15 @@ const {chromium}=require('playwright');
             if(scenario==='dodge' && i>=12 && i<23)player.position.x+=4*.02;
             computer.tick(.02,true,reduced);computer.settlePlayer();
             charged ||= i<16 && arc.visible && arc.count===8 && head.position.z<.06;
-            early ||= i<23 && (hp()<10 || flash.visible);
+            early ||= i<23 && (hp()<10 || flash.visible || window.wormSounds.includes('impact'));
+            early ||= i<15 && window.wormSounds.includes('swing');
             if(flash.visible && arc.visible && arc.count===16)spark=true;
             reach=Math.max(reach,head.position.z);
             extended ||= head.position.z-tail.position.z>2.65;
             duplicate ||= copy.visible;
           }
           if(scenario==='cover')solids.pop();
-          return {charged,early,spark,hp:hp(),reach,extended,duplicate,
+          return {charged,early,spark,hp:hp(),reach,extended,duplicate,sounds:window.wormSounds,
             settled:!arc.visible && !flash.visible,still:start.distanceTo(player.position)<.001};
         },
         wormContacts(){
@@ -1182,12 +1191,19 @@ const {chromium}=require('playwright');
       const pose=await page.evaluate(args=>boardTest.wormStrike(...args),[scenario,reduced]);
       assert.ok(pose.charged && !pose.early && pose.spark && pose.settled && pose.still,JSON.stringify(pose));
       assert.equal(pose.hp,9);
+      assert.deepEqual(pose.sounds,['charge','swing','impact']);
       assert.equal(pose.duplicate,scenario==='copy');
       assert.equal(pose.extended,!reduced);
       assert.ok(reduced?pose.reach<.85:pose.reach>2,JSON.stringify(pose));
     }
+    await page.waitForFunction(()=>Object.values(wormClips).every(clip=>clip.currentTime>0 && clip.duration>0),null,{polling:40});
+    const interrupted=await page.evaluate(()=>boardTest.wormStrike('interrupt'));
+    assert.deepEqual(interrupted.sounds,['charge']);
+    assert.equal(interrupted.hp,10);
+    assert.ok(await page.evaluate(()=>wormClips.charge.paused));
     for(const scenario of ['dodge','cover','hold','pause','defeat']){
       const pose=await page.evaluate(s=>boardTest.wormStrike(s),scenario);
+      assert.deepEqual(pose.sounds,['charge','swing'],scenario);
       assert.ok(pose.charged && !pose.early && !pose.spark && pose.settled,scenario+' '+JSON.stringify(pose));
       assert.equal(pose.hp,10,scenario);
     }
