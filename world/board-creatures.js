@@ -3,7 +3,7 @@ import {buildBootLocker} from './boot-locker.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {diskRaiderWorkshop} from './disk-raiders.js?v=18';
 import {createWormBuilder} from './network-worm.js?v=2';
-import {buildMinerSnail} from './miner-snail.js?v=6';
+import {buildMinerSnail} from './miner-snail.js?v=7';
 import {createResonanceLock} from './resonance-lock.js';
 
 // Shared geometry and finishes across the living pieces. Feet are rigged at the hip.

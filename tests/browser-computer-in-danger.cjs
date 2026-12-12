@@ -203,9 +203,16 @@ const {chromium}=require('playwright');
             // Start facing away. The guard stands still, so it also exercises the exact boundary.
             if(enemy.id!=='miner')root.rotation.y=Math.PI;
             if(enemy.id==='wiper')window.scraperAudio=[];
-            for(let f=0;f<19;f++){
+            const snail=enemy.id==='miner';
+            const head=snail && root.getObjectByName('miner-optics').parent;
+            for(let f=0;f<(snail?180:19);f++){
               player.position.copy(root.position);player.position.z+=enemy.id.endsWith('-north')?-3.85:enemy.id==='cpu-guard'?4:3.85;
+              if(snail){
+                player.position.z=root.position.z;
+                player.position.x+=f<90?1.25:-1.25;
+              }
               computer.tick(.035,true,false);
+              if(snail && (head.position.x!==0 || head.position.z<.729 || head.position.z>.826))throw Error('Miner lunged at player');
             }
             result[enemy.id]={hp:hp(),facing:Math.cos(root.rotation.y)*(enemy.id.endsWith('-north')?-1:1)};
           }
@@ -896,6 +903,9 @@ const {chromium}=require('playwright');
     if(process.env.BOARD_CONSOLE)await dialog.screenshot({path:process.env.BOARD_CONSOLE});
     await dialog.getByRole('button',{name:'Поставить маяк'}).click();
     assert.match(await page.locator('#quest-action').innerText(),/Видеокарта/);
+    // Exercise the media-element fallback and its gesture retry. The native
+    // Web Audio path is measured in browser-cooler-loop.cjs.
+    await page.evaluate(()=>{window.AudioContext=undefined});
     assert.equal(await page.evaluate(()=>window.fanAttempts),0);
     await page.evaluate(()=>boardTest.at(38,-22));
     await page.evaluate(()=>boardTest.at(38,-22));
@@ -1141,9 +1151,12 @@ const {chromium}=require('playwright');
     await page.waitForFunction(()=>Math.abs(window.lockerClip?.duration-.33)<.001,null,{polling:50});
     const close=await page.evaluate(()=>boardTest.closeDefense());
     for(const [id] of threats){
+      if(id==='miner'){
+        assert.equal(close[id].hp,10,'the miner only heats the GPU');
+        continue;
+      }
       assert.equal(close[id].hp,9,id+' damages player stability in the four-cell radius');
-      // The docked miner aims its optical head independently of the chassis.
-      if(id!=='miner')assert.ok(close[id].facing>.95,id+' turns to face the player');
+      assert.ok(close[id].facing>.95,id+' turns to face the player');
     }
     assert.deepEqual(await page.evaluate(()=>window.scraperAudio),['swing','hit']);
     assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,blockedSounds:['swing'],concealed:true,protected:10});
