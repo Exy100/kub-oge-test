@@ -2,6 +2,8 @@ import {showStun} from '../world/stun-stars.js';
 import {createClearPlasticBlock} from '../world/plastic-block.js?v=2';
 import {createPlasticDrops} from './plastic-drops.js';
 import {itemIcon} from '../inventory-window.js?v=14';
+import {spawnPlayerLoot} from '../world/player-repair-loot.js?v=4';
+import {playRewardDrop} from '../audio/reward-drop.js';
 import {wormTransfer} from '../world/worm-transfer.js';
 import {boardMovementContacts,clearBoardContact,boardHull} from '../world/board-collisions.js?v=5';
 import {createCipherStrike} from '../world/cipher-strike.js?v=2';
@@ -30,7 +32,7 @@ import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {fragmentAge,dropAge,LOWER_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable,repelEnemy} from './board-defense.js?v=26';
 
 export const boardExit={x:40,z:-37};
-export function createComputerDefense({stage,island,box,player,camera,solids,hasRoom,onPickup,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
+export function createComputerDefense({stage,island,box,player,camera,solids,hasRoom,onPickup,dialog,pause,bag,notify,changed,onPunch,onPlayerHit,onGold}){
   const state=restoreBoardParts(stage.board??=createBoardState()),cx=stage.center;
   const plastic=createPlasticDrops({id:'clear-plastic',createBlock:createClearPlasticBlock,
     drops:state.clearPlasticDrops??=[],clock:()=>state.clock,parent:island,player,hasRoom,collect:onPickup,notify});
@@ -165,6 +167,16 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
   const packet=new T.Mesh(new T.BoxGeometry(.62,.42,.54),new T.MeshStandardMaterial({color:0xffc169,emissive:0x664619}));
   island.add(packet);
   const wormIndex=state.enemies.findIndex(e=>e.id==='worm');
+  const wormReward=[{id:'gold',amount:20,x:0,z:1.1}];
+  let loot;
+  function showWormLoot(animate){
+    const drop=state.wormLoot;
+    loot=spawnPlayerLoot(island,drop,drop.taken,animate,wormReward);
+  }
+  if(state.wormLoot && !state.wormLoot.taken.length)showWormLoot(false);
+  function collect(ray,tool){
+    return loot?.collect(ray,player.position,tool,solids,bag.canStore,onGold,notify);
+  }
   const transfer=wormTransfer(island,actors[wormIndex],creature('worm',0x65dfca),art.ethernet);
   const marker=new T.Mesh(new T.OctahedronGeometry(.42),new T.MeshStandardMaterial({color:0x9bf2da,emissive:0x387f72}));
   island.add(marker);
@@ -341,7 +353,13 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       actors[i].scan?.cancel();
       if(e.id==='cipher')claw.cancel();
       if(e.id==='ghost' && !state.clearPlasticDrops.length)plastic.release(2,a.root.position,reducedMotion);
-      notify(threats[i][1]+(e.carrying?(eatsCpu(e.id)?' отключён. Фрагмент возвращён на ядро.':' отключён. Украденный сектор возвращён на диск.'):' отключён.'));
+      if(e.id==='worm' && !state.wormLoot){
+        const {x,z}=a.root.position;
+        state.wormLoot={x,z,taken:[]};
+        showWormLoot(!reducedMotion);
+        playRewardDrop('coin');
+        notify('Червь отключён. Подбери жезлом мешочек с золотом в режиме сборки.',4000);
+      }else notify(threats[i][1]+(e.carrying?(eatsCpu(e.id)?' отключён. Фрагмент возвращён на ядро.':' отключён. Украденный сектор возвращён на диск.'):' отключён.'));
       returnSector(state,e);
     }
     changed();return true;
@@ -727,9 +745,10 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
   }
   syncGoal();pose(true);
   prompt.onclick=interact;
-  return {plastic,clawHit,settlePlayer,brief,hud,interact,attack,pulseHit,scriptHit,pauseAudio,
+  return {plastic,clawHit,settlePlayer,brief,hud,interact,collect,attack,pulseHit,scriptHit,pauseAudio,
     tick(dt,active,reduced){
       if(!active){prompt.hidden=true;pauseAudio();for(const a of actors)a.scan?.cancel();claw.cancel();ambushStrike.cancel();for(const strike of melee)strike.cancel();return}
+      loot?.tick(dt);
       cracked=false;
       const before=state.clock;
       const note=stepBoard(state,dt,Math.random,markCrack);

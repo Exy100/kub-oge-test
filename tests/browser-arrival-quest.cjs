@@ -35,7 +35,12 @@ const {chromium} = require('playwright');
           if (forward) {
             if (forge) forge.state.unlocked = true;
             else stage.unlocked = true;
-            player.position.set([0,160,193,86,233,40][stage.index],0,[-1,-6,-7,-4,-8,-2][stage.index]);
+            if(boardGate){
+              order.returnTrip='welcomed';
+              player.position.set(boardGate.x,0,boardGate.z);
+            }else if(computer)player.position.set(stage.center+boardExit.x,0,boardExit.z);
+            else if(stage.index===archesIndex)player.position.set(stage.center,0,-2);
+            else player.position.set([0,160,193,86][stage.index],0,[-1,-6,-7,-4][stage.index]);
           } else player.position.set(returnGlow.position.x,0,returnGlow.position.z);
         };
       `}));
@@ -89,9 +94,10 @@ const {chromium} = require('playwright');
     await button('.guide-close');
     await tick(16);
     assert.deepEqual(await lines(),[first,second,'Поговори с Робокузнецом у верстака.']);
-    await gate(true);
-    await gate(true);
-    await gate(true);
+    await gate(true); // forge to meadow
+    await gate(true); // oak gate to the computer
+    await gate(true); // computer to the three arches
+    await gate(true); // three arches to the garden
     await tick(3000);
     assert.equal((await lines()).at(-1),'Исследуй Сад открытий.');
     await gate(false);

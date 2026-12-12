@@ -740,6 +740,27 @@ const {chromium}=require('playwright');
           const quiet=copy.visible && !bits.visible && window.transferSound.paused;
           return {paused,split,resumeOffset,full,arrival,settled,quiet,plays:window.transfers};
         },
+        wormReward(){
+          const bags=island.getObjectsByProperty('name','player-reward-gold').filter(m=>m.visible);
+          return {coins:playerAccount.coins,bags:bags.length};
+        },
+        takeWormReward(){
+          const p=island.getObjectByName('player-reward-gold').position;
+          island.updateMatrixWorld(true);
+          function aim(distance){
+            player.position.set(p.x,0,p.z+distance);
+            camera.position.copy(player.position);camera.position.y+=1.5;
+            camera.lookAt(p);camera.updateMatrixWorld();
+            ray.setFromCamera(new THREE.Vector2(),camera);
+          }
+          aim(6);
+          const far=computer.collect(ray,'wand');
+          aim(2);
+          const wrongTool=computer.collect(ray,'wood-axe');
+          const before=this.wormReward();
+          act(0);act(0);
+          return {far,wrongTool,before,after:this.wormReward()};
+        },
         wormFrame(dt=0,reduced=false){
           computer.tick(dt,true,reduced);
           const source=island.getObjectByName('board-worm'),copy=island.getObjectByName('board-worm-copy');
@@ -860,10 +881,12 @@ const {chromium}=require('playwright');
     assert.ok(bitten.disk>0 && bitten.disk<72);assert.equal(bitten.disk,(await page.evaluate(()=>boardTest.state())).sectors);
     const damaged=await page.evaluate(()=>boardTest.parts(502));
     assert.equal(damaged.disk,0);assert.equal(damaged.cpu,0);
+    const {coins}=await page.evaluate(()=>boardTest.wormReward());
     for(const [id] of threats){
       for(let n=0;n<5;n++)await page.evaluate(id=>boardTest.bolt(id),id);
     }
     assert.deepEqual((await page.evaluate(()=>boardTest.state())).enemies.filter(e=>e.hp>0).map(e=>[e.id,e.hp]),[]);
+    assert.deepEqual(await page.evaluate(()=>boardTest.wormReward()),{coins,bags:1});
     for(const n of nodes){
       await page.evaluate(n=>boardTest.at(n.x+5,n.z+5),n);await page.keyboard.press('KeyE');
       const cards=serviceTasks[n.id].cards;
@@ -954,6 +977,14 @@ const {chromium}=require('playwright');
     await page.evaluate(()=>boardTest.at(6,6));await page.keyboard.press('KeyE');
     assert.equal(await page.evaluate(()=>boardTest.id()),'island.computer-in-danger');
     assert.equal((await page.evaluate(()=>boardTest.state())).fixed.length,8);
+    assert.deepEqual(await page.evaluate(()=>boardTest.takeWormReward()),{
+      far:false,wrongTool:true,before:{coins,bags:1},after:{coins:coins+20,bags:0}
+    });
+    await page.evaluate(()=>boardTest.exit());await page.keyboard.press('KeyE');
+    assert.equal(await page.evaluate(()=>boardTest.id()),'island.three-arches');
+    await page.evaluate(()=>boardTest.at(6,6));await page.keyboard.press('KeyE');
+    assert.equal(await page.evaluate(()=>boardTest.id()),'island.computer-in-danger');
+    assert.deepEqual(await page.evaluate(()=>boardTest.wormReward()),{coins:coins+20,bags:0});
     await page.keyboard.press('KeyB');
     await page.locator('[data-item="key.computer-in-danger"] img').evaluate(i=>i.decode());
     await page.keyboard.press('Escape');
