@@ -6,27 +6,37 @@ const {smoothstep}=T.MathUtils;
 const fingers=new T.MeshStandardMaterial({vertexColors:true,metalness:.42,roughness:.44});
 const hot=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
 
-// A fine, repeatable mould grain shared by all stolen panels. Keep it
-// independent of the gameplay RNG and filter it at normal camera distance.
-function mouldedPlastic(){
-  const size=128,pixels=new Uint8Array(size*size*4);
-  let seed=91;
-  for(let i=0;i<pixels.length;i+=4){
-    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-    const grain=seed>>>24;
-    pixels[i]=pixels[i+1]=pixels[i+2]=179+(grain>>2);
-    pixels[i+3]=255;
+// Cut the marked corner from the HDD side wall. The exposed fracture
+// and the lower lip sample the lighter plastic on the top of the case.
+function caseFragment(parent,material){
+  const outline=[[-.54,-.39],[.515,-.39],[.56,-.345],[.56,.345],[.515,.39],
+    [-.51,.39],[-.555,.264],[-.45,.19],[-.53,.086],[-.49,-.08],[-.56,-.145],[-.475,-.26]];
+  const rim=(y,inset)=>outline.map(([x,z])=>[x*(1-inset),y,z*(1-inset)]);
+  const bottom=rim(0,.05),lip=rim(.033,0),joint=rim(.06,.036),wall=rim(.077,0),
+    bevel=rim(.192,0),top=rim(.219,.046);
+  function uv(points){
+    // Each facet stays inside one patch of the 1536 x 768 drive atlas.
+    // The top includes the four stripes, slotted screw and stepped seam.
+    if(points.every(p=>p[1]===.219)){
+      return points.map(([x,,z])=>[(1407+x*220)/1536,1-(146+z*219)/768]);
+    }
+    const exposed=points.every(p=>p[0]<-.42 || p[1]<=.06);
+    return points.map(([x,y,z])=>[(1110+210*x+131*z)/1536,1-((exposed?336:147)-198*y)/768]);
   }
-  const map=new T.DataTexture(pixels,size,size);
-  map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
-  map.wrapS=map.wrapT=T.RepeatWrapping;map.needsUpdate=true;
-  return new T.MeshStandardMaterial({vertexColors:true,map,bumpMap:map,bumpScale:.007,
-    metalness:0,roughnessMap:map,roughness:.89});
+  return paintedPart(parent,'hdd-plastic-panel',material,({face,band})=>{
+    // The broken edge is concave, so fan both caps out from the centre.
+    for(let i=0;i<outline.length;i++){
+      const next=(i+1)%outline.length;
+      face([[0,0,0],bottom[i],bottom[next]],0xffffff);
+      face([[0,.219,0],top[next],top[i]],0xffffff);
+    }
+    for(const [a,b] of [[bottom,lip],[lip,joint],[joint,wall],[wall,bevel],[bevel,top]])band(a,b,0xffffff);
+  },uv);
 }
 
 // Both profiles have the same sole contact height and fit the same fingers.
 // Clones share geometry and textures but have independent visibility.
-export function diskFragment(metal){
+export function diskFragment(metal,caseMaterial){
   const fragment=new T.Group();
   fragment.name='disk-bite-fragment';
   paintedPart(fragment,'hdd-circuit-shard',metal,({band,face,block})=>{
@@ -44,19 +54,7 @@ export function diskFragment(metal){
     }
     for(let i=0;i<5;i++)block(-.28+i*.119,.189,.281,.068,.022,.116,0xffcc58,.005);
   },points=>points.map(([x,y,z])=>[x+y,z+y]));
-  const panel=paintedPart(fragment,'hdd-plastic-panel',mouldedPlastic(),({block})=>{
-    const black=0x20232a,graphite=0x444850;
-    block(0,.079,0,1.11,.158,.77,black,.039);
-    block(0,.099,0,1.125,.037,.782,graphite,.009);
-    block(0,.166,0,1.057,.066,.724,0x999da3,.024);
-    // Moulded vent ribs, a recessed latch and two dark locating holes.
-    block(-.122,.197,0,.617,.016,.49,black,.008);
-    for(let i=0;i<5;i++)block(-.36+.118*i,.209,0,.057,.02,.46,0x777d85,.009);
-    block(.32,.197,0,.145,.022,.69,graphite,.01);
-    block(.32,.211,.17,.105,.016,.178,black,.006);
-    for(const z of [-.265,.265])block(.45,.2,z,.064,.012,.065,black,.006);
-  },points=>points.map(([x,y,z])=>[x+y,z-y]));
-  panel.visible=false;
+  caseFragment(fragment,caseMaterial).visible=false;
   fragment.visible=false;
   return fragment;
 }

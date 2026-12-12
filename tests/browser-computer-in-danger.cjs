@@ -431,6 +431,9 @@ const {chromium}=require('playwright');
           Object.assign(e,{clock:takenAt+.73,carrying:true,plasticFragment,hp:10,hold:0,sector:7,chipTarget:0,takenAt,stompTime:0});
           const grip=root.getObjectByName('fragment-grip');
           const model=cpu?piece:piece.getObjectByName(plasticFragment?'hdd-plastic-panel':'hdd-circuit-shard');
+          if(plasticFragment && model.material!==island.getObjectByName('hdd-case-half').material){
+            return 'fragment does not match the HDD case material';
+          }
           const correct=()=>piece.visible && (cpu || (model.visible && piece.children.filter(m=>m.visible).length===1));
           for(let i=0;i<8;i++){
             computer.tick(.05,true,false);

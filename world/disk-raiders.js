@@ -3,7 +3,7 @@ import {paintedPart} from './painted-part.js?v=2';
 
 import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js?v=2';
 import {createCipherDisplay} from './cipher-display.js?v=2';
-import {diskFragment} from './fragment-stomp.js?v=3';
+import {diskFragment} from './fragment-stomp.js?v=4';
 import {buildRootkit} from './rootkit.js?v=3';
 import {wiperWorkshop} from './wiper-press.js?v=3';
 import {cipherLampMaterial} from './cipher-lamps.js';
@@ -45,13 +45,13 @@ function virusPanelUV(points,hex,name){
   ]);
 }
 // The five rigs share brushed enamel, screen printing and the same texture uploads.
-export function diskRaiderWorkshop(reflections){
+export function diskRaiderWorkshop(reflections,caseMaterial){
   const load=file=>new T.TextureLoader().load(new URL('../assets/hdd/'+file,import.meta.url).href);
   const enamel=load('raider-enamel.webp'),labels=load('raider-markings.webp');
   enamel.wrapS=enamel.wrapT=T.RepeatWrapping;
   for(const map of [enamel,labels]){map.colorSpace=T.SRGBColorSpace;map.anisotropy=4}
   const metal=new T.MeshStandardMaterial({vertexColors:true,map:enamel,bumpMap:enamel,bumpScale:.012,roughness:.46,metalness:.28});
-  const fragment=diskFragment(metal);
+  const fragment=diskFragment(metal,caseMaterial);
   const lacquer=load('virus-panel-enamel.webp'),grain=load('virus-panel-finish.webp');
   lacquer.colorSpace=T.SRGBColorSpace;
   for(const map of [lacquer,grain]){map.anisotropy=4}

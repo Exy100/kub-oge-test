@@ -11,9 +11,9 @@ import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 import {createCoolerSound} from '../audio/cooler-sound.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=26';
-import {createStomp,showDiskFragment} from '../world/fragment-stomp.js?v=3';
-import {boardCreatures} from '../world/board-creatures.js?v=29';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=27';
+import {createStomp,showDiskFragment} from '../world/fragment-stomp.js?v=4';
+import {boardCreatures} from '../world/board-creatures.js?v=30';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=6';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -57,7 +57,8 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
   function pauseAudio(){gpuSound.pause();cpuSound.pause();guardianSound.pause();crack.pause();snap.pause();for(const audio of attackAudio)audio.pause()}
   const snailFinish=minerFinish();
   const crab=makeAntivirusGuardian(island);
-  const art=buildDangerBoard({island,box,center:cx}),creature=boardCreatures(island,snailFinish,crab.reflections);
+  const art=buildDangerBoard({island,box,center:cx});
+  const creature=boardCreatures(island,snailFinish,crab.reflections,art.drive.caseMaterial);
   const cpuFanPosition=art.cpuRotor.getWorldPosition(new T.Vector3());
   const actors=threats.map(([id,,,color])=>{
     const actor=creature(enemyKind(id),color,eatsCpu(id)?art.cpuTiles[0]:null,bitesDisk(id));
