@@ -5,9 +5,9 @@ import {inspectBoard} from '../quests/board-diagnostics.js';
 
 test('console follows the carrier to its home station and flags a GPU still at risk',()=>{
   const s=createBoardState(),e=s.enemies.find(e=>e.id==='logger');
-  e.carrying=true;e.sector=2;e.clock=24;e.chewUntil=30;s.sectors--;
+  e.carrying=true;e.sector=2;e.clock=24;e.takenAt=20;e.stompTime=0;s.sectors--;
   let view=inspectBoard(s);
-  assert.equal(view.priority.node.id,'keys');assert.match(view.reason,/6 с/);
+  assert.equal(view.priority.node.id,'keys');assert.match(view.reason,/уносит фрагмент HDD.*14 с/);
   assert.match(view.reports.find(r=>r.node.id==='disk').note,/Кейлогер/);
   s.temperature=119;assert.equal(inspectBoard(s).priority.node.id,'gpu');
   s.broken=true;assert.equal(inspectBoard(s).priority.node.id,'keys');
@@ -25,7 +25,7 @@ test('console distinguishes a partial trace, pending control question and succes
 test('a stolen CPU tile stays recoverable while the thief stamps and the clock pauses',()=>{
   const s=createBoardState(),e=s.enemies.find(enemy=>enemy.id==='cpu-cutter');
   for(const other of s.enemies)if(other!==e)other.hp=0;
-  Object.assign(e,{clock:11.4,carrying:true,chipTarget:0,hold:2});
+  Object.assign(e,{clock:10.5,takenAt:6,stompTime:9.8,carrying:true,chipTarget:0,hold:2});
   s.lostChips=[0];s.cpuChips=7;
   const before=inspectBoard(s);
   assert.equal(before.priority.node.id,'cpu');

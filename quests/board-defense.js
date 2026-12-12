@@ -39,7 +39,7 @@ export const threats=[
   ['virus-north','Вирус · север','disk',0x6aca62],['locker-north','Замок загрузки · север','disk',0x4a83ba],
 ];
 export const enemyKind=id=>id.replace(/-north$/,'');
-export const DISK_RECOVERY_SECONDS=10;
+export const STOMP_SECONDS=10, LOWER_SECONDS=.4;
 const diskBites={
   virus:{period:18,at:3,sector:8},wiper:{period:18,at:3,sector:9},cipher:{period:18,at:3,sector:10},
   'virus-north':{period:18,at:3,sector:3},
@@ -54,16 +54,16 @@ const cpuRoutes={
   'cpu-borer':{x:-1,z:11,nx:0,nz:1,first:3,clock:5.5},
 };
 export const eatsCpu=id=>Object.hasOwn(cpuRoutes,id);
-// Times are measured on each thief's clock, so a Script pauses the entire action.
-// Keep chewUntil as the saved deadline for boards created before the stomp animation.
-export const CPU_DROP=10.5;
-export function fragmentAge(e){
-  if(!e.carrying)return null;
-  return eatsCpu(e.id)?e.clock%18-6:DISK_RECOVERY_SECONDS-(e.chewUntil-e.clock);
-}
+const CPU_DROP=10.5;
 export function dropAge(id){
   if(eatsCpu(id))return CPU_DROP-6;
   return id==='rootkit'?1.5:7;
+}
+export function fragmentAge(e){
+  return e.carrying?e.clock-e.takenAt+e.stompTime:null;
+}
+export function secondsToDestruction(e){
+  return dropAge(e.id)+LOWER_SECONDS+STOMP_SECONDS-fragmentAge(e);
 }
 export const pushesPlayer=id=>enemyKind(id)==='locker' || id==='cpu-guard';
 function spawnEnemy(id,i,hp=10){
@@ -100,10 +100,13 @@ export function restoreBoardParts(s){
     s.sectors=DRIVE_CAPACITY-s.lostSectors.length;
   }
   for(const e of s.enemies){
-    if(bitesDisk(e.id) && e.carrying && e.chewUntil==null){
-      const {period,at}=diskBites[e.id];
-      const lastBite=at+Math.floor((e.clock-at)/period)*period;
-      e.chewUntil=lastBite+DISK_RECOVERY_SECONDS;
+    // Older saves timed the whole theft from the bite. Restore the same
+    // carried piece and move a thief already stamping back to its drop site.
+    if(e.carrying && e.takenAt==null){
+      const {period,at}=diskBites[e.id]??{period:18,at:6};
+      const bite=e.chewUntil!=null?e.chewUntil-10:at+Math.floor((e.clock-at)/period)*period;
+      takeFragment(e,bite);
+      delete e.chewUntil;
     }
   }
   s.lostChips??=Array.from({length:8-s.cpuChips},(_,i)=>s.cpuChips+i);
@@ -211,20 +214,34 @@ export function nextDiskSector(s,id){
   }
 }
 function clearFragment(e){
-  e.carrying=false;e.sector=null;e.chewUntil=null;
+  e.carrying=false;e.sector=null;e.takenAt=null;e.stompTime=0;
+}
+// Keep the route clock at the drop site, including the BIOS landing pose.
+// A long frame can cross either end of the stop. Only its unused time goes
+// towards the next leg, skipping the old idle section of the patrol.
+function pauseRoute(e){
+  const arrival=e.takenAt+dropAge(e.id);
+  if(e.clock<arrival)return;
+  e.stompTime+=e.clock-arrival;
+  e.clock=arrival;
+  const remaining=LOWER_SECONDS+STOMP_SECONDS-e.stompTime;
+  if(remaining>1e-9)return;
+  const rest=eatsCpu(e.id)?12-CPU_DROP:e.id==='rootkit'?0:3;
+  e.clock+=rest+Math.max(0,-remaining);
+  clearFragment(e);
+}
+function takeFragment(e,time){
+  e.carrying=true;e.takenAt=time;e.stompTime=0;
+  pauseRoute(e);
 }
 function stepDiskBite(s,e,old,onDiskBite){
+  if(e.carrying || !s.sectors || s.fixed.includes('disk'))return;
   const {period,at}=diskBites[e.id];
   const next=at+(Math.floor((old-at)/period)+1)*period;
-  for(let time=next;time<=e.clock;time+=period){
-    if(e.carrying && time>=e.chewUntil)clearFragment(e);
-    if(!e.carrying && s.sectors && !s.fixed.includes('disk')){
-      e.sector=nextDiskSector(s,e.id);s.lostSectors.push(e.sector);s.sectors--;
-      e.carrying=true;e.chewUntil=time+DISK_RECOVERY_SECONDS;
-      onDiskBite?.(e.id);
-    }
-  }
-  if(e.carrying && e.clock>=e.chewUntil)clearFragment(e);
+  if(next>e.clock)return;
+  e.sector=nextDiskSector(s,e.id);s.lostSectors.push(e.sector);s.sectors--;
+  takeFragment(e,next);
+  onDiskBite?.(e.id);
 }
 export function returnSector(s,e){
   if(!e.carrying)return;
@@ -235,9 +252,8 @@ export function returnSector(s,e){
   else{
     const index=s.lostSectors.indexOf(e.sector);
     if(index>=0){s.lostSectors.splice(index,1);s.sectors++}
-    clearFragment(e);
   }
-  e.carrying=false;
+  clearFragment(e);
 }
 function advanceEnemies(s,dt,onDiskBite){
   for(const e of s.enemies){
@@ -245,6 +261,7 @@ function advanceEnemies(s,dt,onDiskBite){
     const active=Math.max(0,dt-e.hold);
     e.hold=Math.max(0,e.hold-dt);
     const old=e.clock;e.clock+=active;
+    if(e.carrying)pauseRoute(e);
     if(eatsCpu(e.id)){
       if(e.chipTarget===undefined || Math.floor(old/18)<Math.floor(e.clock/18)){
         const first=cpuRoutes[e.id].first;
@@ -256,9 +273,9 @@ function advanceEnemies(s,dt,onDiskBite){
         }
       }
       if(Math.floor((old-6)/18)<Math.floor((e.clock-6)/18) && e.chipTarget!=null && !s.fixed.includes('cpu') && !s.lostChips.includes(e.chipTarget)){
-        s.lostChips.push(e.chipTarget);s.cpuChips=8-s.lostChips.length;e.carrying=true;
+        s.lostChips.push(e.chipTarget);s.cpuChips=8-s.lostChips.length;
+        takeFragment(e,6+18*Math.floor((e.clock-6)/18));
       }
-      if(Math.floor((old-12)/18)<Math.floor((e.clock-12)/18))e.carrying=false;
     }
     if(e.id==='miner' && !s.broken){
       s.temperature=Math.min(120,s.temperature+active*71/1020);

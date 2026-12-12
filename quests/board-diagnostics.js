@@ -1,4 +1,4 @@
-import {nodes,threats,bitesDisk,eatsCpu,fragmentAge,dropAge,DISK_RECOVERY_SECONDS} from './board-defense.js?v=23';
+import {nodes,threats,bitesDisk,eatsCpu,fragmentAge,dropAge,LOWER_SECONDS,secondsToDestruction} from './board-defense.js?v=24';
 import {serviceTasks} from './board-service-tasks.js?v=2';
 import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 
@@ -9,7 +9,7 @@ export function inspectBoard(state){
     return enemy?.hp>0?[{enemy,name,station}]:[];
   });
   const carriers=active.filter(({enemy})=>enemy.carrying && (bitesDisk(enemy.id)||eatsCpu(enemy.id)))
-    .map(entry=>({...entry,seconds:(eatsCpu(entry.enemy.id)?6:DISK_RECOVERY_SECONDS)-fragmentAge(entry.enemy)}));
+    .map(entry=>({...entry,seconds:secondsToDestruction(entry.enemy)}));
   const readings={
     disk:state.sectors+'/'+DRIVE_CAPACITY+' секторов',
     cpu:state.cpuChips+'/8 блоков ядер',
@@ -34,7 +34,7 @@ export function inspectBoard(state){
   }else if(carrier){
     priority=reports.find(r=>r.node.id===carrier.station);
     const e=carrier.enemy,detail=eatsCpu(e.id)?'блок CPU':'фрагмент HDD';
-    const action=fragmentAge(e)<dropAge(e.id)?' уносит ':' разбивает ';
+    const action=fragmentAge(e)<dropAge(e.id)+LOWER_SECONDS?' уносит ':' разбивает ';
     reason=carrier.name+action+detail+'. На перехват осталось '+Math.ceil(carrier.seconds)+' с.';
   }else{
     priority=reports.find(r=>r.node.id==='disk' && !r.fixed && state.sectors && r.enemies.length)

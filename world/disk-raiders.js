@@ -3,8 +3,8 @@ import {paintedPart} from './painted-part.js?v=2';
 
 import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js?v=2';
 import {createCipherDisplay} from './cipher-display.js?v=2';
-import {diskFragment} from './fragment-stomp.js';
-import {buildRootkit} from './rootkit.js?v=2';
+import {diskFragment} from './fragment-stomp.js?v=2';
+import {buildRootkit} from './rootkit.js?v=3';
 import {wiperWorkshop} from './wiper-press.js?v=3';
 import {cipherLampMaterial} from './cipher-lamps.js';
 import {cipherPaint,cipherArmor,cipherLock,cipherPalm,cipherFinger} from './cipher-shell.js?v=2';
@@ -115,7 +115,12 @@ export function diskRaiderWorkshop(reflections){
     let scanner,copyCard;
     const lamps=[];
     const parcel=diskFragment(body,metal);
-    if(id==='rootkit')return {parcel,...buildRootkit(body,metal,reflections,pivot,plate)};
+    if(id==='rootkit'){
+      const rig=buildRootkit(body,metal,reflections,pivot,plate);
+      const carryGrip=pivot(rig.knuckles.parent,'fragment-grip',0,-.515,.16);
+      carryGrip.rotation.x=Math.PI/2;
+      return {parcel,carryGrip,...rig};
+    }
     const {armor,edge,visor}=styles[id],crab=id==='cipher',key=id==='logger';
     const torso=pivot(body,'raider-chassis',0,crab?.56:.69,0);
     part(torso,'raider-armor',kit=>{
@@ -312,8 +317,13 @@ export function diskRaiderWorkshop(reflections){
       }
     }
     const chipGrip=crab?pivot(torso,'cipher-chip-grip',0,.11,1.05):null;
-    function pose(stride,walking,time,age,reduced,strike=null,diskReady=true){
-      for(const lamp of lamps)lamp.uniforms.time.value=reduced?0:time;
+    // The bottom of the fragment rests on the palm, card or pincer tips.
+    const carryGrip=crab?pivot(torso,'fragment-grip',0,.053,1.16):
+      wiper?pivot(crossheads[1],'fragment-grip',0,-.56,.157):
+      pivot(arms[1],'fragment-grip',.025,-.49,virus?.34:.225);
+    if(!crab)carryGrip.rotation.x=wiper?1.21:1.32;
+    function pose({stride,walking,time,age,reduced,strike,diskReady,grasp,lampTime}){
+      for(const lamp of lamps)lamp.uniforms.time.value=reduced?0:lampTime;
       const carrying=age!=null;
       const prep=!reduced && !carrying && (((crab || wiper) && diskReady) || virus) && time%18<3?T.MathUtils.smoothstep(time%18,2.25,2.96):0;
       const dip=carrying && !reduced?Math.max(0,1-age/.42):prep;
@@ -338,7 +348,10 @@ export function diskRaiderWorkshop(reflections){
           arms[i].rotation.y=-side*(.83*hook+.28*pull);
           arms[i].rotation.x+=.38*hook-.42*pull;
           arms[i].position.z=.15+.24*hook;
+          arms[i].rotation.y=T.MathUtils.lerp(arms[i].rotation.y,-side*.38,grasp);
+          arms[i].rotation.x*=1-grasp;
         }
+        for(const {finger,sign} of pincers)finger.rotation.z+=sign*.115*grasp;
         if(strike){
           const {age:t,side}=strike,arm=arms[side>0?1:0];
           const lift=ease(t,0,.32)*(1-ease(t,.43,CLAW_CONTACT));
@@ -379,6 +392,11 @@ export function diskRaiderWorkshop(reflections){
           copyCard.scale.setScalar(Math.min(1,u*6,(1-u)*6));
         }
       }
+      if(!crab){
+        const arm=arms[1];
+        arm.rotation.x=T.MathUtils.lerp(arm.rotation.x,(wiper?-.98:-1.09)+.052*step,grasp);
+        arm.rotation.z=T.MathUtils.lerp(key?0:arm.rotation.z,.045,grasp);
+      }
       for(const {foot,side,row,knee} of legs){
         const swing=walking?Math.sin(stride+(side>0?Math.PI:0)+row*Math.PI):0;
         foot.rotation.x=swing*(crab?.39:.57);
@@ -402,6 +420,6 @@ export function diskRaiderWorkshop(reflections){
       g.addGroup(0,plates.length,0);g.addGroup(plates.length,hardware.length,1);
       piece.material=[cipherFinish,metal];
     });
-    return {parcel,pose,scanner,chipGrip,scraperTip};
+    return {parcel,pose,scanner,chipGrip,scraperTip,carryGrip};
   };
 }

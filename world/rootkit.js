@@ -112,7 +112,7 @@ export function buildRootkit(body,metal,reflections,pivot,plate){
     });
     sides.push({side,half,temple,cloak,tail,socket,arm,leg,knee});
   }
-  function pose(stride,walking,time,age,reduced,strike,diskReady,stroke=0){
+  function pose({time,age,reduced,diskReady,stroke,grasp}){
     const phase=time%10;
     const unfold=(from,to)=>smoothstep(phase,3+from,3+to)-smoothstep(phase,9-to,9-from);
     const lift=unfold(0,1.13),open=unfold(.26,1.5),spread=unfold(.48,1.5);
@@ -146,6 +146,10 @@ export function buildRootkit(body,metal,reflections,pivot,plate){
       const swing=-.025-open*(.73-.37*side)+.17*step*side;
       const aim=lerp(swing,-Math.PI/2-torso.rotation.x,jab);
       arm.rotation.set(aim,0,side*(.10+.53*spread)*(1-jab),'ZXY');
+      if(side===-1){
+        arm.rotation.x=lerp(arm.rotation.x,-1.33-torso.rotation.x,grasp);
+        arm.rotation.z*=1-grasp;
+      }
       leg.position.set(side*(.48-.23*lift),hipHeight,.277*(1-lift));
       leg.rotation.x=-fold+side*.55*step;
       knee.rotation.x=fold+Math.max(0,-side*step)*.64;

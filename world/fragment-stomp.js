@@ -1,8 +1,9 @@
 import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js?v=2';
-import {dropAge,eatsCpu} from '../quests/board-defense.js?v=23';
+import {dropAge,eatsCpu,LOWER_SECONDS,STOMP_SECONDS} from '../quests/board-defense.js?v=24';
 
-const {smoothstep,lerp}=T.MathUtils;
+const {smoothstep}=T.MathUtils;
+const fingers=new T.MeshStandardMaterial({vertexColors:true,metalness:.42,roughness:.44});
 const hot=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
 
 // The same circuit shard is visible from the break through the last stomp.
@@ -30,6 +31,18 @@ export function diskFragment(body,metal){
 export function createStomp(actor,id){
   const {root,body,parcel}=actor;
   const cpu=eatsCpu(id),crab=id==='cipher',bios=id==='rootkit';
+  // Two curled fingertips support the leading edge. They fold back into
+  // the palm as the hand opens. The Cipher already has articulated pincers.
+  const support=crab?null:paintedPart(actor.carryGrip,'fragment-fingers',fingers,({block})=>{
+    const silver=bios?0xbcc4cc:0x8b9ca2;
+    for(const side of [-1,1]){
+      const z=cpu?.335:side<0?.245:.232;
+      const x=side*.087;
+      block(x,-.042,z/2,.108,.092,z+.07,0x323942,.014);
+      block(x,.023,z,.103,.158,.079,silver,.015);
+      block(x,.081,z-.01,.086,.055,.089,0x46515f,.01);
+    }
+  });
   const leg=cpu?actor.legs[0]:body.getObjectsByProperty('name','raider-leg').at(-1);
   const foot=leg.getObjectByName('rootkit-knee')??leg.getObjectByName('wiper-knee')??leg;
   const lift=new T.Group();lift.name='stamping-leg';
@@ -61,45 +74,43 @@ export function createStomp(actor,id){
     new T.MeshStandardMaterial({color:0x30323d,metalness:.43,roughness:.38}));
   link.name='stomp-joint';link.visible=false;body.add(link);
   const hip=new T.Vector3(),axis=new T.Vector3(),upAxis=new T.Vector3(0,1,0),hinge=new T.Vector3(1,0,0);
-  const times=cpu?[.57,.96,1.37]:bios?[.88,3.48,6.68]:[.84,1.71,2.84];
+  const times=[.65,1.66,2.58,3.77,4.65,5.68,6.77,7.65,8.63,STOMP_SECONDS-.13];
+  const flat=new T.Quaternion();
   const sole=new T.Box3(),local=new T.Matrix4(),bounds=new T.Box3(),matrix=new T.Matrix4();
   const point=new T.Vector3(),flattened=new T.Vector3();
-  function stomp(age,reduced){
+  function stomp(age,reduced,grasp=0){
+    if(support){
+      support.visible=grasp>0;
+      support.scale.set(1,grasp,grasp);
+    }
     lift.position.set(0,0,0);link.visible=false;
     sparks.visible=false;
     for(const split of cracks)split.visible=false;
-    const elapsed=age==null?-1:age-dropAge(id);
-    if(elapsed<0){
+    const lowering=age==null?-1:age-dropAge(id);
+    if(lowering<0){
       if(parcel.parent!==body)body.add(parcel);
       return;
     }
-    const duration=cpu?.29:.41;
-    const drop=smoothstep(elapsed,0,duration);
+    const drop=smoothstep(lowering,0,LOWER_SECONDS);
+    const elapsed=lowering-LOWER_SECONDS;
     let hits=0;
     while(hits<times.length && elapsed>=times[hits])hits++;
     const impact=hits?elapsed-times[hits-1]:Infinity;
-    const dent=reduced?hits:hits-1+smoothstep(impact,0,.055);
+    const dent=3*(reduced?hits:hits-1+smoothstep(impact,0,.055))/times.length;
     const size=(cpu?.61:.79)-.024*dent;
     const height=(cpu?.48:.84)*(1-.20*dent);
     const thickness=height*(cpu?.356:.219);
-    const finish=bios?8.5:cpu?1.5:3;
-    const fade=1-smoothstep(elapsed,finish-.13,finish);
-    const grounded=elapsed>=duration;
+    const fade=1-smoothstep(elapsed,STOMP_SECONDS-.08,STOMP_SECONDS);
+    const grounded=elapsed>=0;
     if(grounded && parcel.parent!==root)root.add(parcel);
     point.copy(pad);
     if(cpu)point.y=-.01*height*fade;
-    if(bios && elapsed>=7){
-      // A fractured shard keeps glowing on the BIOS while its owner launches again.
-      point.add(actor.chipHome);
-      root.worldToLocal(point);
-    }
     parcel.position.lerp(point,drop);
     if(!reduced)parcel.position.y+=Math.sin(Math.PI*drop)*.14;
     parcel.scale.lerp(flattened.set(size,height,size),drop).multiplyScalar(fade);
-    parcel.rotation.z*=1-drop;
+    parcel.quaternion.slerp(flat,drop);
     if(!grounded)return;
-    if(bios && elapsed>=7)parcel.rotation.y=-root.rotation.y;
-    for(let i=0;i<hits;i++){
+    for(let i=0;i<Math.ceil(hits*cracks.length/times.length);i++){
       const split=cracks[i];
       split.visible=true;split.position.copy(point);split.position.y+=height*(cpu?.366:.219)*fade+.009;
       split.scale.setScalar(fade);split.rotation.y=i*2.13+.32+parcel.rotation.y;
