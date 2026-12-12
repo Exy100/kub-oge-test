@@ -1,10 +1,10 @@
 import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js?v=2';
 
-import {DISK_CHEW_SECONDS} from '../quests/board-defense.js?v=16';
 import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js?v=2';
 import {createCipherDisplay} from './cipher-display.js?v=2';
-import {buildRootkit} from './rootkit.js';
+import {diskFragment} from './fragment-stomp.js';
+import {buildRootkit} from './rootkit.js?v=2';
 import {wiperWorkshop} from './wiper-press.js?v=3';
 import {cipherLampMaterial} from './cipher-lamps.js';
 import {cipherPaint,cipherArmor,cipherLock,cipherPalm,cipherFinger} from './cipher-shell.js?v=2';
@@ -108,18 +108,13 @@ export function diskRaiderWorkshop(reflections){
     const virus=id==='virus',wiper=id==='wiper',arms=[],legs=[],pincers=[],crossheads=[];
     let scraperTip;
     function part(parent,name,paint){
-      if(wiper && name!=='disk-bite-fragment')return press.part(parent,name,paint);
+      if(wiper)return press.part(parent,name,paint);
       if(!virus)return standardPart(parent,name,paint);
       return paintedPart(parent,name,virusFinish,paint,(points,hex)=>virusPanelUV(points,hex,name));
     }
     let scanner,copyCard;
     const lamps=[];
-    const parcel=part(body,'disk-bite-fragment',kit=>{
-      plate(kit,[[-.49,-.26],[-.16,-.48],[.43,-.29],[.50,.17],[.25,.42],[-.04,.30],[-.21,.48],[-.45,.22]],-.31,.29,0x82999f,nickel);
-      for(let j=0;j<3;j++)kit.block(-.05+j*.10,-.06,.30,.032,.43,.02,ivory,.008,-.24);
-    });
-    parcel.visible=false;
-
+    const parcel=diskFragment(body,metal);
     if(id==='rootkit')return {parcel,...buildRootkit(body,metal,reflections,pivot,plate)};
     const {armor,edge,visor}=styles[id],crab=id==='cipher',key=id==='logger';
     const torso=pivot(body,'raider-chassis',0,crab?.56:.69,0);
@@ -317,32 +312,25 @@ export function diskRaiderWorkshop(reflections){
       }
     }
     const chipGrip=crab?pivot(torso,'cipher-chip-grip',0,.11,1.05):null;
-    const jaw=pivot(head,'disk-chewing-jaw',0,wiper?-.112:-.16,crab?.30:wiper?.184:.34);
-    part(jaw,'raider-bite-plate',({block})=>{
-      block(0,-.03,.12,.43,.13,.31,iron,.035);
-      for(let j=-1;j<=1;j++)block(j*.135,.055,.23,.075,.105,.11,ivory,.02);
-    });
-    jaw.visible=false;
     function pose(stride,walking,time,age,reduced,strike=null,diskReady=true){
       for(const lamp of lamps)lamp.uniforms.time.value=reduced?0:time;
-      const chewing=age!=null,beat=reduced || !chewing?0:(1-Math.cos(age*(crab?10:id==='wiper'?14:12)))*.5;
-      const prep=!reduced && !chewing && (((crab || wiper) && diskReady) || virus) && time%18<3?T.MathUtils.smoothstep(time%18,2.25,2.96):0;
-      const dip=chewing && !reduced?Math.max(0,1-age/.42):prep;
+      const carrying=age!=null;
+      const prep=!reduced && !carrying && (((crab || wiper) && diskReady) || virus) && time%18<3?T.MathUtils.smoothstep(time%18,2.25,2.96):0;
+      const dip=carrying && !reduced?Math.max(0,1-age/.42):prep;
       const step=walking?Math.sin(stride):0;
       torso.position.y=(crab?.56:wiper?1.24:.69)+.045*Math.abs(step)-.065*dip;
-      torso.rotation.set(.20*dip+.035*beat,0,step*(crab?.045:.055));
-      head.rotation.x=.17*dip-.095*beat;
-      if(key)head.position.y=.60-.065*beat;
-      for(const {finger,sign} of pincers)finger.rotation.z=sign*(.40*dip+.19*beat);
-      for(let i=0;i<2;i++)arms[i].rotation.x=(i?1:-1)*step*.32-.40*dip-(chewing?.19+.14*beat:0);
+      torso.rotation.set(.20*dip,0,step*(crab?.045:.055));
+      head.rotation.x=.17*dip;
+      for(const {finger,sign} of pincers)finger.rotation.z=sign*(.40*dip);
+      for(let i=0;i<2;i++)arms[i].rotation.x=(i?1:-1)*step*.32-.40*dip-(carrying?.19:0);
       if(crab){
         const ease=T.MathUtils.smoothstep;
         const focus=strike?(reduced?1:ease(strike.age,0,.32)*(1-ease(strike.age,CLAW_CONTACT,CLAW_RECOVERY))):0;
-        const smile=chewing?(reduced?1:ease(age,.30,.65)*(1-ease(age,DISK_CHEW_SECONDS-.32,DISK_CHEW_SECONDS))*(.85+.15*beat)):0;
+        const smile=carrying?ease(age,.30,.65):0;
         setEyes(focus,smile);
         // Brace, hook both claws into the rim, then pull the loose sector up.
-        const hook=reduced?0:chewing?1-ease(age,.10,.44):prep;
-        const pull=reduced || !chewing?0:ease(age,0,.18)*(1-ease(age,.24,.61));
+        const hook=reduced?0:carrying?1-ease(age,.10,.44):prep;
+        const pull=reduced || !carrying?0:ease(age,0,.18)*(1-ease(age,.24,.61));
         torso.position.z=.33*hook-.19*pull;
         torso.rotation.x+=.15*hook-.24*pull;
         for(let i=0;i<2;i++){
@@ -371,7 +359,7 @@ export function diskRaiderWorkshop(reflections){
       }
       if(wiper){
         const phase=time%18,ease=T.MathUtils.smoothstep;
-        const extend=reduced?0:chewing?1-ease(age,.08,.49):diskReady && phase<3?ease(phase,2.56,2.99):0;
+        const extend=reduced?0:carrying?1-ease(age,.08,.49):diskReady && phase<3?ease(phase,2.56,2.99):0;
         arms[0].rotation.x-=.17+.55*dip+.40*extend;
         arms[0].rotation.z=-.15*(1-extend);
         arms[1].rotation.z=.15;
@@ -384,7 +372,7 @@ export function diskRaiderWorkshop(reflections){
         arms[0].rotation.x=-.14-step*.18-.12*dip;
         arms[1].rotation.z=.12+.22*dip;
         scanner.arm.quaternion.identity();
-        copyCard.visible=!reduced && chewing && age>.62 && age<1.92;
+        copyCard.visible=!reduced && carrying && age>.62 && age<1.92;
         if(copyCard.visible){
           const u=(age-.62)/1.30;
           copyCard.position.set(.23+.29*u,-.23+.22*u,.31);
@@ -397,7 +385,6 @@ export function diskRaiderWorkshop(reflections){
         foot.position.y=(crab?.47:wiper?.855:.42)+.08*Math.max(0,swing);
         if(knee)knee.rotation.x=.32*Math.max(0,-swing);
       }
-      jaw.rotation.x=.14+.50*beat;
     }
     if(crab)body.traverse(piece=>{
       if(piece.material!==metal || piece===parcel)return;
@@ -415,6 +402,6 @@ export function diskRaiderWorkshop(reflections){
       g.addGroup(0,plates.length,0);g.addGroup(plates.length,hardware.length,1);
       piece.material=[cipherFinish,metal];
     });
-    return {jaw,parcel,pose,scanner,chipGrip,scraperTip};
+    return {parcel,pose,scanner,chipGrip,scraperTip};
   };
 }

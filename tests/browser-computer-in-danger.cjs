@@ -155,7 +155,7 @@ const {chromium}=require('playwright');
           this.at(0,35);
           const actors=stage.board.enemies.filter(e=>e.id.startsWith('cpu-') && e.id!=='cpu-guard').map(e=>{
             const root=island.getObjectByName('board-'+e.id);
-            const legs=root.children[0].children.filter(obj=>obj.isGroup && obj.children.length===2);
+            const legs=root.getObjectsByProperty('name','cpu-leg');
             return {e,root,legs,previous:root.position.clone(),walks:false,bites:false};
           });
           let slides=0;
@@ -299,7 +299,7 @@ const {chromium}=require('playwright');
           const legs=roots.map(root=>root.getObjectsByProperty('name','raider-leg'));
           const pose=()=>roots.map((root,i)=>[
             ...legs[i].map(foot=>foot.rotation.x),root.getObjectByName('raider-head').rotation.x,
-            root.getObjectByName('disk-chewing-jaw').rotation.x,root.getObjectByName('raider-grip').rotation.x
+            root.getObjectByName('raider-grip').rotation.x
           ]);
           enemies.forEach((e,i)=>{e.hp=10;e.hold=0;e.clock=i===3?5.45:5;e.carrying=true;e.chewUntil=e.clock+9});
           computer.tick(.03,true,false);
@@ -339,8 +339,8 @@ const {chromium}=require('playwright');
           enemies.forEach(e=>e.hold=1);computer.tick(.25,true,false);const held=pose();
           computer.tick(.1,true,true);const reduced=pose();
           return {ready,lamps:lit && optics.every(u=>u.time.value===0),legs:legs.map(group=>group.length),held:JSON.stringify(held)===JSON.stringify(walked),
-            walk:started.every((row,i)=>row[0]!==walked[i][0]),chew:started.every((row,i)=>row.at(-2)!==walked[i].at(-2)),
-            reduced:legs.every(group=>group.every(foot=>foot.rotation.x===0)) && reduced.every(row=>row.at(-2)===.14)};
+            walk:started.every((row,i)=>row[0]!==walked[i][0]),
+            reduced:legs.every(group=>group.every(foot=>foot.rotation.x===0)) };
         },
         hddRoute(id,damage,approach){
           const state=stage.board,e=state.enemies.find(e=>e.id===id);
@@ -418,7 +418,34 @@ const {chromium}=require('playwright');
           }
           return gap;
         },
-        mealFrames(){
+        stompCheck(id){
+          const state=stage.board,e=state.enemies.find(enemy=>enemy.id===id);
+          const root=island.getObjectByName('board-'+id),cpu=id.startsWith('cpu');
+          const piece=root.getObjectByName(cpu?'cpu-stolen-tile':'disk-bite-fragment');
+          const foot=root.getObjectByName('stamping-leg'),sparks=root.getObjectByName('fragment-sparks');
+          const impact=cpu?11.46:id==='rootkit'?10.98:id==='logger'?28.71:11.71;
+          for(const enemy of state.enemies)enemy.hp=0;
+          state.crabTime=-100;state.crabReach=null;
+          player.position.set(stage.center,0,38);
+          Object.assign(e,{clock:impact-.13,carrying:true,hp:10,hold:0,sector:7,chipTarget:0,
+            chewUntil:id==='rootkit'?16:id==='logger'?30:13});
+          const sample=dt=>{
+            computer.tick(dt,true,false);root.updateWorldMatrix(true,true);
+            return new THREE.Box3().setFromObject(piece,true);
+          };
+          const before=sample(.02),raised=new THREE.Box3().setFromObject(foot,true).min.y;
+          e.hold=.5;
+          const paused=sample(.4).equals(before) && raised===new THREE.Box3().setFromObject(foot,true).min.y;
+          e.hold=0;
+          const after=sample(.17),sole=new THREE.Box3().setFromObject(foot,true);
+          const cracked=root.getObjectsByProperty('name','fragment-crack').filter(c=>c.visible).length;
+          return {paused,raised:raised>sole.min.y+.06,cracked,sparks:sparks.visible,
+            fixed:Math.abs(after.min.y-root.position.y)<.001 &&
+              before.getCenter(new THREE.Vector3()).setY(0).distanceTo(after.getCenter(new THREE.Vector3()).setY(0))<.015,
+            contact:Math.abs(sole.min.y-after.max.y)<.01 && sole.max.x>after.min.x && sole.min.x<after.max.x &&
+              sole.max.z>after.min.z && sole.min.z<after.max.z};
+        },
+        theftFrames(){
           this.at(-34,22);window.cracks=0;
           const bites={virus:3,wiper:3,cipher:3,rootkit:6,logger:20};
           const enemies=stage.board.enemies.filter(e=>Object.hasOwn(bites,e.id));
@@ -428,12 +455,12 @@ const {chromium}=require('playwright');
             computer.tick(dt,true,false);
             return enemies.map(e=>{
               const body=island.getObjectByName('board-'+e.id);
-              const jaw=body.getObjectByName('disk-chewing-jaw'),piece=body.getObjectByName('disk-bite-fragment');
+              const piece=body.getObjectByName('disk-bite-fragment');
               const grip=body.getObjectByName('cipher-chip-grip')??body.getObjectByName('wiper-cutting-edge')??body.getObjectByName('rootkit-knuckles');
               const gripGap=grip && grip.getWorldPosition(new THREE.Vector3()).distanceTo(piece.getWorldPosition(new THREE.Vector3()));
               const smile=body.getObjectByName('cipher-display-emitters')?.material.uniforms.expression.value.y;
               const piston=e.id==='wiper'?body.getObjectByName('wiper-crosshead').position.y:null;
-              return {id:e.id,piston,smile,jaw:jaw.visible,angle:jaw.rotation.x,fragment:piece.visible,size:piece.scale.x,sector:e.sector,cracks:window.cracks,gripGap};
+              return {id:e.id,piston,smile,fragment:piece.visible,height:piece.scale.y,sector:e.sector,cracks:window.cracks,gripGap};
             });
           };
           return [frame(.125),frame(.30),frame(9.45),frame(.25)];
@@ -724,24 +751,24 @@ const {chromium}=require('playwright');
     assert.equal(await page.evaluate(()=>boardTest.guardShove(5)),null);
     const shove=await page.evaluate(()=>boardTest.guardShove(2));
     assert.ok(shove && shove.vz>0 && Math.abs(shove.vx)<.001);
-    const [start,bite,last,swallowed]=await page.evaluate(()=>boardTest.mealFrames());
-    assert.deepEqual([start,bite,last,swallowed].map(frame=>frame[0].cracks),[1,1,1,2]);
+    const [start,bite,last,destroyed]=await page.evaluate(()=>boardTest.theftFrames());
+    assert.deepEqual([start,bite,last,destroyed].map(frame=>frame[0].cracks),[1,1,1,2]);
     await page.waitForFunction(()=>window.crackClip?.duration===1 && window.crackClip.currentTime>0,null,{polling:50});
     assert.equal(start.length,5);
     assert.ok(last.find(e=>e.id==='cipher').smile>.1);
-    assert.equal(swallowed.find(e=>e.id==='cipher').smile,0);
+    assert.equal(destroyed.find(e=>e.id==='cipher').smile,0);
     assert.ok(start.find(e=>e.id==='cipher').gripGap>1,'the fragment breaks off the platter first');
     assert.ok(bite.find(e=>e.id==='cipher').gripGap<.001,'the fragment reaches the claws at the rim');
-    assert.ok(last.find(e=>e.id==='cipher').gripGap>.1,'the loose sector travels from the claws to the jaw');
+    assert.ok(last.find(e=>e.id==='cipher').gripGap>.1,'the loose sector leaves the claws');
     assert.ok(bite.find(e=>e.id==='rootkit').gripGap<.001,'Rootkit catches the fragment with the striking hand');
     const pressFrames=[start,bite,last].map(f=>f.find(e=>e.id==='wiper'));
     assert.ok(pressFrames[0].piston<pressFrames[1].piston && pressFrames[2].piston-pressFrames[0].piston>.25,JSON.stringify(pressFrames));
     assert.ok(pressFrames[1].gripGap<.001,'the Wiper catches its sector at the scraper teeth');
     start.forEach((a,i)=>{
-      assert.ok(a.jaw && a.fragment && last[i].fragment,a.id);
-      assert.ok(bite[i].angle>a.angle && last[i].size<a.size,a.id);
-      if(a.id==='rootkit')assert.notEqual(swallowed[i].sector,a.sector);
-      else assert.ok(!swallowed[i].jaw && !swallowed[i].fragment,a.id);
+      assert.ok(a.fragment && last[i].fragment,a.id);
+      assert.ok(last[i].height<a.height,a.id);
+      if(a.id==='rootkit')assert.notEqual(destroyed[i].sector,a.sector);
+      else assert.ok(!destroyed[i].fragment,a.id);
     });
     const frame=(dt,reduced=false)=>page.evaluate(([dt,reduced])=>boardTest.wormFrame(dt,reduced),[dt,reduced]);
     const current=await frame(0);
@@ -764,7 +791,7 @@ const {chromium}=require('playwright');
     assert.equal((await cooling(false,false)).angle,running.angle);
     assert.notEqual((await cooling(true,false)).angle,running.angle);
     assert.deepEqual(await page.evaluate(()=>boardTest.raiderMotion()),
-      {ready:true,lamps:true,legs:[2,2,6,2,2],held:true,walk:true,chew:true,reduced:true});
+      {ready:true,lamps:true,legs:[2,2,6,2,2],held:true,walk:true,reduced:true});
     const {photo,...scan}=await page.evaluate(()=>boardTest.virusScan());
     assert.deepEqual(scan,{warned:true,attached:true,shots:1,hp:9,flat:true});
     await page.waitForFunction(()=>window.scanClip?.currentTime>0 && Math.abs(scanClip.duration-.18)<.001,null,{polling:40});
@@ -796,6 +823,10 @@ const {chromium}=require('playwright');
       ['wiper',0,false],['wiper',50,true],['rootkit',0,false],['rootkit',50,true],['rootkit',71,false]
     ]){
       assert.equal(await page.evaluate(args=>boardTest.hddRoute(...args),scenario),null);
+    }
+    for(const id of ['virus','virus-north','wiper','cipher','rootkit','logger','cpu-virus','cpu-cutter','cpu-borer']){
+      assert.deepEqual(await page.evaluate(id=>boardTest.stompCheck(id),id),
+        {paused:true,raised:true,cracked:2,sparks:true,fixed:true,contact:true},id);
     }
     await page.reload();await page.locator('#play').click();await page.evaluate(()=>boardTest.go());
     assert.equal(await page.evaluate(()=>boardTest.collisionRoutes()),null);
