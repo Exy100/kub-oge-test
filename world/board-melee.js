@@ -13,6 +13,8 @@ export function createBoardMelee(){
   let start=null,contact=false,swung=false,ready=0;
   return {
     cancel(){start=null},
+    // Normalised attack time, with contact at 1 and no attack at -1.
+    progress(time){return start===null?-1:(time-start)/WINDUP},
     step(time,near,canAdvance,hit,swing){
       if(!near){start=null;return 0}
       if(start===null){
