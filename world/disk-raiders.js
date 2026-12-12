@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.js';
-import {poseLogger} from './logger-catch.js';
+import {keycap} from './logger-keycap.js';
+import {poseLogger} from './logger-catch.js?v=2';
 import {paintedPart} from './painted-part.js?v=2';
 
 import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js?v=2';
@@ -70,7 +71,6 @@ export function diskRaiderWorkshop(reflections,caseMaterial){
   const cipherFinish=new T.MeshPhysicalMaterial({vertexColors:true,map:enamelCipher,
     roughnessMap:finishCipher,roughness:.71,bumpMap:finishCipher,bumpScale:.00085,
     metalness:.72,anisotropy:.48,envMap:reflections,envMapIntensity:1.08});
-  const amber=new T.MeshStandardMaterial({color:0xe9a853,roughness:.16,metalness:.12,transparent:true,opacity:.22,depthWrite:false});
   const print=new T.MeshStandardMaterial({map:labels,roughness:.46,metalness:.13,emissiveMap:labels,emissive:0x606060,emissiveIntensity:.35});
   const inlay=new T.MeshBasicMaterial({vertexColors:true});
   const virusScreen=print.clone();
@@ -146,26 +146,11 @@ export function diskRaiderWorkshop(reflections,caseMaterial){
         block(0,.06,0,key?.68:.82,.64,.64,iron,.09);
         block(0,-.23,0,.64,.13,.56,rubber,.035);
         for(let j=0;j<3;j++)block(-.17+j*.17,-.21,.31,.09,.06,.04,nickel,.014);
-        for(const s of [-1,1]){
-          block(s*.33,.12,0,.22,.51,.74,armor,.065,s*.10);
-          for(let j=0;j<3;j++)block(s*.34,.04+j*.10,.379,.13,.033,.025,edge,.01);
-        }
-        if(key){
-          // An open amber switch housing reveals the coils between its guide rails.
-          block(0,.11,.335,.46,.51,.06,rubber,.04);
-          let last;
-          for(let j=0;j<=64;j++){
-            const theta=j*Math.PI/8,ring=[];
-            for(let k=0;k<6;k++){
-              const phi=k*Math.PI/3,r=.145+.021*Math.cos(phi);
-              ring.push([r*Math.cos(theta),-.095+j*.0058+.021*Math.sin(phi),.37+.52*r*Math.sin(theta)]);
-            }
-            if(last)kit.band(ring,last,nickel);
-            last=ring;
+        if(!key){
+          for(const s of [-1,1]){
+            block(s*.33,.12,0,.22,.51,.74,armor,.065,s*.10);
+            for(let j=0;j<3;j++)block(s*.34,.04+j*.10,.379,.13,.033,.025,edge,.01);
           }
-          for(const s of [-1,1])block(s*.206,.10,.38,.052,.49,.12,edge,.018);
-          block(.24,.27,.40,.09,.085,.06,0xff5137,.018);
-        }else{
           block(0,.11,.34,.52,.40,.08,0x75888c,.04);
           for(let j=0;j<4;j++)block(-.15+j*.10,.11,.391,.043,.21,.023,rubber,.01,-.18);
         }
@@ -179,28 +164,51 @@ export function diskRaiderWorkshop(reflections,caseMaterial){
         block(side*.14,.27,.452,.072,.073,.042,virusPaint.lime,.018);
       }
     });
+    let indicator,screen;
     if(key){
-      const window=new T.Mesh(new T.PlaneGeometry(.38,.46),amber);
-      window.position.set(0,.105,.462);torso.add(window);
+      part(torso,'logger-case',({block})=>{
+        // A single opaque moulding wraps around the back and both shoulders.
+        block(0,.065,0,.81,.558,.774,armor,.087);
+        block(0,.063,.373,.695,.454,.085,0x854722,.054);
+        block(0,.063,.389,.655,.422,.080,0xffb657,.052);
+        for(const x of [-.256,.256])for(const y of [-.08,.204]){
+          block(x,y,.431,.039,.039,.012,0x874927,.008);
+          block(x,y,.438,.024,.024,.007,nickel,.004);
+        }
+        block(0,.158,.433,.282,.105,.03,0x57362a,.019);
+        block(0,.158,.45,.241,.071,.016,rubber,.013);
+        // Inlaid keyboard emblem with a wide space bar.
+        block(0,-.018,.433,.382,.159,.022,0x57362a,.026);
+        for(let j=-2;j<=2;j++)block(j*.064,.010,.448,.048,.045,.014,ivory,.006);
+        block(0,-.049,.448,.208,.031,.014,ivory,.006);
+        for(const side of [-1,1]){
+          block(side*.323,.053,-.15,.16,.27,.35,armor,.04);
+          block(side*.342,.052,.308,.07,.246,.101,edge,.02);
+        }
+      });
+      const lens=new T.MeshStandardMaterial({color:0xff3521,emissive:0xff2511,roughness:.25});
+      indicator=new T.Mesh(new T.BoxGeometry(.19,.046,.012),lens);
+      indicator.name='logger-rec';indicator.position.set(0,.158,.462);torso.add(indicator);
     }
     const head=pivot(torso,'raider-head',0,crab?.16:wiper?.424:virus?.54:.60,crab?.34:virus?-.018:.04);
-    part(head,'raider-mask',kit=>{
+    if(key){
+      keycap(head,'head');
+      part(head,'logger-bezel',({block})=>{
+        block(0,.015,.403,.855,.285,.096,rubber,.041);
+        block(0,-.27,0,.96,.045,.73,iron,.015);
+      });
+    }else part(head,'raider-mask',kit=>{
       if(wiper)return press.helmet(kit);
       const {block}=kit;
-      const w=crab?.96:key?1.09:.91;
-      block(0,0,0,w,crab?.37:.58,crab?.54:.72,key?ivory:virus?virusPaint.graphite:armor,.12);
-      block(0,.17,-.02,w*.84,.14,.55,key?0xfff4d7:edge,.055);
+      const w=crab?.96:.91;
+      block(0,0,0,w,crab?.37:.58,crab?.54:.72,virus?virusPaint.graphite:armor,.12);
+      block(0,.17,-.02,w*.84,.14,.55,edge,.055);
       if(virus){
         block(0,.18,.22,.89,.17,.42,virusPaint.chest,.06);
       }
       if(virus)for(const s of [-1,1]){
         block(s*.24,.43,-.10,.075,.38,.085,iron,.017,-s*.22);
         block(s*.276,.62,-.10,.132,.14,.128,0x8ebd4f,.021);
-      }
-      if(key){
-        block(0,.295,-.05,.41,.019,.24,0xc4b796,.009);
-        block(.11,.309,-.03,.044,.012,.12,iron,.004);
-        block(0,.309,.019,.22,.012,.04,iron,.004);
       }
       block(0,0,crab?.30:.36,crab?.72:.81,.29,.09,rubber,.035);
       if(crab){
@@ -213,7 +221,8 @@ export function diskRaiderWorkshop(reflections,caseMaterial){
     const setEyes=crab?display(head):null;
     if(wiper)press.visor(head);
     else if(!crab){
-      const screen=badge(head,visor,0,0,.408,.75,.235);
+      screen=badge(head,visor,0,key?.015:0,key?.452:.408,.75,.235);
+      if(key)screen.name='logger-eyes';
       if(virus)screen.material=virusScreen;
     }
     if(virus){
@@ -324,7 +333,7 @@ export function diskRaiderWorkshop(reflections,caseMaterial){
       wiper?pivot(crossheads[1],'fragment-grip',0,-.56,.157):
       pivot(arms[1],'fragment-grip',.025,-.49,virus?.34:.225);
     if(!crab)carryGrip.rotation.x=wiper?1.21:1.32;
-    function pose({stride,walking,time,age,reduced,strike,diskReady,grasp,lampTime}){
+    function pose({stride,walking,time,age,reduced,strike,diskReady,grasp,lampTime,logger,shot}){
       for(const lamp of lamps)lamp.uniforms.time.value=reduced?0:lampTime;
       const carrying=age!=null;
       const prep=!reduced && !carrying && (((crab || wiper) && diskReady) || virus) && time%18<3?T.MathUtils.smoothstep(time%18,2.25,2.96):0;
@@ -399,7 +408,7 @@ export function diskRaiderWorkshop(reflections,caseMaterial){
         arm.rotation.x=T.MathUtils.lerp(arm.rotation.x,(wiper?-.98:-1.09)+.052*step,grasp);
         arm.rotation.z=T.MathUtils.lerp(key?0:arm.rotation.z,.045,grasp);
       }
-      if(key)poseLogger(arms,head,time,age,reduced);
+      if(key)poseLogger(arms,head,indicator,screen,logger,shot,age,reduced);
       for(const {foot,side,row,knee} of legs){
         const swing=walking?Math.sin(stride+(side>0?Math.PI:0)+row*Math.PI):0;
         foot.rotation.x=swing*(crab?.39:.57);

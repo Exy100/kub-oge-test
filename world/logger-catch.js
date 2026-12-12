@@ -1,80 +1,47 @@
 import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js?v=2';
 
+import {label,keycap} from './logger-keycap.js';
+import {KEY_FLIGHT,KEY_WINDUP} from '../quests/logger-keys.js';
 const {smoothstep,lerp}=T.MathUtils;
 export const LOGGER_CATCH=1.6;
-const arrivals=[11.5,14.15,16.8,19.65];
+
 const tilts=[.07,-.11,.12,0];
 
-function label(text,ink,paper,width=128){
-  const canvas=document.createElement('canvas');
-  canvas.width=width;canvas.height=128;
-  const ctx=canvas.getContext('2d');
-  ctx.fillStyle=paper;ctx.fillRect(0,0,width,128);
-  ctx.strokeStyle=ctx.fillStyle=ink;
-  if(text==='enter' || text==='space'){
-    ctx.lineWidth=12;ctx.lineJoin='round';
-    ctx.beginPath();
-    if(text==='enter'){
-      ctx.moveTo(104,28);ctx.lineTo(104,70);ctx.lineTo(24,70);
-      ctx.moveTo(51,42);ctx.lineTo(23,70);ctx.lineTo(51,98);
-    }else{
-      ctx.moveTo(22,50);ctx.lineTo(22,82);ctx.lineTo(106,82);ctx.lineTo(106,50);
-    }
-    ctx.stroke();
-  }else{
-    if(width>128){
-      ctx.lineWidth=5;ctx.strokeRect(5,5,width-10,118);
-    }
-    ctx.font='bold '+(width===128?98:68)+'px sans-serif';
-    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,width/2,69,width-42);
-  }
-  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-  return map;
-}
-
-function keycap(root,symbol,special){
-  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.54,
-    map:label(symbol,'#232a34',special?'#ffae3e':'#fff4d4')});
-  // Print the legend on both the top and the front lip.
-  return paintedPart(root,'logger-key',mat,({block})=>{
-    block(0,.021,0,.40,.042,.36,0x423c39,.012);
-    block(0,.112,0,.42,.16,.38,0xffffff,.023);
-  },(points,color)=>{
-    const top=points.every(p=>p[1]>.191);
-    const front=points.every(p=>p[2]>.189);
-    return points.map(([x,y,z])=>color!==0xffffff || !(front || top)?[0,0]:
-      [.5+x/(front?.155:.31),.5+(front?(y-.112)/.14:-z/.32)]);
-  });
-}
-
 // The shoulder and head are reset to their walk pose before each call.
-export function poseLogger(arms,head,time,age,reduced){
-  const t=time%20;
-  const stacking=age==null && t>=10;
-  const reach=stacking?smoothstep(t,10,11.3):0;
+export function poseLogger(arms,head,indicator,screen,e,shot,age,reduced){
+  const stacking=age==null && (e.keys>0 || e.nextKey-e.clock<1.32);
+  const reach=age!=null?0:e.keys?1:Math.max(1-smoothstep(e.nextKey-e.clock,.36,1.32),
+    shot<0?0:1-smoothstep(shot,KEY_WINDUP,.76));
+  const press=shot<0?0:smoothstep(shot,0,.30)*(1-smoothstep(shot,.40,.49));
+  const snap=reduced || shot<0?0:smoothstep(shot,.4,.49)*(1-smoothstep(shot,.49,.76));
+  head.position.y=.65-(reduced?.035:.124)*press+.046*snap;
+  indicator.material.emissiveIntensity=.42+2.2*press+snap;
+  screen.scale.y=1-.63*press;
   const incoming=age==null?0:1-smoothstep(age,LOGGER_CATCH,LOGGER_CATCH+.34);
   let bounce=0;
   if(!reduced && (age!=null || stacking)){
-    const since=stacking?t-(arrivals.findLast(at=>at<=t)??-1):age-LOGGER_CATCH;
+    const since=stacking?e.clock-(e.lastKey??-1):age-LOGGER_CATCH;
     if(since>=0 && since<.32)bounce=Math.sin(Math.PI*since/.32)*(1-since/.32);
   }
   const hand=arms[1];
   hand.rotation.x=lerp(hand.rotation.x,-1.32,reach);
   if(incoming)hand.rotation.x=lerp(hand.rotation.x,-1.32-(reduced?0:.37*smoothstep(age,.56,1.42)),incoming);
-  hand.rotation.x+=.47*bounce;
-  hand.rotation.z+=.16*reach+.22*incoming;
+  hand.rotation.x+=.47*bounce+.19*press-.31*snap;
+  hand.rotation.z+=.32*reach+.22*incoming-.14*snap;
   if(!reduced){
     head.rotation.x+=.13*reach-.27*incoming+.33*bounce;
-    head.rotation.y=.32*(reach+incoming);
-    arms[0].rotation.x-=.52*incoming+.22*bounce;
+    head.rotation.y=.30*(reach+incoming)*(1-press);
+    arms[0].rotation.x-=.52*incoming+.22*bounce+.68*press;
   }else head.rotation.y=0;
 }
 
 export function loggerEffects(actor,socket,port,sectorPoint){
   const {root,carryGrip,parcel}=actor;
   // Keep distant props outside the body used for hit testing.
-  const keys=['A','K','7','enter','space'].map((s,i)=>keycap(root,s,i>=3));
+  const keys=['A','K','7','enter','space'].map(s=>keycap(root,s));
+  const del=keycap(parcel,'DEL');del.visible=false;
+  const fragments=parcel.children.slice(0,2);
   const packet=new T.Sprite(new T.SpriteMaterial({map:label('Информация','#bdfff2','#103e49',512),toneMapped:false}));
   packet.name='logger-packet';root.add(packet);
   const flash=paintedPart(root,'logger-impact',new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false}),({block})=>{
@@ -85,8 +52,8 @@ export function loggerEffects(actor,socket,port,sectorPoint){
   });
   const palm=new T.Vector3(),source=new T.Vector3(),launch=new T.Vector3();
   let launchedAt=null;
-  return function update(e,age,reduced,held){
-    const t=e.clock%20;
+  function update(e,age,reduced,held,shot=-1){
+    const t=e.clock-(e.packetAt??-Infinity);
     for(const key of keys)key.visible=false;
     packet.visible=flash.visible=false;
     if(held || !e.hp)return;
@@ -94,25 +61,27 @@ export function loggerEffects(actor,socket,port,sectorPoint){
       launchedAt=null;
       parcel.position.set(0,0,0);
     }
-    if(t<10 && t>=1.7 && age>=LOGGER_CATCH+.25)return;
+
     carryGrip.getWorldPosition(palm);
-    if(!e.carrying && t>=10){
-      const shrink=reduced?1:1-smoothstep(t,19.83,20);
+    if(!e.carrying){
+      const shrink=e.keys===4 && !reduced?smoothstep(e.nextKey-e.clock,0,.16):1;
       root.worldToLocal(palm);
-      arrivals.forEach((at,i)=>{
-        const u=reduced?Number(t>=at):smoothstep(t,at-.95,at);
-        if(!u)return;
+      for(let i=0;i<=Math.min(3,e.keys);i++){
+        const u=i<e.keys?1:reduced?0:1-smoothstep(e.nextKey-e.clock,0,KEY_FLIGHT);
+        if(!u)break;
         const key=keys[i===3 && e.cycles%2?4:i];
+        const lift=shot>=0 && i===e.keys-1?smoothstep(shot,.28,KEY_WINDUP):0;
         key.visible=true;
         key.scale.setScalar(shrink*Math.min(1,u*8));
-        key.rotation.set(-.65*(1-u),tilts[i],.35*(1-u));
-        key.position.copy(palm);key.position.y+=.195*i*shrink;
+        key.rotation.set(-.65*(1-u)-.2*lift,tilts[i],.35*(1-u));
+        key.position.copy(palm);key.position.y+=.214*i*shrink+.22*lift;
         if(u<1){
           source.set(socket.x+(i%2?2.8:-2.8),1.65,socket.z+2.34);
           key.position.lerp(root.worldToLocal(source),1-u);
           key.position.y+=4*u*(1-u)*1.32;
         }
-      });
+      }
+      carryGrip.getWorldPosition(palm);
     }
     if(e.cycles && t<1.7){
       const u=smoothstep(t,0,1.7);
@@ -125,6 +94,13 @@ export function loggerEffects(actor,socket,port,sectorPoint){
       packet.scale.set(1.84*scale,.46*scale,1);
     }
     if(!e.carrying)return;
+    const flip=reduced?Number(age>=LOGGER_CATCH+.52):smoothstep(age,LOGGER_CATCH+.25,LOGGER_CATCH+.77);
+    del.visible=flip>=.5;
+    if(del.visible)for(const part of fragments)part.visible=false;
+    if(flip>0 && flip<1){
+      parcel.rotateX(Math.PI*flip+(del.visible?Math.PI:0));
+      parcel.scale.multiplyScalar(1-.62*Math.sin(Math.PI*flip));
+    }
     if(reduced){
       parcel.visible=age>=LOGGER_CATCH;
       return;
@@ -146,5 +122,6 @@ export function loggerEffects(actor,socket,port,sectorPoint){
       flash.visible=true;flash.position.copy(root.worldToLocal(palm));
       flash.scale.setScalar(.73+u);flash.material.opacity=1-u;
     }
-  };
+  }
+  return {update,keys};
 }
