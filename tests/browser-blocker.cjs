@@ -24,7 +24,7 @@ const {chromium}=require('playwright');
     });
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
       window.blockerTest={
-        arrive(){forgeState.rewardEarned=true;goToIsland(3);this.approach(2)},
+        arrive(){forgeState.rewardEarned=true;goToIsland(3);this.approach(3)},
         approach(distance){
           const p=island.getObjectByName('forge-bug-0').position;
           player.position.set(p.x,0,p.z+distance);player.rotation.y=0;
@@ -42,7 +42,7 @@ const {chromium}=require('playwright');
           const target=island.getObjectByName('forge-bug-0') ?? island.getObjectByName('repair-bug-0');
           const box=new THREE.Box3().setFromObject(target.children[0]);
           const clamp=fx.getObjectByName('blocker-shell-clamp');
-          return {clamp:clamp.visible,offset:clamp.getWorldPosition(new THREE.Vector3()).distanceTo(target.position),
+          return {clamp:clamp.visible,lead:clamp.material.uniforms.lead.value.length(),offset:clamp.getWorldPosition(new THREE.Vector3()).distanceTo(target.position),
             id:fx.uuid,age:fx.children[0].material.uniforms.age.value,
             sparks:fx.getObjectByName('blocker-chain-sparks').visible,distance:box.distanceToPoint(fx.position)};
         },
@@ -106,6 +106,7 @@ const {chromium}=require('playwright');
     assert.equal(hit.hp,18);assert(hit.confirm>.98 && hit.closure>.99);
     const burst=await impact();
     assert(burst && burst.clamp && burst.offset<1e-6 && burst.age<.005 && !burst.sparks && burst.distance<.07,'discharge sits on the struck shell');
+    assert.ok(burst.lead>.5,'the chain travels into the third cell');
     await sample(.45,false,false);
     assert.deepEqual(await impact(),burst,'switching camera while paused preserves the impact');
     const latched=await pose();
@@ -131,7 +132,7 @@ const {chromium}=require('playwright');
     }
     assert.equal(recovered.angle,0);assert.equal(recovered.travel,0);
 
-    await page.evaluate(()=>{blockerTest.approach(3);swingClock+=2999});
+    await page.evaluate(()=>{blockerTest.approach(4);swingClock+=2999});
     await page.keyboard.press('1');
     assert.equal(await page.evaluate(()=>blockerSounds.length),2,'cooldown still active after 2999 ms');
     await page.evaluate(()=>swingClock++);
@@ -153,6 +154,7 @@ const {chromium}=require('playwright');
     assert(Math.abs(gentle.left[2]-rest.left[2])<.5*Math.abs(brace.left[2]-rest.left[2]));
     assert.equal((await sample(.16,true,true,true)).hp,18);
     const quiet=await impact();
+    assert.ok(quiet.lead<.001,'normal reach does not shift the clamp');
     assert(quiet && !quiet.clamp && !quiet.sparks && quiet.id===burst.id && quiet.distance<.07,'same burst reused in workshop');
     assert.equal(await page.evaluate(()=>blockerTest.impactDraws()),1);
     await page.evaluate(()=>blockerTest.arrive());assert.equal(await impact(),null,'travel clears the effect');

@@ -6,6 +6,10 @@ const lifetime=.48;
 // Shared by the links and the spark endpoints so they stay together during
 // the wrap, the brief rebound, and the release.
 const wrapPose=`
+  uniform vec3 lead;
+  vec3 approach(float age){
+    return lead*(1.-smoothstep(0.,.105,age));
+  }
   vec3 onChain(float phase,float lane,float age){
     float side=2.*lane-1.;
     float travel=abs(2.*fract(phase+lane*.5+.5)-1.);
@@ -25,7 +29,7 @@ const wrapPose=`
 export function createBlockerImpact(scene){
   const root=new THREE.Group();
   root.name='blocker-shell-impact';root.visible=false;scene.add(root);
-  const uniforms={age:{value:0},gentle:{value:0},variation:{value:0}};
+  const uniforms={age:{value:0},gentle:{value:0},variation:{value:0},lead:{value:new THREE.Vector3()}};
   const common={uniforms,transparent:true,depthWrite:false,toneMapped:false};
   const stamp=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({...common,
     vertexShader:`
@@ -137,7 +141,7 @@ export function createBlockerImpact(scene){
         float tilt=(mix(.24,1.19,mod(link,2.))+.14*tension)*side;
         mat3 basis=mat3(tangent,up*cos(tilt)+radial*sin(tilt),radial*cos(tilt)-up*sin(tilt));
         vec3 offset=basis*position*(6.283185*length(center.xz/vec2(1.,1.10))/count);
-        vec3 pos=center+offset*vec3(1.,1.,1.10);
+        vec3 pos=center+offset*vec3(1.,1.,1.10)+approach(age);
         eyeNormal=normalMatrix*(vec3(1.,1.,1./1.10)*(basis*normal));enamel=position;
         patina=.5+.5*sin(6.283185*phase+row*1.8);
         float dist=abs(2.*fract(phase+row*.5+.5)-1.);
@@ -157,6 +161,12 @@ export function createBlockerImpact(scene){
       body.updateWorldMatrix(true,true);
       body.localToWorld(aim.set(0,.72,0));
       player.getWorldPosition(ray.ray.origin);ray.ray.origin.y+=1.44;
+      // On distant hits, pay the last half-cell out toward the target before
+      // the two loops close. Keep the contact flash anchored to the shell.
+      const lead=uniforms.lead.value;
+      lead.subVectors(ray.ray.origin,aim);lead.y=0;
+      lead.setLength(.55*THREE.MathUtils.smoothstep(lead.length(),2,3));
+      body.worldToLocal(lead.add(aim));lead.y-=.72;
       ray.ray.direction.subVectors(aim,ray.ray.origin);
       ray.far=ray.ray.direction.length()+.04;ray.ray.direction.normalize();
       const hit=ray.intersectObject(body,true)[0];

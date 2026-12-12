@@ -25,7 +25,10 @@ function landing(start,yaw,clear){
 
 // Same ground grid as melee contact, including the four diagonals.
 export function adjacentCells(a,b,reach=1){
-  return Math.abs(Math.round(a.x)-Math.round(b.x))<=reach && Math.abs(Math.round(a.z)-Math.round(b.z))<=reach;
+  const dx=Math.round(a.x)-Math.round(b.x),dz=Math.round(a.z)-Math.round(b.z);
+  // The wand includes all eight neighbours. Chains use a grid radius so
+  // three cells straight ahead are reachable without extending the corners.
+  return reach===1?Math.abs(dx)<=1 && Math.abs(dz)<=1:dx*dx+dz*dz<=reach*reach;
 }
 
 export function createBugEncounter(index,{g,hp,walk,pose,alert},center,clear=()=>true,trail){

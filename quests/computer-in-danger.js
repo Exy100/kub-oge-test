@@ -28,8 +28,8 @@ import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=7'
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
 import {cardRoof} from '../world/miner-card.js?v=4';
-import {inWandArc} from './workshop.js?v=30';
-import {adjacentCells} from '../world/bug-encounter.js';
+import {inWandArc} from './workshop.js?v=31';
+import {adjacentCells} from '../world/bug-encounter.js?v=9';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {fragmentAge,dropAge,LOWER_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable,repelEnemy} from './board-defense.js?v=26';
 
