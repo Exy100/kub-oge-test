@@ -1,7 +1,7 @@
 import {buildBootLocker} from './boot-locker.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {diskRaiderWorkshop} from './disk-raiders.js?v=18';
-import {createWormBuilder} from './network-worm.js';
+import {createWormBuilder} from './network-worm.js?v=2';
 import {buildMinerSnail} from './miner-snail.js?v=6';
 import {createResonanceLock} from './resonance-lock.js';
 
@@ -24,7 +24,7 @@ export function boardCreatures(island,snailFinish,reflections,caseMaterial){
       body.add(batch);
     }
   }
-  const buildWorm=createWormBuilder(),buildRaider=diskRaiderWorkshop(reflections,caseMaterial);
+  const buildWorm=createWormBuilder(reflections),buildRaider=diskRaiderWorkshop(reflections,caseMaterial);
   return function build(id,color,carriedTile,chewsDisk=false){
     const root=new T.Group(),body=new T.Group(),legs=[];
     root.name='board-'+id;root.add(body);island.add(root);
@@ -32,14 +32,14 @@ export function boardCreatures(island,snailFinish,reflections,caseMaterial){
     const crab=id==='cipher', snail=id==='miner',worm=id==='worm';
     const tall=!crab && !snail && !worm;
     const faceY=tall?1.18:.76;
-    let animateMiner,animateWorm,poseLocker,carryArm,carryGrip;
+    let animateMiner,segments,animateWorm,poseLocker,carryArm,carryGrip;
     const raider=chewsDisk?buildRaider(body,id):null;
     if(id==='locker'){
       poseLocker=buildBootLocker(body,reflections);
     }else if(snail){
       animateMiner=buildMinerSnail(body,snailFinish);
     }else if(worm){
-      animateWorm=buildWorm(body);
+      ({pose:animateWorm,segments}=buildWorm(body));
     }else if(!raider){
       block(color,0,.69,0,.74,.73,.53);
       block(color,0,1.23,.04,.93,.69,.7);
@@ -107,6 +107,6 @@ export function boardCreatures(island,snailFinish,reflections,caseMaterial){
     const hp=new T.Group();hp.position.y=worm?2.25:tall?2.2:1.96;root.add(hp);
     mesh(hp,cube,ink,0,0,0,1.05,.16,.08);
     const fill=mesh(hp,cube,0x7bd59a,0,0,.055,1,.10,.04);
-    return {root,body,legs,carryArm,carryGrip:raider?.carryGrip??carryGrip,poseLocker,animateWorm,parcel,knuckles:raider?.knuckles,chipGrip:raider?.chipGrip,scraperTip:raider?.scraperTip,poseRaider:raider?.pose,scanner:raider?.scanner,keyBuffer,hp,fill,animateMiner,lock:createResonanceLock(hp)};
+    return {root,body,legs,carryArm,carryGrip:raider?.carryGrip??carryGrip,poseLocker,animateWorm,segments,parcel,knuckles:raider?.knuckles,chipGrip:raider?.chipGrip,scraperTip:raider?.scraperTip,poseRaider:raider?.pose,scanner:raider?.scanner,keyBuffer,hp,fill,animateMiner,lock:createResonanceLock(hp)};
   };
 }
