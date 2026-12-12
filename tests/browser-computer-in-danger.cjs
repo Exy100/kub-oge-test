@@ -19,6 +19,8 @@ const {chromium}=require('playwright');
       requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27');
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
+        if(this.src.endsWith('/ghost-charge.wav')){window.ghostSounds.push('charge');window.ghostCharge=this}
+        if(this.src.endsWith('/ghost-impact.wav')){window.ghostSounds.push('impact');window.ghostImpact=this}
         if(this.src.endsWith('/locker-whoosh.wav')){window.lockerSounds.push(this.playbackRate);window.lockerClip=this}
         if(this.src.endsWith('/rootkit-swing.wav')){window.rootkitSounds.push('swing');window.rootkitSwing=this}
         if(this.src.endsWith('/rootkit-impact.wav')){window.rootkitSounds.push('hit');window.rootkitHit=this}
@@ -35,7 +37,7 @@ const {chromium}=require('playwright');
         }
         return play.call(this);
       };
-      window.transfers=0;window.rootkitSounds=[];window.scraperAudio=[];window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
+      window.ghostSounds=[];window.transfers=0;window.rootkitSounds=[];window.scraperAudio=[];window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
     });
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
       window.boardTest={
@@ -287,6 +289,38 @@ const {chromium}=require('playwright');
         revisitBoard(){
           goToIsland(meadowIndex);goToIsland(dangerIndex);
           return island.getObjectsByProperty('name','ghost-clear-plastic').length;
+        },
+        ghostStrike(scenario,reduced=false){
+          const state=stage.board,ghost=state.enemies.find(e=>e.id==='ghost');
+          const root=island.getObjectByName('board-ghost'),pulse=root.getObjectByName('ghost-pulse');
+          const beams=pulse.getObjectsByProperty('name','ghost-ribbon');
+          const flash=pulse.getObjectByName('ghost-contact');
+          player.position.set(stage.center,0,38);
+          state.clock+=3;computer.tick(.025,true,false);playerReturn.reset();
+          delete ghost.repel;Object.assign(ghost,{hp:10,hold:0,clock:scenario==='hide'?9.65:2});
+          computer.tick(0,true,reduced);
+          player.position.copy(root.position);player.position.z+=3.3;
+          const wall=new THREE.Object3D();
+          wall.position.copy(root.position);wall.position.y=1;wall.position.z+=1.6;wall.scale.set(3,2,.2);
+          window.ghostSounds=[];
+          let charged=false,linked=false,flashed=false;
+          for(let frame=0;frame<34;frame++){
+            if(frame===12){
+              if(scenario==='dodge')player.position.z+=4;
+              if(scenario==='claw')computer.clawHit(()=>({age:0,x:0,z:1}),()=>null);
+              if(scenario==='hold')computer.scriptHit(()=>true,1.1,1,true);
+              if(scenario==='cover')solids.push(wall);
+              if(scenario==='pause'){computer.tick(.025,false,reduced);break}
+            }
+            computer.tick(.025,true,reduced);
+            if(!pulse.visible)continue;
+            charged ||= frame<12 && !flash.visible;
+            linked ||= beams.length===2 && beams.every(b=>b.visible);
+            flashed ||= flash.visible;
+          }
+          if(scenario==='cover')solids.pop();
+          const hp=Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
+          return {charged,linked,flashed,hp,sounds:window.ghostSounds,ended:!pulse.visible};
         },
         ghostRig(){
           const ghost=stage.board.enemies.find(e=>e.id==='ghost');
@@ -1068,6 +1102,15 @@ const {chromium}=require('playwright');
     assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,blockedSounds:['swing'],concealed:true,protected:10});
     assert.deepEqual(await page.evaluate(()=>boardTest.ghostRig()),
       {hands:2,clear:true,palmsDown:true,curl:true,still:true,cycle:true,textured:true});
+    for(const scenario of ['dodge','hold','cover','pause','hide','claw']){
+      assert.deepEqual(await page.evaluate(s=>boardTest.ghostStrike(s),scenario),
+        {charged:true,linked:false,flashed:false,hp:10,sounds:['charge'],ended:true},scenario);
+    }
+    for(const reduced of [false,true]){
+      assert.deepEqual(await page.evaluate(r=>boardTest.ghostStrike('hit',r),reduced),
+        {charged:true,linked:!reduced,flashed:true,hp:9,sounds:['charge','impact'],ended:true});
+    }
+    await page.waitForFunction(()=>ghostCharge.currentTime>0 && ghostImpact.currentTime>0,null,{polling:50});
     for(const reduced of [false,true]){
       assert.deepEqual(await page.evaluate(r=>boardTest.ambush('hit',r),reduced),
         {hp:9,sounds:['swing','hit'],opened:true,lit:!reduced,touched:true,closed:true});

@@ -224,23 +224,25 @@ export function buildRamGhost(body,reflections){
   const cube=new T.Object3D();
   const hull=[];
   body.traverse(part=>{if(part.material===shell)hull.push(part);else if(part.isMesh)part.castShadow=false});
-  return function poseGhost(clock,stroke,reduced){
+  return function poseGhost(clock,stroke,reduced,progress=-1){
     const phase=clock%15;
-    const fade=reduced?1:T.MathUtils.smoothstep(Math.min(phase,10-phase),0,.64);
+    const windup=progress<0?0:T.MathUtils.smoothstep(progress,0,.65)*(1-T.MathUtils.smoothstep(progress,.68,1));
+    const lift=reduced?0:windup;
+    const fade=reduced?1:T.MathUtils.smoothstep(Math.min(phase,10-phase),0,progress<0?.64:.13);
     level.value=.19+fade*2.5;
     for(const mesh of hull)mesh.castShadow=fade>.9;
     const time=reduced?0:clock;
     const bob=reduced?0:Math.sin(time*2.9);
     const swing=stroke*(reduced?.25:1);
-    body.position.y=.485+.065*bob;
-    head.rotation.x=.045*bob+.3*swing;
+    body.position.y=.485+.065*bob+.09*lift;
+    head.rotation.x=.045*bob+.3*swing+.08*lift;
     head.rotation.y=reduced?0:.095*Math.sin(time*1.8);
     for(const {side,shoulder,elbow,hand,fingers,tips,thumb} of arms){
       const drift=reduced?0:.11*Math.sin(time*2.4+side);
       shoulder.rotation.z=side*(.31+drift*.5-.47*swing);
-      shoulder.rotation.x=.28+drift-5.6*swing;
-      elbow.rotation.x=-.93-.12*bob+2.3*swing;
-      hand.rotation.x=-.19-drift-.15*bob+.52*swing;
+      shoulder.rotation.x=.28+drift-5.6*swing-.46*lift;
+      elbow.rotation.x=-.93-.12*bob+2.3*swing-1.04*lift;
+      hand.rotation.x=-.19-drift-.15*bob+.52*swing+.26*lift;
       hand.rotation.z=-side*(.24+.4*swing);
       const grip=T.MathUtils.clamp(.36+drift-1.65*swing,0,1);
       fingers.rotation.x=.04+.59*grip;
