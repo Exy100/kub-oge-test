@@ -39,7 +39,7 @@ export const threats=[
   ['virus-north','Вирус · север','disk',0x6aca62],['locker-north','Замок загрузки · север','disk',0x4a83ba],
 ];
 export const enemyKind=id=>id.replace(/-north$/,'');
-export const DISK_CHEW_SECONDS=10;
+export const STOMP_SECONDS=10, LOWER_SECONDS=.4;
 const diskBites={
   virus:{period:18,at:3,sector:8},wiper:{period:18,at:3,sector:9},cipher:{period:18,at:3,sector:10},
   'virus-north':{period:18,at:3,sector:3},
@@ -54,6 +54,17 @@ const cpuRoutes={
   'cpu-borer':{x:-1,z:11,nx:0,nz:1,first:3,clock:5.5},
 };
 export const eatsCpu=id=>Object.hasOwn(cpuRoutes,id);
+const CPU_DROP=10.5;
+export function dropAge(id){
+  if(eatsCpu(id))return CPU_DROP-6;
+  return id==='rootkit'?1.5:7;
+}
+export function fragmentAge(e){
+  return e.carrying?e.clock-e.takenAt+e.stompTime:null;
+}
+export function secondsToDestruction(e){
+  return dropAge(e.id)+LOWER_SECONDS+STOMP_SECONDS-fragmentAge(e);
+}
 export const pushesPlayer=id=>enemyKind(id)==='locker' || id==='cpu-guard';
 function spawnEnemy(id,i,hp=10){
   return {id,hp,clock:cpuRoutes[id]?.clock??(i===1?15:i===2?11.6:i*.74),hold:0,resonant:false,carrying:false,cycles:0};
@@ -89,10 +100,13 @@ export function restoreBoardParts(s){
     s.sectors=DRIVE_CAPACITY-s.lostSectors.length;
   }
   for(const e of s.enemies){
-    if(bitesDisk(e.id) && e.carrying && e.chewUntil==null){
-      const {period,at}=diskBites[e.id];
-      const lastBite=at+Math.floor((e.clock-at)/period)*period;
-      e.chewUntil=lastBite+DISK_CHEW_SECONDS;
+    // Older saves timed the whole theft from the bite. Restore the same
+    // carried piece and move a thief already stamping back to its drop site.
+    if(e.carrying && e.takenAt==null){
+      const {period,at}=diskBites[e.id]??{period:18,at:6};
+      const bite=e.chewUntil!=null?e.chewUntil-10:at+Math.floor((e.clock-at)/period)*period;
+      takeFragment(e,bite);
+      delete e.chewUntil;
     }
   }
   s.lostChips??=Array.from({length:8-s.cpuChips},(_,i)=>s.cpuChips+i);
@@ -133,9 +147,11 @@ function cpuTrack(e,n){
   }else{
     const inbound=t<5.75,side=inbound?-2:2;
     const startX=r.x+side*r.nz,startZ=r.z-side*r.nx;
-    const u=inbound?t/5.75:(12-t)/5.65,v=1-u;
+    const finish=e.carrying?CPU_DROP:12;
+    const u=inbound?t/5.75:Math.max(0,(finish-t)/(finish-6.35)),v=1-u;
     // Curve into the service row from the side lanes, clear of the fan.
-    x=v*v*startX+2*u*v*(startX-4*r.nx)+u*u*slot.x;
+    const bend=inbound?startX-4*r.nx:(startX+slot.x)/2;
+    x=v*v*startX+2*u*v*bend+u*u*slot.x;
     z=v*v*startZ+2*u*v*(r.nx?3:startZ-4*r.nz)+u*u*slot.z;
   }
   return {x:n.x+x,z:n.z+z,y:cpuFloor(x,z)};
@@ -167,7 +183,16 @@ export function track(enemy){
     z=n.z;
     x+=(nodes[0].x-x)*dash;z+=(nodes[0].z+4.6-z)*dash+15*Math.sin(Math.PI*dash);
     return {x,z,y:1.795+.24*dash+6.4*Math.sin(Math.PI*dash)};
-  }else{x+=3.3*Math.sin(t*.38);z+=1.4*(1-Math.cos(t*.38))}
+  }else{
+    let patrol=t;
+    if(enemy.id==='logger'){
+      // Stop at the keyboard end of the patrol, then rejoin the loop continuously.
+      const local=t%20;
+      const rest=Math.max(0,Math.min(3,local-dropAge(enemy.id)));
+      patrol=t-rest+.3*Math.max(0,local-10);
+    }
+    x+=3.3*Math.sin(patrol*.38);z+=1.4*(1-Math.cos(patrol*.38));
+  }
   return {x,z};
 }
 export const targetable=e=>e.hp>0 && !(e.id==='ghost' && e.clock%15>=10);
@@ -188,21 +213,37 @@ export function nextDiskSector(s,id){
     if(!s.lostSectors.includes(slot))return slot;
   }
 }
-function swallow(e){
-  e.carrying=false;e.sector=null;e.chewUntil=null;
+function clearFragment(e){
+  e.carrying=false;e.sector=null;e.takenAt=null;e.stompTime=0;
+}
+// Keep the route clock at the drop site, including the BIOS landing pose.
+// A long frame can cross either end of the stop. Only its unused time goes
+// towards the next leg, skipping the old idle section of the patrol.
+function pauseRoute(e){
+  const arrival=e.takenAt+dropAge(e.id);
+  if(e.clock<arrival)return;
+  e.stompTime+=e.clock-arrival;
+  e.clock=arrival;
+  const remaining=LOWER_SECONDS+STOMP_SECONDS-e.stompTime;
+  if(remaining>1e-9)return;
+  const rest=eatsCpu(e.id)?12-CPU_DROP:e.id==='rootkit'?0:3;
+  e.clock+=rest+Math.max(0,-remaining);
+  clearFragment(e);
+}
+function takeFragment(e,time){
+  e.carrying=true;e.takenAt=time;e.stompTime=0;
+  pauseRoute(e);
 }
 function stepDiskBite(s,e,old,onDiskBite){
+  if(e.carrying || !s.sectors || s.fixed.includes('disk'))return;
   const {period,at}=diskBites[e.id];
   const next=at+(Math.floor((old-at)/period)+1)*period;
-  for(let time=next;time<=e.clock;time+=period){
-    if(e.carrying && time>=e.chewUntil)swallow(e);
-    if(!e.carrying && s.sectors && !s.fixed.includes('disk')){
-      e.sector=nextDiskSector(s,e.id);s.lostSectors.push(e.sector);s.sectors--;
-      e.carrying=true;e.chewUntil=time+DISK_CHEW_SECONDS;
-      onDiskBite?.(e.id);
-    }
-  }
-  if(e.carrying && e.clock>=e.chewUntil)swallow(e);
+  if(next>e.clock)return;
+  e.sector=nextDiskSector(s,e.id);s.lostSectors.push(e.sector);s.sectors--;
+  // Keep the last choice between raids. Only a successful theft flips it.
+  e.plasticFragment=!e.plasticFragment;
+  takeFragment(e,next);
+  onDiskBite?.(e.id);
 }
 export function returnSector(s,e){
   if(!e.carrying)return;
@@ -213,9 +254,8 @@ export function returnSector(s,e){
   else{
     const index=s.lostSectors.indexOf(e.sector);
     if(index>=0){s.lostSectors.splice(index,1);s.sectors++}
-    swallow(e);
   }
-  e.carrying=false;
+  clearFragment(e);
 }
 function advanceEnemies(s,dt,onDiskBite){
   for(const e of s.enemies){
@@ -223,6 +263,7 @@ function advanceEnemies(s,dt,onDiskBite){
     const active=Math.max(0,dt-e.hold);
     e.hold=Math.max(0,e.hold-dt);
     const old=e.clock;e.clock+=active;
+    if(e.carrying)pauseRoute(e);
     if(eatsCpu(e.id)){
       if(e.chipTarget===undefined || Math.floor(old/18)<Math.floor(e.clock/18)){
         const first=cpuRoutes[e.id].first;
@@ -234,9 +275,9 @@ function advanceEnemies(s,dt,onDiskBite){
         }
       }
       if(Math.floor((old-6)/18)<Math.floor((e.clock-6)/18) && e.chipTarget!=null && !s.fixed.includes('cpu') && !s.lostChips.includes(e.chipTarget)){
-        s.lostChips.push(e.chipTarget);s.cpuChips=8-s.lostChips.length;e.carrying=true;
+        s.lostChips.push(e.chipTarget);s.cpuChips=8-s.lostChips.length;
+        takeFragment(e,6+18*Math.floor((e.clock-6)/18));
       }
-      if(Math.floor((old-12)/18)<Math.floor((e.clock-12)/18))e.carrying=false;
     }
     if(e.id==='miner' && !s.broken){
       s.temperature=Math.min(120,s.temperature+active*71/1020);
@@ -317,7 +358,7 @@ export function diagnose(s,n,answer){
   s.fixed.push(n.id);
   if(n.id==='disk'){
     s.sectors=DRIVE_CAPACITY;s.lostSectors=[];
-    for(const e of s.enemies)if(bitesDisk(e.id) && e.carrying)swallow(e);
+    for(const e of s.enemies)if(bitesDisk(e.id) && e.carrying)clearFragment(e);
   }
   if(n.id==='cpu'){s.cpuChips=8;s.lostChips=[]}
   if(n.id==='ram')s.ramBanks=3;

@@ -112,11 +112,7 @@ export function buildRootkit(body,metal,reflections,pivot,plate){
     });
     sides.push({side,half,temple,cloak,tail,socket,arm,leg,knee});
   }
-  const jaw=pivot(head,'disk-chewing-jaw',0,-.15,.35);
-  jaw.visible=false;
-  part(jaw,'raider-bite-plate',({block})=>block(0,-.04,.052,.37,.092,.17,black,.026));
-
-  function pose(stride,walking,time,age,reduced,strike,diskReady,stroke=0){
+  function pose({time,age,reduced,diskReady,stroke,grasp}){
     const phase=time%10;
     const unfold=(from,to)=>smoothstep(phase,3+from,3+to)-smoothstep(phase,9-to,9-from);
     const lift=unfold(0,1.13),open=unfold(.26,1.5),spread=unfold(.48,1.5);
@@ -127,17 +123,15 @@ export function buildRootkit(body,metal,reflections,pivot,plate){
     const fold=1.48*(1-lift);
     const hipHeight=.324+.235*Math.cos(fold);
     const step=reduced?0:flight*Math.sin(phase*8);
-    const chew=age==null || reduced?0:(1-Math.cos(age*12))*.5;
     body.userData.shellHeight=.612+.91*lift+.326*open;
     torso.position.y=.282+.497*lift;
     torso.position.z=.315*punch;
     torso.rotation.x=.12*flight+.12*punch;
     head.position.set(0,.078+.413*lift,.142+.015*open);
-    head.rotation.x=.025*chew-.09*flight;
-    eyes.scale.y=1-.34*punch-.12*chew;
+    head.rotation.x=-.09*flight;
+    eyes.scale.y=1-.34*punch;
     roof.position.set(0,.244+.259*open,-.128);
     roof.rotation.x=.281*open;
-    jaw.rotation.x=.14+.5*chew;
     for(const {side,half,temple,cloak,tail,socket,arm,leg,knee} of sides){
       half.rotation.z=-side*.384*open;
       temple.rotation.z=side*(.18+.28*open);
@@ -152,10 +146,14 @@ export function buildRootkit(body,metal,reflections,pivot,plate){
       const swing=-.025-open*(.73-.37*side)+.17*step*side;
       const aim=lerp(swing,-Math.PI/2-torso.rotation.x,jab);
       arm.rotation.set(aim,0,side*(.10+.53*spread)*(1-jab),'ZXY');
+      if(side===-1){
+        arm.rotation.x=lerp(arm.rotation.x,-1.33-torso.rotation.x,grasp);
+        arm.rotation.z*=1-grasp;
+      }
       leg.position.set(side*(.48-.23*lift),hipHeight,.277*(1-lift));
       leg.rotation.x=-fold+side*.55*step;
       knee.rotation.x=fold+Math.max(0,-side*step)*.64;
     }
   }
-  return {jaw,pose,knuckles};
+  return {pose,knuckles};
 }
