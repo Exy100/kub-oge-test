@@ -7,7 +7,7 @@ import {createMeadowPlastic} from './meadow-plastic.js?v=4';
 import {createMeadowSight} from './meadow-sight.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {inWandArc} from './workshop.js?v=30';
+import {inWandArc} from './workshop.js?v=31';
 import {createResonanceLock} from '../world/resonance-lock.js';
 import {poseClamp} from '../world/memory-pulse.js?v=3';
 import {buildRescueModels} from '../world/meadow-rescue-models.js?v=16';

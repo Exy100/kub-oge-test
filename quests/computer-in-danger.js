@@ -18,19 +18,19 @@ import {guardianAudio} from '../audio/guardian-intercept.js';
 import {makeAntivirusGuardian} from '../world/antivirus-guardian.js?v=4';
 import {AMULET_ID} from '../catalog/antivirus-amulet.js';
 import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
-import {createCoolerSound} from '../audio/cooler-sound.js';
+import {createCoolers} from '../audio/cooler-sound.js?v=2';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=28';
 import {createStomp,showDiskFragment} from '../world/fragment-stomp.js?v=4';
-import {boardCreatures} from '../world/board-creatures.js?v=35';
+import {boardCreatures} from '../world/board-creatures.js?v=36';
 import {loggerEffects,LOGGER_CATCH} from '../world/logger-catch.js';
-import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=6';
+import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=7';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
 import {cardRoof} from '../world/miner-card.js?v=4';
-import {inWandArc} from './workshop.js?v=30';
-import {adjacentCells} from '../world/bug-encounter.js';
+import {inWandArc} from './workshop.js?v=31';
+import {adjacentCells} from '../world/bug-encounter.js?v=9';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
 import {fragmentAge,dropAge,LOWER_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable,repelEnemy} from './board-defense.js?v=26';
 
@@ -40,7 +40,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
   const plastic=createPlasticDrops({id:'clear-plastic',createBlock:createClearPlasticBlock,
     drops:state.clearPlasticDrops??=[],clock:()=>state.clock,parent:island,player,hasRoom,collect:onPickup,notify});
   let reducedMotion=true;
-  const gpuSound=createCoolerSound(),cpuSound=createCoolerSound(.32);
+  const coolers=createCoolers();
   const cpuSpeed=5.4;
   const crack=new Audio(new URL('../assets/audio/hdd-shear.wav',import.meta.url).href);
   crack.preload='auto';
@@ -72,7 +72,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
     if(id==='wiper')scraperHit(Math.hypot(player.position.x-cx-disk.x,player.position.z-disk.z));
   };
   const guardianSound=guardianAudio();
-  function pauseAudio(){transfer.pause();gpuSound.pause();cpuSound.pause();guardianSound.pause();crack.pause();snap.pause();for(const audio of attackAudio)audio.pause()}
+  function pauseAudio(){transfer.pause();coolers.gpu.pause();coolers.cpu.pause();guardianSound.pause();crack.pause();snap.pause();for(const audio of attackAudio)audio.pause()}
   const snailFinish=minerFinish();
   const crab=makeAntivirusGuardian(island);
   const art=buildDangerBoard({island,box,center:cx,reflections:crab.reflections});
@@ -546,12 +546,12 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       }
       const {x,y,z}=a.root.position,dx=player.position.x-x,dz=player.position.z-z;
       const near=!e.hold && !landing && !crushing && withinBoardMelee(dx,player.position.y-y,dz);
-      a.inMelee=near;
+      a.inMelee=near && id!=='miner';
       a.crushing=crushing;
-      let contact=false,headYaw=0;
+      let contact=false;
       const ambush=a.knuckles && !e.hold && !e.carrying
         ? ambushStrike.step(t,phase,dt>0,()=>near && clearStrike(x,y,z),dx,player.position.y-y,dz) : null;
-      const stroke=id==='cipher' || a.knuckles?0:melee[i].step(t,near,dt>0,()=>{contact=true},
+      const stroke=id==='miner' || id==='cipher' || a.knuckles?0:melee[i].step(t,near,dt>0,()=>{contact=true},
         a.swingSound && (()=>a.swingSound(Math.hypot(dx,dz))));
       let wormProgress=-1,wormTarget;
       if(a.animateWorm){
@@ -566,7 +566,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       if(id==='miner'){
         a.root.rotation.y=MINER_YAW;
         const angle=Math.atan2(dx,dz)-MINER_YAW;
-        headYaw=a.animateMiner(phase,!e.hold,reduced,near?Math.atan2(Math.sin(angle),Math.cos(angle)):null,e.hp,!state.broken,stroke);
+        a.animateMiner(phase,!e.hold,reduced,near?Math.atan2(Math.sin(angle),Math.cos(angle)):null,e.hp,!state.broken);
       }else if(hasStride){
         const firstPose=a.stride==null;
         const facesDisk=i===loggerIndex?chipAge<LOGGER_CATCH+.3:(i<3 || id==='virus-north') && phase%18<3;
@@ -604,7 +604,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       const clear=(contact || progress>=.76) && clearStrike(x,y,z);
       let landed=false;
       if(contact){
-        const heading=a.root.rotation.y+headYaw;
+        const heading=a.root.rotation.y;
         const facing=Math.sin(heading)*dx+Math.cos(heading)*dz;
         if(facing>=.35*Math.hypot(dx,dz) && clear && (!a.animateWorm || wormStrike.touches(player.position))){
           landed=true;
@@ -816,9 +816,9 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         else a.scan?.tick(dt,state.enemies[i],player.position,reduced);
       });
       const distance=Math.hypot(player.position.x-cx-gpu.x,player.position.y+1.5-cardRoof(false),player.position.z-gpu.z);
-      gpuSound.update(speed,distance);
+      coolers.gpu.update(speed,distance);
       const cpuDistance=Math.hypot(player.position.x-cpuFanPosition.x,player.position.y+1.5-cpuFanPosition.y,player.position.z-cpuFanPosition.z);
-      cpuSound.update(cpuSpeed,cpuDistance);
+      coolers.cpu.update(cpuSpeed,cpuDistance);
       const n=station(),atMap=near(0,35);
       prompt.hidden=!n && !atMap;
       if(!prompt.hidden){
@@ -833,7 +833,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       shove.time-=dt;if(shove.time<=0)shove=null;return result;
     },
     dispose(){
-      transfer.dispose();guardianSound.dispose();gpuSound.dispose();cpuSound.dispose();
+      transfer.dispose();guardianSound.dispose();coolers.dispose();
       for(const audio of [crack,snap,...attackAudio]){audio.pause();audio.removeAttribute('src');audio.load()}
       prompt.hidden=true;prompt.onclick=null;body.classList.remove('board-service');
     }

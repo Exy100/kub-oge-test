@@ -79,9 +79,11 @@ test('wand checks occupied tiles and facing at contact',()=>{
   const facing=(a,b)=>-Math.atan2(b.x-a.x,a.z-b.z);
   for(let x=-3;x<=3;x++)for(let z=-3;z<=3;z++){
     const a={x:160,z:-3},b={x:160+x,z:-3+z};
-    assert.equal(inWandArc(a,facing(a,b),b,BLOCKER_REACH),Math.max(Math.abs(x),Math.abs(z))<=2);
+    assert.equal(inWandArc(a,facing(a,b),b,BLOCKER_REACH),Math.hypot(x,z)<=3);
     assert.equal(inWandArc(a,facing(a,b),b),Math.max(Math.abs(x),Math.abs(z))<=1);
   }
+  assert.equal(BLOCKER_REACH,3);
+  assert.ok(!inWandArc({x:160,z:0},0,{x:160,z:3},BLOCKER_REACH),'no strike behind the player');
   // Two centers on opposite edges of diagonally adjoining tiles can be >2 apart.
   const a={x:159.51,z:-3.49},diagonal={x:161.49,z:-1.51};
   assert.ok(inWandArc(a,facing(a,diagonal),diagonal));

@@ -75,7 +75,7 @@ function plate(parent,name,outline,depth,material,z=0,bevel=.011,recess){
 
 // The chain pays out along the arc of each jaw and retracts as the hands recover.
 function jawCurrent(parent,side) {
-  const links=5;
+  const links=6;
   const material=new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,toneMapped:false,uniforms:{phase:{value:0}},
     vertexShader:`
@@ -84,9 +84,10 @@ function jawCurrent(parent,side) {
       void main(){
         float t=(link+.5)/${links.toFixed(1)},a=3.14159*t,side=${side.toFixed(1)};
         float pull=smoothstep(.08,.25,phase-.036*t);
-        float bow=.16+.20*pull;
-        vec3 path=vec3(side*(.45*t+.10*sin(a)),.40+bow*sin(a)-.20*t,-.045-(.35+.15*pull)*t);
-        vec3 derivative=vec3(side*(.45+.314*cos(a)),3.14159*bow*cos(a)-.20,-.35-.15*pull);
+        float bow=.16+.22*pull;
+        float reach=.35+.38*pull;
+        vec3 path=vec3(side*(.45*t+.10*sin(a)),.40+bow*sin(a)-.20*t,-.045-reach*t);
+        vec3 derivative=vec3(side*(.45+.314*cos(a)),3.14159*bow*cos(a)-.20,-reach);
         vec3 tangent=normalize(derivative);
         vec3 depth=normalize(cross(tangent,vec3(0.,1.,0.)));
         vec3 up=cross(depth,tangent);
@@ -95,7 +96,7 @@ function jawCurrent(parent,side) {
         vec3 scale=vec3(length(derivative)/${links.toFixed(1)},.19,.19);
         vec3 pos=path+basis*(position*scale);
         enamel=position;eyeNormal=normalMatrix*(basis*(normal/scale));patina=mix(.12,.92,t);
-        float front=1.18*smoothstep(.07,.255,phase),back=1.14*smoothstep(.20,.39,phase);
+        float front=1.18*smoothstep(.07,.255,phase),back=1.14*smoothstep(.235,.39,phase);
         reveal=smoothstep(t-.13,t+.03,front)*(1.-smoothstep(t-.06,t+.12,back));
         pulse=exp(-14.*abs(t-front+.12+position.x*.085));
         gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
