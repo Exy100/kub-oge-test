@@ -1,3 +1,4 @@
+import {itemIcon} from '../inventory-window.js?v=14';
 import {boardMovementContacts,clearBoardContact} from '../world/board-collisions.js?v=2';
 import {createCipherStrike} from '../world/cipher-strike.js?v=2';
 import {createBoardMelee,withinBoardMelee} from '../world/board-melee.js?v=3';
@@ -171,31 +172,60 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
   let goal=state.goal??'disk',lastHud='',lastHit=-1,shove=null,intervals=state.enemies.map(e=>e.cycles);
   const bounds=new T.Box3(),size=new T.Vector3(),worldRotation=new T.Quaternion();
   const hud=()=>`Секторы диска: ${state.sectors}/${DRIVE_CAPACITY}${state.sectors===0?' (диск разрушен)':''} · CPU: ${state.cpuChips}/8 · GPU: ${Math.floor(state.temperature)}%`;
+  const repaired=()=>state.fixed.length===nodes.length;
+  const owns=id=>bag.items().some(item=>item.id===id);
+  let guardianWaiting=false;
   function brief(){
-    if(stage.unlocked && !ownsAmulet())return 'Антивирус ждёт у пульта жёсткого диска. Забери амулет.';
+    if(stage.unlocked && guardianWaiting)return 'Антивирус ждёт у пульта жёсткого диска. Забери амулет.';
     if(stage.unlocked)return 'Защитный ключ получен. Северо-восточные врата ведут на Остров трёх арок.';
-    if(state.fixed.length===nodes.length)return 'Освободи ячейку для ключа и вернись к пульту.';
+    if(repaired())return 'Подойди к пульту жёсткого диска и забери ключ у Антивируса.';
     const n=nodes.find(n=>n.id===goal);
     const live=threats.some((threat,i)=>threat[2]===n.id && state.enemies[i].hp);
     return live?'Отключи зловредов у маяка «'+n.name+'». Затем подойди к пульту.':'Подойди к маяку «'+n.name+'» и нажми E, чтобы восстановить узел.';
   }
   function syncGoal(){
-    if(state.fixed.includes(goal))goal=nodes.find(n=>!state.fixed.includes(n.id))?.id??'cpu';
+    guardianWaiting=repaired() && (!stage.unlocked || !owns(AMULET_ID));
+    if(state.fixed.includes(goal))goal=nodes.find(n=>!state.fixed.includes(n.id))?.id??'disk';
     state.goal=goal;
     const n=nodes.find(n=>n.id===goal);
-    marker.position.set(cx+n.x+5,3.9,n.z+4.3);marker.visible=state.fixed.length<nodes.length;
+    marker.position.set(cx+n.x+5,3.9,n.z+4.3);marker.visible=!repaired() || guardianWaiting;
     for(const n of nodes)art.signs.get(n.id).material.color.setHex(state.fixed.includes(n.id)?0x84f8a1:0xffffff);
   }
-  function claim(){
-    if(stage.unlocked || state.fixed.length!==nodes.length)return;
-    if(!bag.items().some(item=>item.id===BOARD_KEY) && !bag.add({id:BOARD_KEY,quantity:1})){
-      notify('Все узлы исправны. Для защитного ключа нужна ячейка.');return;
-    }
-    stage.unlocked=true;notify('Компьютер восстановлен! Ключ в рюкзаке, северо-восточные врата открыты.');
+  function guardianGift(){
+    title.textContent='Антивирус';
+    const key=!stage.unlocked;
+    const id=key?BOARD_KEY:AMULET_ID;
+    const existingKey=key && owns(BOARD_KEY);
+    const image=itemIcon(id,'guardian-gift');
+    image.alt=key?'Зелёный электронный ключ с бирюзовым чипом':'Амулет с оранжевой клешнёй';
+    body.append(image);
+    let text='Этот амулет поможет тебе в пути. Надень его в ячейку «Талисман».';
+    if(key)text=existingKey?'Все восемь узлов снова работают. Твой ключ на месте, откроем врата!':
+      'Все восемь узлов работают! Спасибо, что спас компьютер. Держи ключ от врат на Остров трёх арок.';
+    const message=line(text);
+    message.setAttribute('role','status');
+    const label=existingKey?'Открыть врата':key?'Забрать ключ':'Забрать амулет';
+    const take=button(label,()=>{
+      if(!owns(id) && !bag.add({id,quantity:1})){
+        message.textContent='Освободи одну ячейку в рюкзаке. Я сохраню '+(key?'ключ':'амулет')+' для тебя.';
+        return;
+      }
+      if(key)stage.unlocked=true;
+      syncGoal();changed();
+      if(key && !owns(AMULET_ID)){
+        openPanel(disk);
+        body.querySelector('button').focus();
+      }else dialog.close();
+      notify(key?'Ключ в рюкзаке. Северо-восточные врата открыты!':'Амулет Антивируса в рюкзаке.');
+    });
+    body.append(take);
   }
-  const ownsAmulet=()=>bag.items().some(item=>item.id===AMULET_ID);
   function near(x,z){return Math.hypot(player.position.x-cx-x,player.position.z-z)<2.75 && player.position.y<2.4}
-  function station(){return nodes.find(n=>near(n.x+5,n.z+4.8))}
+  function station(){
+    // Allow talking from the foot of the drive as well as its service terminal.
+    if(guardianWaiting && near(disk.x,disk.z+4.6))return disk;
+    return nodes.find(n=>near(n.x+5,n.z+4.8));
+  }
   function button(label,click){
     const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=click;return b;
   }
@@ -216,7 +246,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
     counts.textContent='Исправно '+state.fixed.length+' из '+nodes.length+' · Активных угроз: '+active;
     urgent.textContent=priority?'В первую очередь — '+priority.node.name:'Все узлы исправны';
     summary.append(counts,urgent);
-    if(reason){const p=document.createElement('p');p.textContent=reason;summary.append(p)}
+    if(reason || guardianWaiting){const p=document.createElement('p');p.textContent=reason || brief();summary.append(p)}
     header.append(schematic,summary);body.append(header);
     const list=document.createElement('div');list.className='board-node-list';
     const detail=document.createElement('section');detail.className='board-report';
@@ -253,17 +283,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
       const back=button('К сводке',()=>{openDashboard(n.id);body.querySelector('[aria-pressed="true"]').focus()});
       body.append(back);
     }
-    if(n.id==='disk' && stage.unlocked && !ownsAmulet()){
-      title.textContent='Антивирус';
-      const image=document.createElement('img');image.src=new URL('../assets/inventory/talisman.antivirus.webp',import.meta.url).href;
-      image.width=128;image.height=128;image.alt='Амулет с оранжевой клешнёй';body.append(image);
-      const message=line('Плата снова в порядке. Спасибо! Возьми мой амулет.');
-      body.append(button('Забрать амулет',()=>{
-        if(ownsAmulet())return;
-        if(!bag.add({id:AMULET_ID,quantity:1})){message.textContent='Освободи ячейку в инвентаре и возвращайся за амулетом.';return}
-        dialog.close();notify('Амулет Антивируса в инвентаре. Его можно надеть в ячейку «Талисман».');changed();
-      }));return;
-    }
+    if(n.id==='disk' && !remote && guardianWaiting){guardianGift();return}
     if(state.fixed.includes(n.id)){line('Проверка пройдена. Узел работает.');return}
     if(n.id!=='gpu' || miner.hp && !state.broken)line(n.fault);
     if(n.id==='disk')line('Исправных секторов: '+state.sectors+' из '+DRIVE_CAPACITY+'. Антивирус ловит зловреда. Перехвати похитителя до разрушения детали. После укладки сектора на плату у тебя ещё 10 секунд.');
@@ -302,13 +322,16 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
     n.answers.forEach((a,i)=>body.append(button(a,()=>{
       const result=diagnose(state,n,i);
       if(result==='retry'){feedback.textContent='Проверка не прошла. Подумай, какую задачу выполняет этот компонент.';return}
-      if(result==='fixed'){dialog.close();notify(n.name+' — узел исправен.');syncGoal();claim();changed()}
+      if(result==='fixed'){
+        dialog.close();syncGoal();changed();
+        notify(repaired()?brief():n.name+' — узел исправен.');
+      }
     })));
   }
   function interact(){
-    if(!near(0,35) && !station())return false;
-    if(!stage.unlocked && state.fixed.length===nodes.length){claim();changed();return true}
-    openPanel(station());return true;
+    const n=station();
+    if(!n && !near(0,35))return false;
+    openPanel(n);return true;
   }
   function hit(i,amount){
     if(!damageEnemy(state.enemies[i],amount))return false;
@@ -692,7 +715,10 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
       cpuSound.update(cpuSpeed,cpuDistance);
       const n=station(),atMap=near(0,35);
       prompt.hidden=!n && !atMap;
-      if(!prompt.hidden)prompt.textContent=n?'E · '+n.name:'E · Диагностика';
+      if(!prompt.hidden){
+        const label=n?.id==='disk' && guardianWaiting?'Антивирус':n?.name??'Диагностика';
+        prompt.textContent='E · '+label;
+      }
       const reading=hud();if(reading!==lastHud){lastHud=reading;changed()}
     },
     shoveVelocity(dt){

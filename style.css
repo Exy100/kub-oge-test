@@ -629,6 +629,10 @@ body.shuttle-flying > :not(#world):not(#shuttle-flight){visibility:hidden}
 
 .board-service { display:grid; gap:.55rem; }
 .board-service p { margin:.25rem 0; }
+.board-service .guardian-gift { width:128px; height:128px; object-fit:contain; justify-self:center; }
+.board-service:has(.guardian-gift) { text-align:center; }
+.board-service .guardian-gift ~ button { text-align:center; background:#315c4e; color:#fff9dd; }
+.board-service .guardian-gift ~ button:is(:hover,:focus-visible) { background:#23483d; }
 .board-service button { text-align:left; padding:.7rem 1rem; background:#dae8dd; color:#254d46; border:1px solid #98b4a6; border-radius:.5rem; }
 .board-service button:is(:hover,:focus-visible) { background:#c0dfcd; }
 

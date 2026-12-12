@@ -1,6 +1,7 @@
 import { equipmentSlots, fitsEquipment } from './player-inventory.js?v=14';
 
 const sharedItemArt = {
+  'key.computer-in-danger': './assets/inventory/key.computer-in-danger.webp?v=2',
   wand: './assets/inventory-wand.webp',
   'wood-axe': './assets/inventory-axe.webp',
   'rgb-block': './assets/inventory-rgb-block.webp',
@@ -16,7 +17,7 @@ function element(tag, className, value) {
   return node;
 }
 
-function itemIcon(id, className) {
+export function itemIcon(id, className) {
   const icon = element('img', className);
   icon.src = new URL(sharedItemArt[id] ?? `./assets/inventory/${id}.webp`, import.meta.url).href;
   icon.alt = '';
