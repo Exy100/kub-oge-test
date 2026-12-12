@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.js';
+import {LAUNCH,CONTACT} from './rootkit-ambush.js';
 import {paintedPart} from './painted-part.js?v=2';
 
 const graphite=0x46424b, edge=0x77717c, black=0x2e2a32, joint=0x16151d;
@@ -49,7 +50,8 @@ export function buildRootkit(body,metal,reflections,pivot,plate){
     plate(kit,[[-.35,.15],[0,.022],[.35,.15],[.30,.232],[-.30,.232]],.34,.385,black,graphite);
   });
   const eyes=pivot(head,'rootkit-eyes',0,0,.369);
-  paintedPart(eyes,'rootkit-amber',glow,({face})=>{
+  const amber=glow.clone();
+  paintedPart(eyes,'rootkit-amber',amber,({face})=>{
     for(const s of [-1,1]){
       const shape=[[.037,-.022],[.294,.069],[.273,.005],[.248,-.029],[.211,-.052],[.172,-.061],[.116,-.059],[.073,-.047]];
       if(s>0)shape.reverse();
@@ -112,10 +114,20 @@ export function buildRootkit(body,metal,reflections,pivot,plate){
     });
     sides.push({side,half,temple,cloak,tail,socket,arm,leg,knee});
   }
-  function pose({time,age,reduced,diskReady,stroke,grasp}){
+  function pose({time,age,reduced,diskReady,ambush,grasp}){
     const phase=time%10;
-    const unfold=(from,to)=>smoothstep(phase,3+from,3+to)-smoothstep(phase,9-to,9-from);
+    const t=ambush?.age??-1;
+    // Accelerate the usual unfolding sequence. Lift the torso before spreading the cape.
+    const reveal=1.5*(smoothstep(t,0,.24)-smoothstep(t,.72,.98));
+    const unfold=(from,to)=>smoothstep(Math.max(reveal,Math.min(phase-3,9-phase)),from,to);
+    const wind=smoothstep(t,.10,LAUNCH)-smoothstep(t,LAUNCH,CONTACT);
+    const drive=smoothstep(t,LAUNCH,CONTACT)-smoothstep(t,.505,.78);
+    const flash=reduced?0:smoothstep(t,.06,.18)-smoothstep(t,.19,.34);
     const lift=unfold(0,1.13),open=unfold(.26,1.5),spread=unfold(.48,1.5);
+    // Aim down from the BIOS package or up at a jumping player.
+    const slope=T.MathUtils.clamp(-(ambush?.dy??0)/1.155,-1,1);
+    const reach=1.56-.12*Math.abs(slope);
+    body.position.z=((ambush?.distance??0)-reach)*drive-.12*wind;
     const flight=smoothstep(phase,4.48,4.89)-smoothstep(phase,7.1,7.49);
     const hittingDisk=diskReady || (age!=null && age<.4);
     const punch=hittingDisk ? smoothstep(phase,5.7,5.99)-smoothstep(phase,6.08,6.37) : 0;
@@ -124,35 +136,39 @@ export function buildRootkit(body,metal,reflections,pivot,plate){
     const hipHeight=.324+.235*Math.cos(fold);
     const step=reduced?0:flight*Math.sin(phase*8);
     body.userData.shellHeight=.612+.91*lift+.326*open;
-    torso.position.y=.282+.497*lift;
-    torso.position.z=.315*punch;
-    torso.rotation.x=.12*flight+.12*punch;
+    torso.position.y=.282+.497*lift-.1*slope*drive;
+    torso.position.z=.315*punch+.29*drive;
+    const twist=-.18*wind+(.68+.13*Math.abs(slope))*drive;
+    torso.rotation.set(.12*flight+.12*punch+(.12+.29*slope)*drive,twist,0,'YXZ');
     head.position.set(0,.078+.413*lift,.142+.015*open);
     head.rotation.x=-.09*flight;
-    eyes.scale.y=1-.34*punch;
+    head.rotation.y=-twist;
+    amber.color.setScalar(1+3.5*flash);
+    eyes.scale.y=1-.34*punch+.45*flash-.48*drive;
     roof.position.set(0,.244+.259*open,-.128);
     roof.rotation.x=.281*open;
     for(const {side,half,temple,cloak,tail,socket,arm,leg,knee} of sides){
       half.rotation.z=-side*.384*open;
       temple.rotation.z=side*(.18+.28*open);
       cloak.position.set(side*lerp(.325,.018,spread),.27-.008*lift,-.394+.8*spread);
-      cloak.rotation.set(lerp(-1.57,-.45+.14*flight,spread),side*lerp(1.57,.50,spread),side*.14*spread,'ZXY');
+      cloak.rotation.set(lerp(-1.57,-.45+.14*flight+.21*drive,spread),side*lerp(1.57,.50,spread),side*.14*spread,'ZXY');
       tail.position.set(side*.012,.09+.20*lift,-.459);
-      tail.rotation.set(lerp(-1.57,.47+.61*flight,spread),-side*.28*spread,0);
-      const jab=side===-1?Math.max(punch,Math.max(0,stroke)/.28):0;
+      tail.rotation.set(lerp(-1.57,.47+.61*flight+.39*drive,spread),-side*.28*spread,0);
+      const jab=side===-1?Math.max(punch,drive):0;
       socket.position.set(side*(.37+.145*spread+.081*jab),.123+.039*lift,-.137+.203*spread+.168*jab);
       socket.rotation.y=-side*jab;
       arm.position.set(side*(.559+.142*spread),.20+.017*lift,-.139+.281*spread+.25*jab);
-      const swing=-.025-open*(.73-.37*side)+.17*step*side;
-      const aim=lerp(swing,-Math.PI/2-torso.rotation.x,jab);
+      const swing=-.025-open*(.73-.37*side)+.17*step*side-side*.55*wind;
+      const aim=lerp(swing,-Math.PI/2-torso.rotation.x+1.10*slope*drive,jab);
       arm.rotation.set(aim,0,side*(.10+.53*spread)*(1-jab),'ZXY');
       if(side===-1){
         arm.rotation.x=lerp(arm.rotation.x,-1.33-torso.rotation.x,grasp);
         arm.rotation.z*=1-grasp;
       }
       leg.position.set(side*(.48-.23*lift),hipHeight,.277*(1-lift));
-      leg.rotation.x=-fold+side*.55*step;
-      knee.rotation.x=fold+Math.max(0,-side*step)*.64;
+      const tuck=reduced?0:side*.67*drive;
+      leg.rotation.x=-fold+side*.55*step+tuck;
+      knee.rotation.x=fold+Math.max(0,-side*step)*.64-tuck;
     }
   }
   return {pose,knuckles};
