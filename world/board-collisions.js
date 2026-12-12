@@ -38,14 +38,27 @@ export function clearBoardContact(p,nearby,limits){
   return !!best;
 }
 
+const shapes={rootkit:[1.24,1.85,1.03],miner:[1.22,1.50,1.70],cipher:[1.55,1.03,1.16],worm:[.76,.83,1.28]};
+function hullSize(root,node,width,height,depth,out){
+  const c=Math.abs(Math.cos(root.rotation.y)),s=Math.abs(Math.sin(root.rotation.y));
+  width*=node.scale.x;depth*=node.scale.z;
+  out.x=width*c+depth*s;
+  out.z=width*s+depth*c;
+  out.y=(node.userData.shellHeight??height)*node.scale.y;
+  return out;
+}
+const fallback=[.82,1.45,.68];
+export function boardHull(actor,enemy){
+  const size=hullSize(actor.root,actor.body,...(shapes[enemy.id]??fallback),{});
+  return [size.x/2,size.z/2,size.y];
+}
 export function boardMovementContacts(solids,actors,enemies,guardian){
   const nearby=[];
-  const shapes={rootkit:[1.24,1.85,1.03],miner:[1.22,1.50,1.70],cipher:[1.55,1.03,1.16],worm:[.76,.83,1.28]};
   function bodyBox(node,root,enemy,[width,height,depth]){
     return {node,root,enemy,width,height,depth,position:node.position.clone(),scale:{x:width,y:height,z:depth}};
   }
   // Only the central body blocks movement. Weapons, feelers and UI can overlap.
-  const bodies=actors.map(({body,root},i)=>bodyBox(body,root,enemies[i],shapes[enemies[i].id]??[.82,1.45,.68]));
+  const bodies=actors.map(({body,root},i)=>bodyBox(body,root,enemies[i],shapes[enemies[i].id]??fallback));
   bodies.push(bodyBox(guardian,guardian,null,[1.91,1.66,1.22]));
 
   return function contacts(p){
@@ -58,11 +71,7 @@ export function boardMovementContacts(solids,actors,enemies,guardian){
       const {root,node,enemy}=box;
       if(!root.visible || (enemy && enemy.hp<=0))continue;
       node.getWorldPosition(box.position);
-      const width=box.width*node.scale.x,depth=box.depth*node.scale.z;
-      const c=Math.abs(Math.cos(root.rotation.y)),s=Math.abs(Math.sin(root.rotation.y));
-      box.scale.x=width*c+depth*s;
-      box.scale.z=width*s+depth*c;
-      box.scale.y=(node.userData.shellHeight??box.height)*node.scale.y;
+      hullSize(root,node,box.width,box.height,box.depth,box.scale);
       box.position.y+=box.scale.y/2;
       if(near(box))nearby.push(box);
     }

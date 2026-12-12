@@ -1,3 +1,5 @@
+import {showStun} from './stun-stars.js';
+import {RECOVERY,displacement} from '../skills/antivirus-claw.js';
 import {createBugPatrol} from './bug-patrol.js?v=2';
 
 import {createResonanceLock} from './resonance-lock.js';
@@ -43,6 +45,7 @@ export function createBugEncounter(index,{g,hp,walk,pose,alert},center,clear=()=
   let routeYaw=position();
   g.rotation.y=routeYaw;
   alert.clear();
+  showStun(hp,null,true);
   function towards(player){
     const dx=player.x-g.position.x,dz=player.z-g.position.z;
     return dx*dx+dz*dz<1e-8?g.rotation.y:Math.atan2(dx,dz);
@@ -94,11 +97,34 @@ export function createBugEncounter(index,{g,hp,walk,pose,alert},center,clear=()=
     bound=seconds;resonant=withLock;
     if(!withLock)poseLock(0,true);
   }
+  let repel=null;
+  function clawHit(push){
+    const shift=push(g.position);
+    if(!shift)return;
+    // The workshop also reserves the mechanic's standing area.
+    for(let i=1;i<=30;i++){
+      if(clear(g.position.x+shift.x*i/30,g.position.z+shift.z*i/30))continue;
+      shift.x*=(i-1)/30;shift.z*=(i-1)/30;break;
+    }
+    const start=g.position.clone();start.y=0;
+    repel={...shift,start};
+    hop=shove=null;pendingShove=bracing=false;hold=0;
+    bound=Math.max(RECOVERY,bound);
+    alert.clear();
+  }
   let returnStride=0;
   function update(dt,player,reduced){
     if(bound>0){
       const paused=Math.min(bound,dt);
       bound-=paused;dt-=paused;
+      if(repel){
+        repel.age+=paused;
+        const shift=displacement(repel,reduced);
+        g.position.set(repel.start.x+shift.x,shift.y,repel.start.z+shift.z);
+        pose(.7,0,false,0,shift.y);
+        if(repel.age>=RECOVERY-1e-8)repel=null;
+        showStun(hp,repel?.age,reduced);
+      }
       if(resonant)poseLock(bound,reduced);
       if(!dt)return;
     }
@@ -155,5 +181,5 @@ export function createBugEncounter(index,{g,hp,walk,pose,alert},center,clear=()=
     updateFacing(player,dt,reduced);
     walk(patrol,distance,g.rotation.y,reduced,routeYaw);
   }
-  return {update,bind,hit,advanceHop,shoveVelocity};
+  return {update,bind,clawHit,hit,advanceHop,shoveVelocity};
 }

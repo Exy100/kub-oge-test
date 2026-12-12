@@ -1,3 +1,5 @@
+import {showStun} from '../world/stun-stars.js';
+import {RECOVERY,displacement} from '../skills/antivirus-claw.js';
 import {createQuestMark} from '../world/quest-mark.js';
 import { TK501_NAME } from '../catalog/tk-501.js';
 import * as T from '../vendor/three.module.js';
@@ -5,7 +7,7 @@ import {createMeadowPlastic} from './meadow-plastic.js?v=3';
 import {createMeadowSight} from './meadow-sight.js';
 import {greenBug,UNARMED_DAMAGE} from '../catalog/bugs.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {inWandArc} from './workshop.js?v=29';
+import {inWandArc} from './workshop.js?v=30';
 import {createResonanceLock} from '../world/resonance-lock.js';
 import {poseClamp} from '../world/memory-pulse.js?v=3';
 import {buildRescueModels} from '../world/meadow-rescue-models.js?v=16';
@@ -205,6 +207,12 @@ export function createMeadowDefense({stage,site,island,player,camera,playLine,ca
         robot.laneX=(robot.laneX??0)+dx*fraction;robot.laneZ=(robot.laneZ??0)+dz*fraction;
       }
       positionRobot(robot,i,dropped);
+      if(robot.repel){
+        robot.repel.age=age-robot.repel.start;
+        const shift=displacement(robot.repel,reduced);
+        drone.body.position.x+=shift.x;drone.body.position.z+=shift.z;drone.body.position.y+=shift.y;
+        if(robot.repel.age>=RECOVERY)delete robot.repel;
+      }
     }
     for(const [i,drone] of drones.entries()){
       const robot=state.robots[i], {body,shade,laser,hands,hooks,eye}=drone;
@@ -215,6 +223,7 @@ export function createMeadowDefense({stage,site,island,player,camera,playLine,ca
       const kickOut=Math.sin(Math.PI*clamp(dropped/.75));
       const brake=Math.sin(Math.PI*clamp((dropped-.65)/(descent-.65)));
       if(airborne>0 || shade.scale.x!==1)shade.scale.setScalar(.40+.60*(1-airborne));
+      showStun(body,robot.repel?.age,reduced,1.04);
       const frozen=robot.until>age;
       for(const cuff of drone.bindings)poseClamp(cuff,robot.clampUntil-age,reduced);
       if(robot.resonanceUntil){
@@ -387,6 +396,17 @@ export function createMeadowDefense({stage,site,island,player,camera,playLine,ca
     if(applyDamage && index>=0)damage(index,STAFF_ATTACK.damage);
     return distance;
   }
+  function clawHit(push){
+    if(state.phase!=='fight' || !models)return;
+    models.drones.forEach(({body},i)=>{
+      const robot=state.robots[i];
+      if(!robot.hp)return;
+      const shift=push(body.position,.92,.92,.55);
+      if(!shift)return;
+      robot.repel={...shift,start:state.time};
+      robot.until=Math.max(robot.until,state.time+RECOVERY);
+    });
+  }
   function scriptHit(contains,hold,amount,resonant){
     if(state.phase!=='fight' || !models)return;
     models.drones.forEach(({body},i)=>{
@@ -400,5 +420,5 @@ export function createMeadowDefense({stage,site,island,player,camera,playLine,ca
       }
     });
   }
-  return {pilotPosition:()=>models?.pilot.position,scriptHit,plastic,tick,attack,pulseHit,defeated,pause,dispose(){pause();call.stop()}};
+  return {pilotPosition:()=>models?.pilot.position,clawHit,scriptHit,plastic,tick,attack,pulseHit,defeated,pause,dispose(){pause();call.stop()}};
 }
