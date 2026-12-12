@@ -38,7 +38,7 @@ const {chromium}=require('playwright');
     });
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
       window.boardTest={
-        full(value){const add=this.add??=bag.add;bag.add=value?item=>item.id==='key.computer-in-danger'?false:add(item):add},
+        full(id){const add=this.add??=bag.add;bag.add=id?item=>item.id!==id && add(item):add},
         go:()=>goToIsland(dangerIndex), id:()=>stage.locationId,
         at(x,z){player.position.set(stage.center+x,0,z);island.updateMatrixWorld(true);computer?.tick(.04,true,true)},
         state:()=>stage.board,bag:()=>bag.items(), unlocked:()=>stage.unlocked,
@@ -736,7 +736,6 @@ const {chromium}=require('playwright');
       for(let n=0;n<5;n++)await page.evaluate(id=>boardTest.bolt(id),id);
     }
     assert.deepEqual((await page.evaluate(()=>boardTest.state())).enemies.filter(e=>e.hp>0).map(e=>[e.id,e.hp]),[]);
-    await page.evaluate(()=>boardTest.full(true));
     for(const n of nodes){
       await page.evaluate(n=>boardTest.at(n.x+5,n.z+5),n);await page.keyboard.press('KeyE');
       const cards=serviceTasks[n.id].cards;
@@ -762,16 +761,50 @@ const {chromium}=require('playwright');
     assert.equal(restored.shapes,12);assert.equal(restored.disk,72);assert.equal(restored.crabY,drive.crabY);assert.equal(restored.cpu,8);
     assert.ok(restored.crabY>damaged.crabY+.45);
     assert.equal((await page.evaluate(()=>boardTest.thermalPose())).roof,intact.roof);
-    assert.ok(!await page.evaluate(()=>boardTest.unlocked()),'the key can be claimed later when a slot is free');
-    await page.evaluate(()=>boardTest.full(false));await page.keyboard.press('KeyE');
-    assert.ok(await page.evaluate(()=>boardTest.unlocked()));
-    const key=(await page.evaluate(()=>boardTest.bag())).find(i=>i.kind==='key');assert.equal(key.quantity,1);
-    await page.evaluate(()=>boardTest.at(-27,19));await page.keyboard.press('KeyE');
-    await dialog.getByRole('button',{name:'Забрать амулет'}).click();
+    const keys=()=>page.evaluate(()=>boardTest.bag().filter(i=>i.kind==='key').map(i=>i.quantity));
+    assert.deepEqual(await keys(),[]);
+    assert.equal((await page.evaluate(()=>boardTest.state())).goal,'disk');
+    assert.match(await page.locator('#quest-action').textContent(),/ключ у Антивируса/);
+    await page.evaluate(()=>boardTest.at(0,36));await page.keyboard.press('KeyE');
+    assert.equal(await dialog.getByRole('button',{name:'Забрать ключ'}).count(),0);
+    await page.keyboard.press('Escape');
+    assert.ok(!await page.evaluate(()=>boardTest.unlocked()));
+    await page.evaluate(()=>boardTest.at(-27,19));
+    assert.match(await page.locator('#field-action').textContent(),/Антивирус/);
     await page.keyboard.press('KeyE');
-    assert.equal(await dialog.getByRole('button',{name:'Забрать амулет'}).count(),0);
+    assert.equal(await dialog.locator('h2').textContent(),'Антивирус');
+    const gift=await dialog.locator('.guardian-gift').evaluate(async i=>{await i.decode();return i.src});
+    if(process.env.KEY_GIFT)await dialog.screenshot({path:process.env.KEY_GIFT});
+    const takeKey=dialog.getByRole('button',{name:'Забрать ключ'});
+    await page.evaluate(()=>boardTest.full('key.computer-in-danger'));
+    await takeKey.click();
+    assert.match(await dialog.innerText(),/Освободи одну ячейку/);
+    assert.deepEqual(await keys(),[]);
+    assert.ok(!await page.evaluate(()=>boardTest.unlocked()));
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>{boardTest.full('talisman.antivirus');boardTest.at(-34,21)});
+    await page.keyboard.press('KeyE');await takeKey.click();
+    assert.ok(await page.evaluate(()=>boardTest.unlocked()));
+    assert.deepEqual(await keys(),[1]);
+    const takeAmulet=dialog.getByRole('button',{name:'Забрать амулет'});
+    await takeAmulet.click();
+    assert.match(await dialog.innerText(),/сохраню амулет/);
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>boardTest.full(null));
+    await page.keyboard.press('KeyE');
+    assert.equal(await takeKey.count(),0);
+    await takeAmulet.click();
+    await page.keyboard.press('KeyE');
+    assert.equal(await takeAmulet.count(),0);
+    assert.deepEqual(await keys(),[1]);
     await page.keyboard.press('Escape');await page.keyboard.press('KeyB');
     await page.locator('[data-item="talisman.antivirus"] img').evaluate(i=>i.decode());
+    const keyCell=page.locator('[data-item="key.computer-in-danger"]');
+    assert.equal(await keyCell.locator('img').evaluate(async i=>{await i.decode();return i.src}),gift);
+    if(process.env.KEY_BAG){
+      await keyCell.click();
+      await page.locator('#inventory-dialog').screenshot({path:process.env.KEY_BAG});
+    }
     if(process.env.AMULET_BAG){
       await page.locator('[data-item="talisman.antivirus"]').click();
       await page.locator('#inventory-dialog').screenshot({path:process.env.AMULET_BAG});
