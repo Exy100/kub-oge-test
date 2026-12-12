@@ -1,4 +1,4 @@
-import {boardMovementContacts,clearBoardContact} from '../world/board-collisions.js';
+import {boardMovementContacts,clearBoardContact} from '../world/board-collisions.js?v=2';
 import {createCipherStrike} from '../world/cipher-strike.js?v=2';
 import {createBoardMelee,withinBoardMelee} from '../world/board-melee.js?v=3';
 import {createVirusScan} from '../world/virus-scan.js?v=3';
@@ -11,8 +11,8 @@ import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 import {createCoolerSound} from '../audio/cooler-sound.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=25';
-import {boardCreatures} from '../world/board-creatures.js?v=25';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=26';
+import {boardCreatures} from '../world/board-creatures.js?v=26';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=6';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -20,7 +20,7 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js?v=29';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {DISK_CHEW_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=21';
+import {DISK_CHEW_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=22';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,solids,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
@@ -395,6 +395,8 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
       const chipAge=e.carrying?DISK_CHEW_SECONDS-(e.chewUntil-phase):Infinity;
       const chipping=id==='cipher' && ((diskReady && phase%18>=2.12 && phase%18<3) || chipAge<.63);
       const scraping=!!a.scraperTip && ((diskReady && phase%18>=2.25 && phase%18<3) || (chipAge>=0 && chipAge<.35));
+      const toImpact=Math.abs(phase%10-6);
+      const landing=a.knuckles && toImpact<.72;
       const chipSector=chipping?(e.carrying?e.sector:nextDiskSector(state,id)):null;
 
       let strike=null;
@@ -407,12 +409,15 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
       const hasStride=thief || !!a.poseRaider;
       const traveled=hasStride && a.stride!=null?Math.hypot(stepX,stepZ):0;
       a.root.position.set(cx+p.x,id==='miner'?cardRoof(state.broken):(p.y??0),p.z);
+      if(landing){
+        a.root.position.y-=T.MathUtils.clamp(3.23-art.drive.deckY(),0,1.82)*(1-T.MathUtils.smoothstep(toImpact,.11,.43));
+      }
       if(reach?.outcome==='miss' && reach.enemy===id && !e.hold && !reduced){
         const dodge=T.MathUtils.smoothstep(age,GUARDIAN_CONTACT,GUARDIAN_RELEASE)*(1-T.MathUtils.smoothstep(age,GUARDIAN_RELEASE,1.20));
         a.root.position.x-=(reach.side??1)*.42*dodge;
       }
       const {x,y,z}=a.root.position,dx=player.position.x-x,dz=player.position.z-z;
-      const near=!e.hold && withinBoardMelee(dx,player.position.y-y,dz);
+      const near=!e.hold && !landing && withinBoardMelee(dx,player.position.y-y,dz);
       a.inMelee=near;
       let contact=false,headYaw=0;
       const stroke=id==='cipher'?0:melee[i].step(t,near,dt>0,()=>{contact=true},
@@ -427,12 +432,13 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
         const firstPose=a.stride==null;
         const facesDisk=(i<3 || id==='virus-north') && phase%18<3;
         const aim=!near?a.scan?.target:null;
-        if(firstPose || (!e.hold && (strike || aim || near || facesDisk || chipping || scraping || traveled>.00001))){
+        if(firstPose || (!e.hold && (strike || aim || near || id==='rootkit' || facesDisk || chipping || scraping || traveled>.00001))){
           let yaw;
           if(strike)yaw=strike.yaw;
-          else if(chipping || scraping)yaw=Math.PI;
+          else if(chipping || scraping || landing)yaw=Math.PI;
           else if(aim)yaw=Math.atan2(aim.x-cx-p.x,aim.z-p.z);
           else if(near)yaw=Math.atan2(dx,dz);
+          else if(id==='rootkit' && toImpact>=1.5)yaw=0;
           else if(facesDisk)yaw=Math.atan2(disk.x-p.x,disk.z-p.z);
           else if(firstPose){
             const ahead=track({...e,clock:e.clock+.02});yaw=Math.atan2(ahead.x-p.x,ahead.z-p.z);
@@ -486,7 +492,17 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
         a.jaw.visible=e.carrying;
         const age=e.carrying?DISK_CHEW_SECONDS-(e.chewUntil-phase):null;
         if(!e.hold || reduced || !a.raiderPosed){
-          a.poseRaider(a.stride,moving && traveled>.00001,phase,age,reduced,strike,diskReady);
+          a.poseRaider(a.stride,moving && traveled>.00001,phase,age,reduced,strike,diskReady,stroke);
+          if(a.knuckles)a.hp.position.y=a.body.userData.shellHeight+.30;
+          if(landing && toImpact<.30){
+            // Follow the front casting even when the two halves have split.
+            const hand=a.knuckles.parent;
+            hand.updateWorldMatrix(true,true);
+            bounds.setFromObject(hand);
+            const gap=bounds.min.z-art.drive.frontRimZ()-.012;
+            const reach=diskReady || chipAge<.3 ? 1-T.MathUtils.smoothstep(toImpact,.04,.24) : 0;
+            hand.parent.position.z+=gap<0 ? gap : gap*reach;
+          }
           if(scraping && !reduced){
             // Finish the ram stroke at the moving rim of the split HDD casting.
             const edge=a.scraperTip,slide=edge.parent;
@@ -522,7 +538,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
           tip.set(0,.08,.31);
           a.jaw.localToWorld(tip);a.body.worldToLocal(tip);
           a.parcel.position.copy(tip);
-          const grip=a.chipGrip??a.scraperTip;
+          const grip=a.chipGrip??a.scraperTip??a.knuckles;
           const pickup=reduced?0:1-T.MathUtils.smoothstep(age,0,grip ? .30 : .55);
           if(grip && !reduced && age<.64){
             grip.getWorldPosition(tip);a.body.worldToLocal(tip);
@@ -531,7 +547,18 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
           if(pickup){
             const origin=sectorOffset(e.sector);
             tip.set(cx+disk.x+origin.x,art.drive.sectorY(e.sector),disk.z+origin.z);
-            a.body.worldToLocal(tip);a.parcel.position.lerp(tip,pickup);
+            if(a.knuckles){
+              // Clear the front lip before descending to the fist.
+              const piece=a.body.localToWorld(a.parcel.position);
+              const overRim=T.MathUtils.smoothstep(age,0,.19);
+              piece.x=T.MathUtils.lerp(tip.x,piece.x,T.MathUtils.smoothstep(age,.09,.30));
+              piece.z=T.MathUtils.lerp(tip.z,piece.z,overRim)+.25*Math.sin(Math.PI*age/.30);
+              piece.y=T.MathUtils.lerp(tip.y,piece.y,T.MathUtils.smoothstep(age,.19,.30))
+                +.65*Math.sin(Math.PI*age/.30);
+              a.body.worldToLocal(piece);
+            }else{
+              a.body.worldToLocal(tip);a.parcel.position.lerp(tip,pickup);
+            }
           }
           const remaining=1-.82*T.MathUtils.smoothstep(age,0,DISK_CHEW_SECONDS);
           a.parcel.rotation.z=.23*(a.jaw.rotation.x-.14);

@@ -306,6 +306,12 @@ const {chromium}=require('playwright');
           const ready=roots.every((root,i)=>{
             const armor=root.getObjectByName('raider-armor'),mask=root.getObjectByName('raider-head').children[1];
             const finish=root.name==='board-cipher'?armor.material[0]:armor.material;
+            if(root.name==='board-rootkit'){
+              const eyes=root.getObjectByName('rootkit-amber');
+              const lids=root.getObjectsByProperty('name','rootkit-hinge');
+              return finish.map.image?.width===256 && eyes.material.isMeshBasicMaterial &&
+                lids.length===2 && lids[0].rotation.z>.3 && lids[1].rotation.z<-.3;
+            }
             if(root.name==='board-wiper'){
               const scraper=root.getObjectByName('wiper-scraper');
               return [finish,scraper.material].every(m=>m.map.image?.width===512 && m.bumpMap.image?.height===512 &&
@@ -347,12 +353,28 @@ const {chromium}=require('playwright');
           const hardware=solids.filter(s=>s.position.x>stage.center-48 && s.position.x<stage.center-15 &&
             s.position.z>-7 && s.position.z<37);
           const bounds=new THREE.Box3(),part=new THREE.Box3(),overlap=new THREE.Box3(),size=new THREE.Vector3();
-          const edge=root.getObjectByName('wiper-cutting-edge');
+          const knuckles=root.getObjectByName('rootkit-knuckles');
+          const edge=knuckles??root.getObjectByName('wiper-cutting-edge');
           const rim=hardware.find(s=>s.name==='hdd-case-half' && s.position.x>stage.center-34);
           for(let frame=0;frame<360;frame++){
             if(approach){player.position.copy(root.position);player.position.z+=1.3}
             computer.tick(.05,true,false);root.updateWorldMatrix(true,true);
-            if(edge && frame===59){
+            if(knuckles && frame<90){
+              const chipTop=root.position.y;
+              for(const name of ['raider-boot','rootkit-cape','rootkit-cloak-back']){
+                for(const mesh of root.getObjectsByProperty('name',name)){
+                  const low=part.setFromObject(mesh,true).min.y;
+                  if(low<chipTop-.001 || (name==='raider-boot' && low>chipTop+.001)){
+                    return {part:name,ground:chipTop,low,time:e.clock};
+                  }
+                }
+              }
+            }
+            if(knuckles && (frame===10 || frame===195)){
+              const lid=root.getObjectByName('rootkit-hinge');
+              if(Math.abs(lid.rotation.z)>.001 || Math.abs(root.position.y-1.795)>.001)return 'not folded on BIOS';
+            }
+            if(edge && frame===(knuckles?119:59)){
               edge.getWorldPosition(size);
               const gap=bounds.setFromCenterAndSize(rim.position,rim.scale).distanceToPoint(size);
               if(gap>.025)return {part:edge.name,gap,time:e.clock};
@@ -407,7 +429,7 @@ const {chromium}=require('playwright');
             return enemies.map(e=>{
               const body=island.getObjectByName('board-'+e.id);
               const jaw=body.getObjectByName('disk-chewing-jaw'),piece=body.getObjectByName('disk-bite-fragment');
-              const grip=body.getObjectByName('cipher-chip-grip')??body.getObjectByName('wiper-cutting-edge');
+              const grip=body.getObjectByName('cipher-chip-grip')??body.getObjectByName('wiper-cutting-edge')??body.getObjectByName('rootkit-knuckles');
               const gripGap=grip && grip.getWorldPosition(new THREE.Vector3()).distanceTo(piece.getWorldPosition(new THREE.Vector3()));
               const smile=body.getObjectByName('cipher-display-emitters')?.material.uniforms.expression.value.y;
               const piston=e.id==='wiper'?body.getObjectByName('wiper-crosshead').position.y:null;
@@ -711,6 +733,7 @@ const {chromium}=require('playwright');
     assert.ok(start.find(e=>e.id==='cipher').gripGap>1,'the fragment breaks off the platter first');
     assert.ok(bite.find(e=>e.id==='cipher').gripGap<.001,'the fragment reaches the claws at the rim');
     assert.ok(last.find(e=>e.id==='cipher').gripGap>.1,'the loose sector travels from the claws to the jaw');
+    assert.ok(bite.find(e=>e.id==='rootkit').gripGap<.001,'Rootkit catches the fragment with the striking hand');
     const pressFrames=[start,bite,last].map(f=>f.find(e=>e.id==='wiper'));
     assert.ok(pressFrames[0].piston<pressFrames[1].piston && pressFrames[2].piston-pressFrames[0].piston>.25,JSON.stringify(pressFrames));
     assert.ok(pressFrames[1].gripGap<.001,'the Wiper catches its sector at the scraper teeth');
@@ -768,7 +791,10 @@ const {chromium}=require('playwright');
     assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,blockedSounds:['swing'],concealed:true,protected:10});
     const clearance=await page.evaluate(()=>boardTest.wiperArmClearance());
     assert.ok(clearance>.025,'visible clearance between chest and arm panels: '+clearance);
-    for(const scenario of [['cipher',0,false],['cipher',50,true],['virus-north',0,false],['virus-north',50,true],['wiper',0,false],['wiper',50,true]]){
+    for(const scenario of [
+      ['cipher',0,false],['cipher',50,true],['virus-north',0,false],['virus-north',50,true],
+      ['wiper',0,false],['wiper',50,true],['rootkit',0,false],['rootkit',50,true],['rootkit',71,false]
+    ]){
       assert.equal(await page.evaluate(args=>boardTest.hddRoute(...args),scenario),null);
     }
     await page.reload();await page.locator('#play').click();await page.evaluate(()=>boardTest.go());

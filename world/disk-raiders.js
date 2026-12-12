@@ -4,6 +4,7 @@ import {paintedPart} from './painted-part.js?v=2';
 import {DISK_CHEW_SECONDS} from '../quests/board-defense.js?v=16';
 import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js?v=2';
 import {createCipherDisplay} from './cipher-display.js?v=2';
+import {buildRootkit} from './rootkit.js';
 import {wiperWorkshop} from './wiper-press.js?v=3';
 import {cipherLampMaterial} from './cipher-lamps.js';
 import {cipherPaint,cipherArmor,cipherLock,cipherPalm,cipherFinger} from './cipher-shell.js?v=2';
@@ -16,7 +17,6 @@ const styles={
   virus: {armor:virusPaint.shell,edge:virusPaint.lip,visor:0},
   wiper: {armor:0xb9c7c7,edge:0xe6e9da,visor:1},
   cipher:{armor:cipherPaint.armor,edge:cipherPaint.edge,visor:2},
-  rootkit:{armor:0x393644,edge:0x787086,visor:3},
   logger:{armor:0xd68f47,edge:0xf0c979,visor:4}
 };
 
@@ -105,7 +105,6 @@ export function diskRaiderWorkshop(reflections){
     band(top,bottom,tint);band(cap,top,edge);face(cap,tint);face(bottom.reverse(),tint);
   }
   return function build(body,id){
-    const {armor,edge,visor}=styles[id],crab=id==='cipher',hood=id==='rootkit',key=id==='logger';
     const virus=id==='virus',wiper=id==='wiper',arms=[],legs=[],pincers=[],crossheads=[];
     let scraperTip;
     function part(parent,name,paint){
@@ -115,6 +114,14 @@ export function diskRaiderWorkshop(reflections){
     }
     let scanner,copyCard;
     const lamps=[];
+    const parcel=part(body,'disk-bite-fragment',kit=>{
+      plate(kit,[[-.49,-.26],[-.16,-.48],[.43,-.29],[.50,.17],[.25,.42],[-.04,.30],[-.21,.48],[-.45,.22]],-.31,.29,0x82999f,nickel);
+      for(let j=0;j<3;j++)kit.block(-.05+j*.10,-.06,.30,.032,.43,.02,ivory,.008,-.24);
+    });
+    parcel.visible=false;
+
+    if(id==='rootkit')return {parcel,...buildRootkit(body,metal,reflections,pivot,plate)};
+    const {armor,edge,visor}=styles[id],crab=id==='cipher',key=id==='logger';
     const torso=pivot(body,'raider-chassis',0,crab?.56:.69,0);
     part(torso,'raider-armor',kit=>{
       const {block}=kit;
@@ -156,8 +163,6 @@ export function diskRaiderWorkshop(reflections){
           }
           for(const s of [-1,1])block(s*.206,.10,.38,.052,.49,.12,edge,.018);
           block(.24,.27,.40,.09,.085,.06,0xff5137,.018);
-        }else if(hood){
-          for(let j=-1;j<=1;j++)block(j*.23,.12,-.38,.29,.81,.18,armor,.065,j*.17);
         }else{
           block(0,.11,.34,.52,.40,.08,0x75888c,.04);
           for(let j=0;j<4;j++)block(-.15+j*.10,.11,.391,.043,.21,.023,rubber,.01,-.18);
@@ -180,30 +185,20 @@ export function diskRaiderWorkshop(reflections){
     part(head,'raider-mask',kit=>{
       if(wiper)return press.helmet(kit);
       const {block}=kit;
-      if(hood){
-        plate(kit,[[-.65,-.28],[-.39,-.37],[.39,-.37],[.65,-.28],[.52,.25],[.20,.45],[-.16,.45],[-.54,.24]],-.43,.32,armor,edge);
-        for(const s of [-1,1]){
-          plate(kit,[[s*.31,-.22],[s*.45,-.60],[s*.76,-.53],[s*.67,-.21],[s*.47,-.07]],-.28,.16,iron,edge);
-          for(let j=0;j<3;j++)block(s*(.65-j*.02),-.38-j*.07,.14,.085,.036,.13,nickel,.012);
-        }
-        for(const s of [-1,1])block(s*.49,-.03,.35,.17,.52,.20,iron,.045,-s*.32);
-        for(let j=0;j<5;j++)block(-.3+j*.15,.30,-.40,.058,.15,.17,nickel,.018);
-      }else{
-        const w=crab?.96:key?1.09:.91;
-        block(0,0,0,w,crab?.37:.58,crab?.54:.72,key?ivory:virus?virusPaint.graphite:armor,.12);
-        block(0,.17,-.02,w*.84,.14,.55,key?0xfff4d7:edge,.055);
-        if(virus){
-          block(0,.18,.22,.89,.17,.42,virusPaint.chest,.06);
-        }
-        if(virus)for(const s of [-1,1]){
-          block(s*.24,.43,-.10,.075,.38,.085,iron,.017,-s*.22);
-          block(s*.276,.62,-.10,.132,.14,.128,0x8ebd4f,.021);
-        }
-        if(key){
-          block(0,.295,-.05,.41,.019,.24,0xc4b796,.009);
-          block(.11,.309,-.03,.044,.012,.12,iron,.004);
-          block(0,.309,.019,.22,.012,.04,iron,.004);
-        }
+      const w=crab?.96:key?1.09:.91;
+      block(0,0,0,w,crab?.37:.58,crab?.54:.72,key?ivory:virus?virusPaint.graphite:armor,.12);
+      block(0,.17,-.02,w*.84,.14,.55,key?0xfff4d7:edge,.055);
+      if(virus){
+        block(0,.18,.22,.89,.17,.42,virusPaint.chest,.06);
+      }
+      if(virus)for(const s of [-1,1]){
+        block(s*.24,.43,-.10,.075,.38,.085,iron,.017,-s*.22);
+        block(s*.276,.62,-.10,.132,.14,.128,0x8ebd4f,.021);
+      }
+      if(key){
+        block(0,.295,-.05,.41,.019,.24,0xc4b796,.009);
+        block(.11,.309,-.03,.044,.012,.12,iron,.004);
+        block(0,.309,.019,.22,.012,.04,iron,.004);
       }
       block(0,0,crab?.30:.36,crab?.72:.81,.29,.09,rubber,.035);
       if(crab){
@@ -327,11 +322,7 @@ export function diskRaiderWorkshop(reflections){
       block(0,-.03,.12,.43,.13,.31,iron,.035);
       for(let j=-1;j<=1;j++)block(j*.135,.055,.23,.075,.105,.11,ivory,.02);
     });
-    const parcel=part(body,'disk-bite-fragment',kit=>{
-      plate(kit,[[-.49,-.26],[-.16,-.48],[.43,-.29],[.50,.17],[.25,.42],[-.04,.30],[-.21,.48],[-.45,.22]],-.31,.29,0x82999f,nickel);
-      for(let j=0;j<3;j++)kit.block(-.05+j*.10,-.06,.30,.032,.43,.02,ivory,.008,-.24);
-    });
-    parcel.visible=false;jaw.visible=false;
+    jaw.visible=false;
     function pose(stride,walking,time,age,reduced,strike=null,diskReady=true){
       for(const lamp of lamps)lamp.uniforms.time.value=reduced?0:time;
       const chewing=age!=null,beat=reduced || !chewing?0:(1-Math.cos(age*(crab?10:id==='wiper'?14:12)))*.5;
@@ -407,11 +398,6 @@ export function diskRaiderWorkshop(reflections){
         if(knee)knee.rotation.x=.32*Math.max(0,-swing);
       }
       jaw.rotation.x=.14+.50*beat;
-      if(hood){
-        const attack=Math.max(0,1-Math.abs(time%10-6)/1.45);
-        const open=T.MathUtils.smoothstep(attack,0,.5);
-        torso.scale.y=.56+.44*open;head.rotation.x+=.23*(1-open);
-      }
     }
     if(crab)body.traverse(piece=>{
       if(piece.material!==metal || piece===parcel)return;

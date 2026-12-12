@@ -161,9 +161,12 @@ export function track(enemy){
   else if(enemy.id==='locker'){x+=4;z+=3}
   else if(enemy.id==='miner'){x-=1.35;z=n.z+.06}
   else if(enemy.id==='rootkit'){
-    const dash=Math.max(0,1-Math.abs((t%10)-6)/1.45);
+    // Allow the hood to open on the package before the round trip.
+    const u=Math.max(0,Math.min(1,(1.5-Math.abs(t%10-6))/1.39));
+    const dash=u*u*(3-2*u);
+    z=n.z;
     x+=(nodes[0].x-x)*dash;z+=(nodes[0].z+4.6-z)*dash+15*Math.sin(Math.PI*dash);
-    return {x,z,y:4*Math.sin(Math.PI*dash)};
+    return {x,z,y:1.795+.24*dash+6.4*Math.sin(Math.PI*dash)};
   }else{x+=3.3*Math.sin(t*.38);z+=1.4*(1-Math.cos(t*.38))}
   return {x,z};
 }

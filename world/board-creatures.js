@@ -1,6 +1,6 @@
 import {buildBootLocker} from './boot-locker.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {diskRaiderWorkshop} from './disk-raiders.js?v=12';
+import {diskRaiderWorkshop} from './disk-raiders.js?v=13';
 import {createWormBuilder} from './network-worm.js';
 import {buildMinerSnail} from './miner-snail.js?v=6';
 import {createResonanceLock} from './resonance-lock.js';
@@ -93,6 +93,6 @@ export function boardCreatures(island,snailFinish,reflections){
     const hp=new T.Group();hp.position.y=worm?2.25:tall?2.2:1.96;root.add(hp);
     mesh(hp,cube,ink,0,0,0,1.05,.16,.08);
     const fill=mesh(hp,cube,0x7bd59a,0,0,.055,1,.10,.04);
-    return {root,body,legs,poseLocker,animateWorm,parcel,jaw:raider?.jaw,chipGrip:raider?.chipGrip,scraperTip:raider?.scraperTip,poseRaider:raider?.pose,scanner:raider?.scanner,keyBuffer,hp,fill,animateMiner,lock:createResonanceLock(hp)};
+    return {root,body,legs,poseLocker,animateWorm,parcel,jaw:raider?.jaw,knuckles:raider?.knuckles,chipGrip:raider?.chipGrip,scraperTip:raider?.scraperTip,poseRaider:raider?.pose,scanner:raider?.scanner,keyBuffer,hp,fill,animateMiner,lock:createResonanceLock(hp)};
   };
 }
