@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { impactFire } from './impact-fire.js';
+import { impactFire } from './impact-fire.js?v=2';
 import { PLAYER_HEIGHT } from '../physics.js';
 
 const height = 6 * PLAYER_HEIGHT;
@@ -171,7 +171,8 @@ function veinMaterial(){
   });
 }
 
-function impactBed(root,x,z,map,bumpMap){
+function impactBed(root,x,z,mineral,soil){
+  const {map,bumpMap}=mineral;
   const stone=new THREE.DodecahedronGeometry(1);
   const broken=new THREE.MeshStandardMaterial({map,bumpMap,bumpScale:.065,color:0xc4b5b1,roughness:.95});
   const bed=new THREE.InstancedMesh(stone,broken,24);
@@ -195,7 +196,7 @@ function impactBed(root,x,z,map,bumpMap){
   }
   bed.castShadow=bed.receiveShadow=true;
   root.add(bed);
-  return impactFire(root,sites);
+  return impactFire(root,sites,[broken,soil,mineral]);
 }
 
 function crownDust(root,x,z,shoulders){
@@ -280,7 +281,7 @@ function amethystMaterial(map,bumpMap){
   return material;
 }
 
-export function buildMeteor(root,box,obstacles,x,z){
+export function buildMeteor(root,box,obstacles,x,z,soil){
   const loader=new THREE.TextureLoader();
   function texture(file){
     const map=loader.load(new URL('../assets/meteor/'+file,import.meta.url).href);
@@ -293,7 +294,7 @@ export function buildMeteor(root,box,obstacles,x,z){
   const mineral=new THREE.MeshStandardMaterial({
     map,bumpMap:texture('relief.webp'),bumpScale:.105,vertexColors:true,roughness:.79,metalness:.12,
   });
-  const burn=impactBed(root,x,z,map,mineral.bumpMap);
+  const burn=impactBed(root,x,z,mineral,soil);
   const shoulders=[];
   const light=veinMaterial();
   const amethystMap=texture('amethyst.webp');

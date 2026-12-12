@@ -29,7 +29,7 @@ import { installCheatMenu } from './dev/cheat-menu.js?v=3';
 import { BUILD_MATERIALS } from './catalog/index.js';
 import { LOCATIONS } from './locations/index.js?v=18';
 import { createSimpleArchEffect } from './world/simple-arch.js';
-import { buildIslandTerrain } from './world/island-terrain.js?v=14';
+import { buildIslandTerrain } from './world/island-terrain.js?v=15';
 import { createForgeState, forgeBrief, repairedBugs } from './forge-state.js?v=10';
 import { drawQuestDiagram } from './quest-diagram.js?v=2';
 import { createPlayerInventory } from './player-inventory.js?v=14';

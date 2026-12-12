@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 
-import { buildMeteor } from './meteor-monolith.js?v=8';
+import { buildMeteor } from './meteor-monolith.js?v=9';
 
 const turf = [0x92b570, 0x97b975, 0x9cbd78, 0x94b874, 0x9bbb76];
 function addMeadowGrass(root,geo,center,meteor,width,depth){
@@ -81,6 +81,7 @@ function impactRing(root,x,z){
   rimMesh.receiveShadow=true;
   rimMesh.position.set(x,0,z);
   root.add(rimMesh);
+  return rimMesh.material;
 }
 
 export function buildMeteorMeadow(root,geo,box,obstacles,location,width,depth) {
@@ -105,6 +106,6 @@ export function buildMeteorMeadow(root,geo,box,obstacles,location,width,depth) {
 
   addMeadowGrass(root,geo,center,meteor,width,depth);
   const x=center+meteor.x, z=meteor.z;
-  impactRing(root,x,z);
-  return buildMeteor(root,box,obstacles,x,z);
+  const soil=impactRing(root,x,z);
+  return buildMeteor(root,box,obstacles,x,z,soil);
 }
