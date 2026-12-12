@@ -19,6 +19,7 @@ const {chromium}=require('playwright');
       requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27');
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
+        if(this.src.endsWith('/logger-catch.wav')){window.catches++;window.catchClip=this}
         if(this.src.endsWith('/locker-whoosh.wav')){window.lockerSounds.push(this.playbackRate);window.lockerClip=this}
         if(this.src.endsWith('/rootkit-swing.wav')){window.rootkitSounds.push('swing');window.rootkitSwing=this}
         if(this.src.endsWith('/rootkit-impact.wav')){window.rootkitSounds.push('hit');window.rootkitHit=this}
@@ -35,7 +36,7 @@ const {chromium}=require('playwright');
         }
         return play.call(this);
       };
-      window.transfers=0;window.rootkitSounds=[];window.scraperAudio=[];window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
+      window.transfers=0;window.catches=0;window.rootkitSounds=[];window.scraperAudio=[];window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
     });
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
       window.boardTest={
@@ -524,6 +525,34 @@ const {chromium}=require('playwright');
           }
           return gap;
         },
+        loggerCatch(reduced,interrupt){
+          const state=stage.board,e=state.enemies.find(enemy=>enemy.id==='logger');
+          state.crabTime=-100;state.crabReach=null;state.fixed=[];state.sectors=72;state.lostSectors=[];
+          for(const other of state.enemies)other.hp=0;
+          Object.assign(e,{hp:10,clock:12,hold:0,cycles:0,carrying:false,repel:null});
+          player.position.set(stage.center+2,0,29);
+          window.catches=0;
+          const root=island.getObjectByName('board-logger');
+          const piece=root.getObjectByName('disk-bite-fragment'),grip=root.getObjectByName('fragment-grip');
+          const point=node=>node.getWorldPosition(new THREE.Vector3());
+          const tick=dt=>computer.tick(dt,true,reduced);
+          const keys=[0,2.4,2.7,2.65,.5].map(dt=>{
+            tick(dt);
+            return root.getObjectsByProperty('name','logger-key').filter(k=>k.visible).length;
+          });
+          const sent=root.getObjectByName('logger-packet').visible;
+          tick(.55);
+          const flight=reduced?!piece.visible:point(piece).y>5 && point(piece).distanceTo(point(grip))>6;
+          const start=point(piece);
+          e.hold=1;tick(.98);
+          const paused=point(piece).distanceTo(start)<.0001 && !window.catches;
+          if(interrupt)computer.clawHit(()=>({x:1,z:0,age:0}));
+          tick(.84);
+          const caught=piece.visible && point(piece).distanceTo(point(grip))<.0001;
+          const spark=root.getObjectByName('logger-impact').visible;
+          tick(interrupt?3:.35); // Let the claw stun expire before checking for a late catch.
+          return {keys,sent,flight,paused,caught,spark,sounds:window.catches,sectors:state.sectors};
+        },
         stompCheck(id,plasticFragment){
           const state=stage.board,e=state.enemies.find(enemy=>enemy.id===id);
           const root=island.getObjectByName('board-'+id),cpu=id.startsWith('cpu');
@@ -534,7 +563,7 @@ const {chromium}=require('playwright');
           for(const enemy of state.enemies)enemy.hp=0;
           state.crabTime=-100;state.crabReach=null;
           player.position.set(stage.center,0,38);
-          Object.assign(e,{clock:takenAt+.73,carrying:true,plasticFragment,hp:10,hold:0,sector:7,chipTarget:0,takenAt,stompTime:0});
+          Object.assign(e,{clock:takenAt+(id==='logger'?1.7:.73),repel:null,carrying:true,plasticFragment,hp:10,hold:0,sector:7,chipTarget:0,takenAt,stompTime:0});
           const grip=root.getObjectByName('fragment-grip');
           const model=cpu?piece:piece.getObjectByName(plasticFragment?'hdd-plastic-panel':'hdd-circuit-shard');
           if(plasticFragment && model.material!==island.getObjectByName('hdd-case-half').material){
@@ -1087,6 +1116,12 @@ const {chromium}=require('playwright');
     ]){
       assert.equal(await page.evaluate(args=>boardTest.hddRoute(...args),scenario),null);
     }
+    for(const [reduced,interrupt] of [[false,false],[true,false],[false,true]]){
+      assert.deepEqual(await page.evaluate(args=>boardTest.loggerCatch(...args),[reduced,interrupt]),
+        {keys:[1,2,3,4,0],sent:true,flight:true,paused:true,caught:!interrupt,spark:!interrupt && !reduced,
+          sounds:interrupt?0:1,sectors:71});
+    }
+    await page.waitForFunction(()=>window.catchClip?.duration>0 && window.catchClip.currentTime>0,null,{polling:50});
     for(const id of ['virus','virus-north','wiper','cipher','rootkit','logger','cpu-virus','cpu-cutter','cpu-borer']){
       for(const plastic of id.startsWith('cpu')?[false]:[true,false]){
         assert.deepEqual(await page.evaluate(args=>boardTest.stompCheck(...args),[id,plastic]),

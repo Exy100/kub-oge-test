@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.js';
+import {poseLogger} from './logger-catch.js';
 import {paintedPart} from './painted-part.js?v=2';
 
 import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js?v=2';
@@ -327,7 +328,7 @@ export function diskRaiderWorkshop(reflections,caseMaterial){
       for(const lamp of lamps)lamp.uniforms.time.value=reduced?0:lampTime;
       const carrying=age!=null;
       const prep=!reduced && !carrying && (((crab || wiper) && diskReady) || virus) && time%18<3?T.MathUtils.smoothstep(time%18,2.25,2.96):0;
-      const dip=carrying && !reduced?Math.max(0,1-age/.42):prep;
+      const dip=!key && carrying && !reduced?Math.max(0,1-age/.42):prep;
       const step=walking?Math.sin(stride):0;
       torso.position.y=(crab?.56:wiper?1.24:.69)+.045*Math.abs(step)-.065*dip;
       torso.rotation.set(.20*dip,0,step*(crab?.045:.055));
@@ -398,6 +399,7 @@ export function diskRaiderWorkshop(reflections,caseMaterial){
         arm.rotation.x=T.MathUtils.lerp(arm.rotation.x,(wiper?-.98:-1.09)+.052*step,grasp);
         arm.rotation.z=T.MathUtils.lerp(key?0:arm.rotation.z,.045,grasp);
       }
+      if(key)poseLogger(arms,head,time,age,reduced);
       for(const {foot,side,row,knee} of legs){
         const swing=walking?Math.sin(stride+(side>0?Math.PI:0)+row*Math.PI):0;
         foot.rotation.x=swing*(crab?.39:.57);
