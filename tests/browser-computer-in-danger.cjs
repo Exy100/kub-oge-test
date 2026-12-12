@@ -381,7 +381,7 @@ const {chromium}=require('playwright');
             }
             let collision;
             rig.traverseVisible(mesh=>{
-              if(!mesh.isMesh || mesh.name==='disk-bite-fragment')return;
+              if(!mesh.isMesh || mesh.parent.name==='disk-bite-fragment')return;
               if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
               part.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
               for(const solid of hardware){
@@ -418,7 +418,7 @@ const {chromium}=require('playwright');
           }
           return gap;
         },
-        stompCheck(id){
+        stompCheck(id,plasticFragment){
           const state=stage.board,e=state.enemies.find(enemy=>enemy.id===id);
           const root=island.getObjectByName('board-'+id),cpu=id.startsWith('cpu');
           const piece=root.getObjectByName(cpu?'cpu-stolen-tile':'disk-bite-fragment');
@@ -428,18 +428,21 @@ const {chromium}=require('playwright');
           for(const enemy of state.enemies)enemy.hp=0;
           state.crabTime=-100;state.crabReach=null;
           player.position.set(stage.center,0,38);
-          Object.assign(e,{clock:takenAt+.73,carrying:true,hp:10,hold:0,sector:7,chipTarget:0,takenAt,stompTime:0});
+          Object.assign(e,{clock:takenAt+.73,carrying:true,plasticFragment,hp:10,hold:0,sector:7,chipTarget:0,takenAt,stompTime:0});
           const grip=root.getObjectByName('fragment-grip');
+          const model=cpu?piece:piece.getObjectByName(plasticFragment?'hdd-plastic-panel':'hdd-circuit-shard');
+          const correct=()=>piece.visible && (cpu || (model.visible && piece.children.filter(m=>m.visible).length===1));
           for(let i=0;i<8;i++){
             computer.tick(.05,true,false);
             const pos=grip.getWorldPosition(new THREE.Vector3()),q=grip.getWorldQuaternion(new THREE.Quaternion());
-            if(pos.distanceTo(piece.getWorldPosition(new THREE.Vector3()))>.0001 ||
+            if(!correct() || pos.distanceTo(piece.getWorldPosition(new THREE.Vector3()))>.0001 ||
                 q.angleTo(piece.getWorldQuaternion(new THREE.Quaternion()))>.0001)return 'slipping grip';
           }
           e.clock=takenAt+travel;e.stompTime=.4+3.77-.13;
           const sample=dt=>{
             computer.tick(dt,true,false);root.updateWorldMatrix(true,true);
-            return new THREE.Box3().setFromObject(piece,true);
+            if(!correct())throw Error(id+" changed fragment while stomping");
+            return new THREE.Box3().setFromObject(model,true);
           };
           const before=sample(.02),raised=new THREE.Box3().setFromObject(foot,true).min.y;
           e.hold=.5;
@@ -452,6 +455,17 @@ const {chromium}=require('playwright');
               before.getCenter(new THREE.Vector3()).setY(0).distanceTo(after.getCenter(new THREE.Vector3()).setY(0))<.015,
             contact:Math.abs(sole.min.y-after.max.y)<.01 && sole.max.x>after.min.x && sole.min.x<after.max.x &&
               sole.max.z>after.min.z && sole.min.z<after.max.z};
+        },
+        returnedModel(plasticFragment){
+          const state=stage.board,e=state.enemies.find(enemy=>enemy.id==='virus');
+          for(const enemy of state.enemies)enemy.hp=0;
+          e.plasticFragment=plasticFragment;
+          state.lostSectors=[];state.sectors=72;
+          state.crabReach={at:state.clock-.72,x:-35,z:20.6,point:{x:-35,z:20.6},side:-1,
+            enemy:e.id,fragment:8,outcome:'caught'};
+          computer.tick(0,true,false);
+          const returned=island.getObjectByName('guardian-returned-sector');
+          return returned.visible && returned.children.filter(m=>m.visible).map(m=>m.name);
         },
         theftFrames(){
           this.at(-34,22);window.cracks=0;
@@ -832,8 +846,14 @@ const {chromium}=require('playwright');
       assert.equal(await page.evaluate(args=>boardTest.hddRoute(...args),scenario),null);
     }
     for(const id of ['virus','virus-north','wiper','cipher','rootkit','logger','cpu-virus','cpu-cutter','cpu-borer']){
-      assert.deepEqual(await page.evaluate(id=>boardTest.stompCheck(id),id),
-        {paused:true,raised:true,cracked:2,sparks:true,fixed:true,contact:true},id);
+      for(const plastic of id.startsWith('cpu')?[false]:[true,false]){
+        assert.deepEqual(await page.evaluate(args=>boardTest.stompCheck(...args),[id,plastic]),
+          {paused:true,raised:true,cracked:2,sparks:true,fixed:true,contact:true},id);
+      }
+    }
+    for(const plastic of [true,false]){
+      assert.deepEqual(await page.evaluate(value=>boardTest.returnedModel(value),plastic),
+        [plastic?'hdd-plastic-panel':'hdd-circuit-shard']);
     }
     await page.reload();await page.locator('#play').click();await page.evaluate(()=>boardTest.go());
     assert.equal(await page.evaluate(()=>boardTest.collisionRoutes()),null);

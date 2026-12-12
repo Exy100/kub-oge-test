@@ -3,7 +3,7 @@ import {paintedPart} from './painted-part.js?v=2';
 
 import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js?v=2';
 import {createCipherDisplay} from './cipher-display.js?v=2';
-import {diskFragment} from './fragment-stomp.js?v=2';
+import {diskFragment} from './fragment-stomp.js?v=3';
 import {buildRootkit} from './rootkit.js?v=3';
 import {wiperWorkshop} from './wiper-press.js?v=3';
 import {cipherLampMaterial} from './cipher-lamps.js';
@@ -51,6 +51,7 @@ export function diskRaiderWorkshop(reflections){
   enamel.wrapS=enamel.wrapT=T.RepeatWrapping;
   for(const map of [enamel,labels]){map.colorSpace=T.SRGBColorSpace;map.anisotropy=4}
   const metal=new T.MeshStandardMaterial({vertexColors:true,map:enamel,bumpMap:enamel,bumpScale:.012,roughness:.46,metalness:.28});
+  const fragment=diskFragment(metal);
   const lacquer=load('virus-panel-enamel.webp'),grain=load('virus-panel-finish.webp');
   lacquer.colorSpace=T.SRGBColorSpace;
   for(const map of [lacquer,grain]){map.anisotropy=4}
@@ -114,7 +115,7 @@ export function diskRaiderWorkshop(reflections){
     }
     let scanner,copyCard;
     const lamps=[];
-    const parcel=diskFragment(body,metal);
+    const parcel=fragment.clone();body.add(parcel);
     if(id==='rootkit'){
       const rig=buildRootkit(body,metal,reflections,pivot,plate);
       const carryGrip=pivot(rig.knuckles.parent,'fragment-grip',0,-.515,.16);
@@ -405,7 +406,7 @@ export function diskRaiderWorkshop(reflections){
       }
     }
     if(crab)body.traverse(piece=>{
-      if(piece.material!==metal || piece===parcel)return;
+      if(piece.material!==metal || piece.parent===parcel)return;
       // The baked parts also contain rubber, steel and the brass lock.
       // Group the purple paint by triangle so only the dyed plates take this finish.
       const g=piece.geometry,colors=g.attributes.color,plates=[],hardware=[];

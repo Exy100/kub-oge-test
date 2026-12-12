@@ -240,6 +240,8 @@ function stepDiskBite(s,e,old,onDiskBite){
   const next=at+(Math.floor((old-at)/period)+1)*period;
   if(next>e.clock)return;
   e.sector=nextDiskSector(s,e.id);s.lostSectors.push(e.sector);s.sectors--;
+  // Keep the last choice between raids. Only a successful theft flips it.
+  e.plasticFragment=!e.plasticFragment;
   takeFragment(e,next);
   onDiskBite?.(e.id);
 }

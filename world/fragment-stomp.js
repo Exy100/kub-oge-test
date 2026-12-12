@@ -1,14 +1,35 @@
 import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js?v=2';
-import {dropAge,eatsCpu,LOWER_SECONDS,STOMP_SECONDS} from '../quests/board-defense.js?v=24';
+import {dropAge,eatsCpu,LOWER_SECONDS,STOMP_SECONDS} from '../quests/board-defense.js?v=25';
 
 const {smoothstep}=T.MathUtils;
 const fingers=new T.MeshStandardMaterial({vertexColors:true,metalness:.42,roughness:.44});
 const hot=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
 
-// The same circuit shard is visible from the break through the last stomp.
-export function diskFragment(body,metal){
-  const fragment=paintedPart(body,'disk-bite-fragment',metal,({band,face,block})=>{
+// A fine, repeatable mould grain shared by all stolen panels. Keep it
+// independent of the gameplay RNG and filter it at normal camera distance.
+function mouldedPlastic(){
+  const size=128,pixels=new Uint8Array(size*size*4);
+  let seed=91;
+  for(let i=0;i<pixels.length;i+=4){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const grain=seed>>>24;
+    pixels[i]=pixels[i+1]=pixels[i+2]=179+(grain>>2);
+    pixels[i+3]=255;
+  }
+  const map=new T.DataTexture(pixels,size,size);
+  map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
+  map.wrapS=map.wrapT=T.RepeatWrapping;map.needsUpdate=true;
+  return new T.MeshStandardMaterial({vertexColors:true,map,bumpMap:map,bumpScale:.007,
+    metalness:0,roughnessMap:map,roughness:.89});
+}
+
+// Both profiles have the same sole contact height and fit the same fingers.
+// Clones share geometry and textures but have independent visibility.
+export function diskFragment(metal){
+  const fragment=new T.Group();
+  fragment.name='disk-bite-fragment';
+  paintedPart(fragment,'hdd-circuit-shard',metal,({band,face,block})=>{
     const outline=[[-.56,-.24],[-.31,-.46],[.44,-.39],[.57,.15],[.32,.43],[-.11,.37],[-.42,.46]];
     const rim=(y,k)=>outline.map(([x,z])=>[x*k,y,z*k]);
     const base=rim(0,.94),side=rim(.04,1),lip=rim(.14,1),top=rim(.18,.94);
@@ -23,8 +44,27 @@ export function diskFragment(body,metal){
     }
     for(let i=0;i<5;i++)block(-.28+i*.119,.189,.281,.068,.022,.116,0xffcc58,.005);
   },points=>points.map(([x,y,z])=>[x+y,z+y]));
+  const panel=paintedPart(fragment,'hdd-plastic-panel',mouldedPlastic(),({block})=>{
+    const black=0x20232a,graphite=0x444850;
+    block(0,.079,0,1.11,.158,.77,black,.039);
+    block(0,.099,0,1.125,.037,.782,graphite,.009);
+    block(0,.166,0,1.057,.066,.724,0x999da3,.024);
+    // Moulded vent ribs, a recessed latch and two dark locating holes.
+    block(-.122,.197,0,.617,.016,.49,black,.008);
+    for(let i=0;i<5;i++)block(-.36+.118*i,.209,0,.057,.02,.46,0x777d85,.009);
+    block(.32,.197,0,.145,.022,.69,graphite,.01);
+    block(.32,.211,.17,.105,.016,.178,black,.006);
+    for(const z of [-.265,.265])block(.45,.2,z,.064,.012,.065,black,.006);
+  },points=>points.map(([x,y,z])=>[x+y,z-y]));
+  panel.visible=false;
   fragment.visible=false;
   return fragment;
+}
+
+export function showDiskFragment(fragment,plastic){
+  const [circuit,panel]=fragment.children;
+  circuit.visible=!plastic;
+  panel.visible=!!plastic;
 }
 
 // Lift a whole articulated leg above its walking pose. The support leg stays planted.

@@ -170,6 +170,25 @@ test('48-fragment saves preserve damage and carried IDs when upgraded to 72',()=
   }
 });
 
+test('each HDD thief alternates plastic and circuit on successful bites, including across saves',()=>{
+  for(const [id,at,period] of [['virus',3,18],['virus-north',3,18],['cipher',3,18],['wiper',3,18],['rootkit',6,10],['logger',20,20]]){
+    let s=createBoardState();
+    for(const e of s.enemies)if(e.id!==id)e.hp=0;
+    for(const [i,plastic] of [true,false,true].entries()){
+      const e=s.enemies.find(enemy=>enemy.id===id);
+      e.clock=at+period*i-.1;
+      stepBoard(s,.2,()=>.99);
+      assert.equal(e.plasticFragment,plastic,id);
+      assert.equal(s.sectors,71,id);
+      s=restoreBoardParts(JSON.parse(JSON.stringify(s)));
+      const loaded=s.enemies.find(enemy=>enemy.id===id);
+      assert.equal(loaded.plasticFragment,plastic,id);
+      returnSector(s,loaded);
+      assert.equal(s.sectors,72,id);
+    }
+  }
+});
+
 test('each HDD attacker allows ten active seconds after setting the fragment down',()=>{
   for(const [id,at,travel] of [['virus',3,7],['virus-north',3,7],['wiper',3,7],['cipher',3,7],['rootkit',6,1.5],['logger',20,7]]){
     const s=createBoardState(),e=s.enemies.find(enemy=>enemy.id===id);
@@ -177,6 +196,7 @@ test('each HDD attacker allows ten active seconds after setting the fragment dow
     // Leave exactly one fragment, so the rootkit cannot take another at the deadline.
     s.lostSectors=Array.from({length:71},(_,i)=>i);s.sectors=1;e.clock=at-.25;
     stepBoard(s,.25,()=>.99);
+    assert.equal(e.plasticFragment,true,id);
     assert.equal(e.takenAt,at,id);assert.equal(e.sector,71,id);assert.equal(s.sectors,0,id);
     e.hold=2;
     stepBoard(s,2,()=>.99);assert.equal(e.clock,at,id);
@@ -193,6 +213,7 @@ test('each HDD attacker allows ten active seconds after setting the fragment dow
     assert.equal(saved.sectors,1,id);assert.ok(!saved.lostSectors.includes(71),id);
     stepBoard(s,.011,()=>.99);
     assert.ok(!e.carrying,id);assert.equal(e.sector,null,id);
+    assert.equal(e.plasticFragment,true,id);
     returnSector(s,e);assert.equal(s.sectors,0,id);
   }
 });

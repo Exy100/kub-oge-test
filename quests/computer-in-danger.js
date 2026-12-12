@@ -2,7 +2,7 @@ import {boardMovementContacts,clearBoardContact} from '../world/board-collisions
 import {createCipherStrike} from '../world/cipher-strike.js?v=2';
 import {createBoardMelee,withinBoardMelee} from '../world/board-melee.js?v=3';
 import {createVirusScan} from '../world/virus-scan.js?v=3';
-import {inspectBoard} from './board-diagnostics.js?v=7';
+import {inspectBoard} from './board-diagnostics.js?v=8';
 import {GUARDIAN_CONTACT,GUARDIAN_RELEASE,FRAGMENT_ARRIVAL} from '../world/guardian-motion.js';
 import {guardianAudio} from '../audio/guardian-intercept.js';
 import {makeAntivirusGuardian} from '../world/antivirus-guardian.js?v=4';
@@ -12,8 +12,8 @@ import {createCoolerSound} from '../audio/cooler-sound.js';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=26';
-import {createStomp} from '../world/fragment-stomp.js?v=2';
-import {boardCreatures} from '../world/board-creatures.js?v=28';
+import {createStomp,showDiskFragment} from '../world/fragment-stomp.js?v=3';
+import {boardCreatures} from '../world/board-creatures.js?v=29';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=6';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -21,7 +21,7 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js?v=29';
 import {adjacentCells} from '../world/bug-encounter.js';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {fragmentAge,dropAge,LOWER_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=24';
+import {fragmentAge,dropAge,LOWER_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable} from './board-defense.js?v=25';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,solids,dialog,pause,bag,notify,changed,onPunch,onPlayerHit}){
@@ -372,7 +372,9 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
     fragment.visible=returning && age>=GUARDIAN_CONTACT;
     if(fragment.visible){
       if(lastFlight!==reach){
-        const carrier=actors[state.enemies.findIndex(e=>e.id===reach.enemy)];
+        const index=state.enemies.findIndex(e=>e.id===reach.enemy);
+        const carrier=actors[index];
+        showDiskFragment(fragment,state.enemies[index]?.plasticFragment);
         if(carrier?.parcel.visible)carrier.parcel.getWorldPosition(fragmentStart);
         else fragmentStart.set(cx+reach.point.x,.78,reach.point.z);
         lastFlight=reach;
@@ -557,6 +559,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,dia
           a.hp.position.copy(a.body.position);a.hp.position.y+=1.96;
         }
         if(e.carrying){
+          showDiskFragment(a.parcel,e.plasticFragment);
           followGrip(a);
           const grip=a.chipGrip??a.scraperTip??a.knuckles;
           const pickup=reduced?0:1-T.MathUtils.smoothstep(age,0,grip ? .30 : .55);
