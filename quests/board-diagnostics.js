@@ -1,4 +1,4 @@
-import {nodes,threats,bitesDisk} from './board-defense.js?v=18';
+import {nodes,threats,bitesDisk,eatsCpu,fragmentAge,dropAge,DISK_RECOVERY_SECONDS} from './board-defense.js?v=23';
 import {serviceTasks} from './board-service-tasks.js?v=2';
 import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 
@@ -8,7 +8,8 @@ export function inspectBoard(state){
     const enemy=state.enemies.find(e=>e.id===id);
     return enemy?.hp>0?[{enemy,name,station}]:[];
   });
-  const carriers=active.filter(({enemy})=>bitesDisk(enemy.id) && enemy.carrying);
+  const carriers=active.filter(({enemy})=>enemy.carrying && (bitesDisk(enemy.id)||eatsCpu(enemy.id)))
+    .map(entry=>({...entry,seconds:(eatsCpu(entry.enemy.id)?6:DISK_RECOVERY_SECONDS)-fragmentAge(entry.enemy)}));
   const readings={
     disk:state.sectors+'/'+DRIVE_CAPACITY+' секторов',
     cpu:state.cpuChips+'/8 блоков ядер',
@@ -21,22 +22,25 @@ export function inspectBoard(state){
     const total=serviceTasks[node.id].cards.length,progress=state.traces[node.id]??0;
     const status=fixed?'Исправен':enemies.length?'Под атакой':progress===total?'К проверке':progress?'Диагностика начата':'Готов к диагностике';
     const report={node,enemies,fixed,total,progress,status,reading:readings[node.id]??''};
-    if(node.id==='disk' && carriers.length)report.note='Фрагмент можно вернуть. Перехвати: '+carriers.map(c=>c.name).join(', ')+'.';
+    const thieves=carriers.filter(({enemy})=>node.id===(eatsCpu(enemy.id)?'cpu':'disk'));
+    if(thieves.length)report.note='Детали ещё можно вернуть. Похитители — '+thieves.map(c=>c.name).join(', ')+'.';
     return report;
   });
   const hot=reports.find(r=>r.node.id==='gpu' && !state.broken && state.temperature>=100 && r.enemies.length);
-  const carrier=carriers.sort((a,b)=>(a.enemy.chewUntil-a.enemy.clock)-(b.enemy.chewUntil-b.enemy.clock))[0];
+  const carrier=carriers.sort((a,b)=>a.seconds-b.seconds)[0];
   let priority,reason;
   if(hot){
     priority=hot;reason='Нагрев достиг '+Math.floor(state.temperature)+'%. Отключи майнера до предела 120%.';
   }else if(carrier){
     priority=reports.find(r=>r.node.id===carrier.station);
-    reason=carrier.name+' пережёвывает фрагмент HDD. До проглатывания — '+Math.ceil(carrier.enemy.chewUntil-carrier.enemy.clock)+' с активного времени.';
+    const e=carrier.enemy,detail=eatsCpu(e.id)?'блок CPU':'фрагмент HDD';
+    const action=fragmentAge(e)<dropAge(e.id)?' уносит ':' разбивает ';
+    reason=carrier.name+action+detail+'. На перехват осталось '+Math.ceil(carrier.seconds)+' с.';
   }else{
     priority=reports.find(r=>r.node.id==='disk' && !r.fixed && state.sectors && r.enemies.length)
       ??reports.find(r=>!r.fixed && !r.enemies.length)??reports.find(r=>!r.fixed);
     if(priority?.node.id==='disk' && priority.enemies.length)
-      reason='У диска зловреды. Перехватывай тех, кто уносит сектор: до проглатывания его можно вернуть.';
+      reason='Перехвати похитителя, пока он не разбил сектор диска.';
     else if(priority?.enemies.length)
       reason='Ремонт блокируют: '+priority.enemies.map(e=>e.name).join(', ')+'.';
     else if(priority)

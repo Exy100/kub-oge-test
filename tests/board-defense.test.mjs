@@ -170,7 +170,7 @@ test('48-fragment saves preserve damage and carried IDs when upgraded to 72',()=
   }
 });
 
-test('each HDD attacker chews one fragment for ten active seconds and can be intercepted until the last instant',()=>{
+test('each HDD attacker holds one fragment for ten active seconds and can be intercepted until the last instant',()=>{
   for(const [id,at] of [['virus',3],['wiper',3],['cipher',3],['rootkit',6],['logger',20]]){
     const s=createBoardState(),e=s.enemies.find(enemy=>enemy.id===id);
     for(const enemy of s.enemies)if(enemy!==e)enemy.hp=0;
@@ -191,7 +191,7 @@ test('each HDD attacker chews one fragment for ten active seconds and can be int
   }
 });
 
-test('a legacy thief resumes the chew in progress and a repaired disk clears remote bites',()=>{
+test('a legacy thief resumes the recovery timer and a repaired disk clears remote bites',()=>{
   const s=createBoardState(),virus=s.enemies[0];
   virus.carrying=true;virus.clock=8;virus.sector=0;s.lostSectors=[0];s.sectors=71;
   restoreBoardParts(s);assert.equal(virus.chewUntil,13);
@@ -267,7 +267,7 @@ test('loading the original CPU encounter adds the three newcomers just once',()=
   returnSector(s,old);assert.equal(s.cpuChips,7);assert.deepEqual(s.lostChips,[7]);
 });
 
-test('CPU raids and empty-socket patrols keep moving between bites at different frame rates',()=>{
+test('CPU thieves stop to stomp only after carrying a tile away at different frame rates',()=>{
   for(const hz of [15,30,60]){
     const s=createBoardState(),cpu=nodes.find(n=>n.id==='cpu');
     const thieves=s.enemies.filter(e=>e.id.startsWith('cpu-') && e.id!=='cpu-guard');
@@ -280,7 +280,11 @@ test('CPU raids and empty-socket patrols keep moving between bites at different 
         const e=thieves[j],phase=e.clock%18,old=previous[j];
         const speed=Math.hypot(p.x-old.x,p.z-old.z)*hz;
         assert.ok(speed<4,'continuous route across the cycle seam');
-        if(e.chipTarget===null || phase<5.74 || phase>6.35+1/hz){
+        const stamping=e.carrying && phase>=10.5;
+        const leaving=phase>=12 && phase<12+1/hz;
+        if(stamping && phase>=10.5+1/hz){
+          assert.ok(speed<.001,e.id+' slides while stamping');
+        }else if(!stamping && !leaving && (e.chipTarget===null || phase<5.74 || phase>6.35+1/hz)){
           assert.ok(speed>.65,e.id+' unexpectedly stopped at '+phase);
         }
         if(e.chipTarget!==null && phase>5.76 && phase<6.34){
