@@ -1,7 +1,7 @@
 import {buildRamGhost} from './ram-ghost.js?v=2';
 import {buildBootLocker} from './boot-locker.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {diskRaiderWorkshop} from './disk-raiders.js?v=18';
+import {diskRaiderWorkshop} from './disk-raiders.js?v=19';
 import {createWormBuilder} from './network-worm.js?v=2';
 import {buildMinerSnail} from './miner-snail.js?v=6';
 import {createResonanceLock} from './resonance-lock.js';
@@ -104,11 +104,9 @@ export function boardCreatures(island,snailFinish,reflections,caseMaterial){
     const parcel=raider?.parcel??(carriedTile?carriedTile.clone():block(gold,.55,.79,.54,.36,.34,.36));
     if(carriedTile){parcel.name='cpu-stolen-tile';body.add(parcel)}
     parcel.visible=false;
-    const keyBuffer=id==='logger'?block(cream,.55,.79,.54,.36,.17,.36):null;
-    if(keyBuffer)keyBuffer.visible=false;
     const hp=new T.Group();hp.position.y=poseGhost?2.46:worm?2.25:tall?2.2:1.96;root.add(hp);
     mesh(hp,cube,ink,0,0,0,1.05,.16,.08);
     const fill=mesh(hp,cube,0x7bd59a,0,0,.055,1,.10,.04);
-    return {root,body,legs,carryArm,carryGrip:raider?.carryGrip??carryGrip,poseLocker,poseGhost,animateWorm,segments,parcel,knuckles:raider?.knuckles,chipGrip:raider?.chipGrip,scraperTip:raider?.scraperTip,poseRaider:raider?.pose,scanner:raider?.scanner,keyBuffer,hp,fill,animateMiner,lock:createResonanceLock(hp)};
+    return {root,body,legs,carryArm,carryGrip:raider?.carryGrip??carryGrip,poseLocker,poseGhost,animateWorm,segments,parcel,knuckles:raider?.knuckles,chipGrip:raider?.chipGrip,scraperTip:raider?.scraperTip,poseRaider:raider?.pose,scanner:raider?.scanner,hp,fill,animateMiner,lock:createResonanceLock(hp)};
   };
 }
