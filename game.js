@@ -1,8 +1,9 @@
+import {createClouds} from './world/clouds.js';
 import {buildOakGate} from './world/oak-gate.js?v=2';
 import {createMaryaShuttle} from './world/marya-shuttle.js?v=4';
 import {AMULET_ID} from './catalog/antivirus-amulet.js';
 import {makeAntivirusAmulet} from './world/antivirus-amulet.js';
-import {createComputerDefense,boardExit} from './quests/computer-in-danger.js?v=50';
+import {createComputerDefense,boardExit} from './quests/computer-in-danger.js?v=51';
 import {createWorldAtlas} from './world-atlas.js?v=4';
 import {createMaryaDialogue} from './audio/marya-dialogue.js?v=3';
 import {createMasterStation,createScriptCommissionUI,resetHouseVisit} from './quests/master-x.js?v=15';
@@ -59,9 +60,7 @@ function createBoxBuilder(parent, colliders) {
     return mesh;
   };
 }
-const skyBox = createBoxBuilder(scene, []);
-// Distant drifting block clouds.
-for(let i=0;i<12;i++){const x=Math.sin(i*3)*42,z=Math.cos(i*3)*42;skyBox(x,13+i%3*2,z,7,1.2,3,0xeaf0e5);skyBox(x+1,14+i%3*2,z,4,1,2,0xeaf0e5)}
+const driftClouds=createClouds(scene);
 let stages = LOCATIONS.map((_, i) => createStage(i));
 const forgeState = createForgeState();
 const island = new THREE.Group();
@@ -465,7 +464,8 @@ function enterIsland(next) {
     signalStation=createSignalStation({stage,box,player,pause:pauseForScanMenu,changed:update});
   }
   if(stage.index===dangerIndex){
-    computer=createComputerDefense({stage,island,box,player,camera,solids,dialog:fieldDialog,pause:pauseForScanMenu,bag,notify,changed:update,onPunch:()=>character.react(),onPlayerHit:playerReturn.hit});
+    computer=createComputerDefense({stage,island,box,player,camera,solids,dialog:fieldDialog,pause:pauseForScanMenu,bag,notify,changed:update,onPunch:()=>character.react(),onPlayerHit:playerReturn.hit,
+      onGold(mesh,amount){playerAccount.coins+=amount;onCollect(mesh);character.react();update()}});
     exitGlow=travelArch(stage.center+boardExit.x,boardExit.z);
     returnGlow=travelArch(stage.center-4,38);
   }else if (stage.index > 0) returnGlow = travelArch(stage.center+6,lab ? 8 : 6);
@@ -849,6 +849,7 @@ function act(button){
   if(panel.isBattle()){notify('Для строительства нажми L / Д или C + V.');return}
   if (button===0 && scanner?.interact('collect',bag.loadouts.build.tool)) return;
   ray.setFromCamera(new THREE.Vector2(),camera);
+  if(button===0 && computer?.collect(ray,bag.loadouts.build.tool))return;
   if(button===0 && masterStation?.collect(ray,bag.loadouts.build.tool,solids))return;
   if(button===0 && bag.loadouts.build.tool==='wand' && meadowDefense?.plastic.take(ray,solids,cameraObstacles)){
     character.react();update();return;
@@ -973,6 +974,7 @@ requestAnimationFrame(frame);
 const elapsed=Math.max(0,(now-last)/1000);last=now;
 const dt=Math.min(elapsed,.04);
 boardGate?.animate(now/1000,reducedHandMotion.matches);
+driftClouds(player.position,stage.center,now/1000,reducedHandMotion.matches);
 if(shuttle){
   shuttle.tick(elapsed);
   if(shuttle){renderer.render(scene,shuttle.view);return}

@@ -2,20 +2,21 @@ import {createRgbMineral,RGB_CYCLE_SECONDS} from './rgb-mineral.js';
 import {createAcornPouch} from './acorn-pouch.js';
 
 const drops=[
-  {id:'gold',x:-1.27,z:1.68},
+  {id:'gold',amount:15,x:-1.27,z:1.68},
   {id:'rgb1',x:.36,z:1.94},
   {id:'rgb2',x:1.45,z:1.29},
 ];
 
-export function spawnPlayerLoot(parent,home,taken,animate){
+export function spawnPlayerLoot(parent,home,taken,animate,items=drops){
   const remaining=new Map();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let age=animate?0:1;
-  for(const {id,x,z} of drops){
+  for(const drop of items){
+    const {id}=drop;
     if(taken.includes(id))continue;
     const mesh=id==='gold'?createAcornPouch():createRgbMineral(id==='rgb2');
     mesh.name='player-reward-'+id;parent.add(mesh);
-    remaining.set(mesh,{id,x,z});
+    remaining.set(mesh,drop);
   }
   function tick(dt){
     age+=dt;
@@ -38,11 +39,11 @@ export function spawnPlayerLoot(parent,home,taken,animate){
     if(obstruction && obstruction.distance<hit.distance)return false;
     if(tool!=='wand'){notify('Подбери награду жезлом сбора.');return true}
     let mesh=hit.object;while(!remaining.has(mesh))mesh=mesh.parent;
-    const {id}=remaining.get(mesh);
+    const {id,amount}=remaining.get(mesh);
     if(id!=='gold' && !canStore('rgb-block')){notify('Освободи ячейку для RGB-блока.');return true}
     taken.push(id);remaining.delete(mesh);
-    onCollect(mesh.clone());mesh.visible=false;
-    notify(id==='gold'?'Золото +15':'RGB-блок +1');
+    onCollect(mesh.clone(),amount);mesh.visible=false;
+    notify(id==='gold'?'Золото +'+amount:'RGB-блок +1');
     return true;
   }};
 }
