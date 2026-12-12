@@ -36,11 +36,12 @@ export function createPanelKeys({ switchMode, navigator, camera, inventory, equi
   };
 }
 const paths = {
+  shield:'M24 5 39 11v12c0 10-15 18-15 18S9 33 9 23V11ZM24 12v21',
   pulseStaff:'M10 39l11-14m-3-3 9-16 11-2-1 12-12 12zM24 21l5-3m-2-3 6-4',
   wandStrike:'M8 39l17-19m-4 3c-2-7-1-11 1-15m0 15c7 0 12-3 16-8',
   fist:'M13 39v-6l-6-9v-6a3 3 0 0 1 6 0v5-11a3 3 0 0 1 6 0v9-12a3 3 0 0 1 6 0v12-10a3 3 0 0 1 6 0v10-7a3 3 0 0 1 6 0v11l-5 9v5z M13 24l4-3h10q4 1 1 5l-7 2',
   sword:'M8 34 32 10 38 8 36 14 12 38M8 26l14 14M7 35l6 6',
-  shield:'M24 5 39 11v12c0 10-15 18-15 18S9 33 9 23V11ZM24 12v21',
+  claw:'M17 41h14v-7H17z M19 34 6 24V13l9-8-3 13 9 8v8m8 0 13-10V13l-9-8 3 13-9 8v8 M21 30h6',
   spark:'m27 5-16 23h12l-2 15 16-24H25Z',
   bow:'M12 7q33 17 0 34l8-17ZM7 24h33m-6-6 6 6-6 6',
   heal:'M19 9h10v10h10v10H29v10H19V29H9V19h10Z',
@@ -126,7 +127,7 @@ export function createPlayerPanel({ onOpen, mission, notify, camera, blocked, ba
   live=createLiveNavigator($('#navigator-button'),choice.selected()??27);
   const bubble=document.createElement('div');bubble.id='navigator-greeting';bubble.setAttribute('role','status');bubble.hidden=true;bubble.textContent='Привет!';$('#navigator-button').append(bubble);
   const battle=document.createElement('div');battle.className='battle-bar';battle.hidden=true;
-  const skills=[['sword','Удар'],['shield','Защита'],['spark','Импульс'],['bow','Выстрел'],['heal','Восстановление'],['wave','Волна']];
+  const skills=[['sword','Удар'],['claw','Клешня'],['spark','Импульс'],['bow','Выстрел'],['heal','Восстановление'],['wave','Волна']];
   battle.innerHTML=skills.map(([glyph,name],i)=>`<button class="combat-slot" aria-disabled="true" title="${name} · откроется с боевой системой" aria-label="${name}: пока недоступно"><kbd>${i+1}</kbd>${icon(glyph)}<span>${name}</span><small>◇</small></button>`).join('');
   for (const bar of [hotbar, battle]) {
     for (let number = bar.children.length + 1; number <= 9; number++) {
@@ -251,9 +252,19 @@ export function createPlayerPanel({ onOpen, mission, notify, camera, blocked, ba
     live.update(dt,time,active && mode==='build');
     if (active && !document.hidden && portal.hidden) speech.updateArrival(time*1000);
   }
-  const strike=battle.querySelector('.combat-slot');
+  const [strike,claw]=battle.querySelectorAll('.combat-slot');
   const lockedStrike=strike.onclick, lockedTitle=strike.title, lockedLabel=strike.getAttribute('aria-label');
   return {
+    setClaw(action,hint,seconds){
+      claw.onclick=action;
+      const title=hint || (seconds?'Клешня · осталось '+seconds+' с':'Клешня Антивируса · 2 · оттолкнуть врагов на 3 клетки');
+      claw.title=title;
+      claw.setAttribute('aria-label',title);
+      claw.setAttribute('aria-disabled',String(!!hint || seconds>0));
+      const timer=claw.querySelector('small');
+      timer.textContent=hint?'◇':seconds || '';
+      claw.querySelector('svg').style.color=hint?'':seconds?'#b89878':'#ffab49';
+    },
     setStrike(action,weapon){
       const blocker=weapon===BLOCKER_ID;
       const wand=weapon==='wand', staff=weapon===STAFF_ID;
