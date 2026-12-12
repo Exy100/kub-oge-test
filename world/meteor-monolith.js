@@ -226,6 +226,49 @@ function crownDust(root,x,z,shoulders){
   };
 }
 
+// Each lattice plane carries two families of bonds. Trace just the first
+// two crossings under the surface, fading deeper cells into the amethyst.
+const latticeShader=`
+  vec3 latticeAxes(vec3 p){
+    p.xz=mat2(.891007,.45399,-.45399,.891007)*p.xz;
+    p.yz=mat2(.939693,.34202,-.34202,.939693)*p.yz;
+    return p;
+  }
+
+  float latticePlanes(vec3 origin,vec3 ray,float pixel){
+    float speed=abs(ray.z);
+    if(speed<.08)return 0.;
+    float depth=fract(-origin.z*sign(ray.z))/speed;
+    float light=0.;
+    for(int i=0;i<2;i++){
+      vec2 offset=abs(fract(origin.xy+ray.xy*depth+.5)-.5);
+      vec2 distanceToBond=offset*speed/sqrt(ray.xy*ray.xy+speed*speed);
+      float edge=min(distanceToBond.x,distanceToBond.y);
+      float bond=1.-smoothstep(.008,.018+pixel,edge);
+      float node=1.-smoothstep(.019,.054+pixel,length(offset));
+      float fade=smoothstep(0.,.35,depth)*(1.-smoothstep(.38,1.80,depth));
+      light=max(light,fade*(.24*bond+node));
+      depth+=1./speed;
+    }
+    return light*smoothstep(.08,.32,speed);
+  }
+
+  float crystalLattice(vec3 point,vec3 ray,vec3 eye,vec3 facet){
+    float facing=dot(normalize(eye),facet);
+    float reveal=smoothstep(.5,.75,facing)*(1.-smoothstep(.81,.98,facing));
+    reveal*=1.-smoothstep(3.,6.,length(eye));
+    vec3 start=latticeAxes(point+.07*ray)/.14;
+    float pixel=.58*max(length(dFdx(start)),length(dFdy(start)));
+    reveal*=1.-smoothstep(.036,.10,pixel);
+    if(reveal<=0.)return 0.;
+    vec3 direction=latticeAxes(ray);
+    float cells=latticePlanes(start,direction,pixel);
+    cells=max(cells,latticePlanes(start.yzx,direction.yzx,pixel));
+    cells=max(cells,latticePlanes(start.zxy,direction.zxy,pixel));
+    return cells*reveal;
+  }
+`;
+
 function amethystMaterial(map,bumpMap){
   const material=new THREE.MeshPhysicalMaterial({map,bumpMap,vertexColors:true,bumpScale:.027,
     roughness:.26,metalness:.08,clearcoat:.52,clearcoatRoughness:.22,ior:1.54});
@@ -235,15 +278,16 @@ function amethystMaterial(map,bumpMap){
   material.userData.arcClock=arcClock;
   material.onBeforeCompile=shader=>{
     shader.uniforms.arcClock=arcClock;
-    const varyings='varying vec3 crystalEye; varying vec3 crystalNormal; varying vec3 arcCoord;';
+    const varyings='varying vec3 crystalPoint; varying vec3 crystalEye; varying vec3 crystalNormal; varying vec3 arcCoord;';
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\n'+varyings+'\nattribute vec3 chargeCoord;')
       .replace('#include <project_vertex>',`
         #include <project_vertex>
+        crystalPoint=position;
         crystalEye=(-mvPosition.xyz)*mat3(modelViewMatrix);
         crystalNormal=normal;
         arcCoord=chargeCoord;
       `);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\n'+varyings+'\nuniform float arcClock;')
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\n'+varyings+'\nuniform float arcClock;\n'+latticeShader)
       .replace('#include <map_fragment>',`
         vec3 facet=normalize(crystalNormal);
         vec3 ray=refract(-normalize(crystalEye),facet,1.0/1.54);
@@ -259,6 +303,8 @@ function amethystMaterial(map,bumpMap){
         diffuseColor.rgb*=mix(layered,veil*vec3(1.54,1.51,1.49),veilOpacity);
       `).replace('#include <emissivemap_fragment>',`
         #include <emissivemap_fragment>
+        float lattice=crystalLattice(crystalPoint,ray,crystalEye,facet);
+        totalEmissiveRadiance+=lattice*vec3(.19,.16,.46)*(1.-veilOpacity)*(1.-bandOpacity*.58);
         // Coordinates follow the perimeter and length of the rock, including the seam at side eight.
         float along=arcCoord.y, seed=arcCoord.z;
         float zig=abs(fract(along*6.5+seed*.27)-.5)*.52
