@@ -98,3 +98,12 @@ test('a grounded target clears a raised chip before falling, a hovering target k
   const hover=sweep.push({x:80,y:1.4,z:-1},.4);
   close(displacement({...hover,age:CLAW.flight}).y,0);
 });
+
+test('a tail in range pushes the whole worm once and the leading link stops at a wall',()=>{
+  const sweep=clawSweep(origin,0,[wall(80,-5,2,.2)],stage);
+  const link=z=>({center:{x:80,y:.4,z},padding:{x:.2,y:.2,z:.2}});
+  assert.equal(sweep.pushGroup([link(-4)]),undefined);
+  const push=sweep.pushGroup([link(-4),link(-2.8),link(-2)]);
+  close(push.z,-.7);
+  assert.equal(sweep.hits,1);
+});

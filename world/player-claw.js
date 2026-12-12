@@ -104,7 +104,7 @@ export function createPlayerClaw(scene,loadSound){
       if(!cast)return;
       const before=cast.age;
       cast.age+=dt;
-      if(before<CLAW.contact && cast.age>=CLAW.contact)cast.combat.clawHit(cast.sweep.push);
+      if(before<CLAW.contact && cast.age>=CLAW.contact)cast.combat.clawHit(cast.sweep.push,cast.sweep.pushGroup);
       const landing=CLAW.contact+CLAW.flight;
       if(before<landing && cast.age>=landing && cast.sweep.hits)play(land);
       if(cast.age>=end){rig.root.visible=false;cast=null;return}

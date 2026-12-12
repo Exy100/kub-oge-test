@@ -1,3 +1,4 @@
+import {buildEthernetPort} from './ethernet-port.js';
 import {buildBoardFloor} from './board-floor.js?v=5';
 import {buildProcessorPackage} from './processor-socket.js?v=3';
 import {addScrewHeads,buildDowndraftCooler} from './processor-cooler.js?v=3';
@@ -19,7 +20,7 @@ export function boardLabel(parent,text,x,y,z,width,color='#f1eacc'){
 }
 
 // Fixed screws, connectors, slots and heat-sink fins are drawn in three instanced batches.
-export function buildDangerBoard({island,box,center}){
+export function buildDangerBoard({island,box,center,reflections}){
   box(center,-1.35,0,109,2.45,89,0x24483c);
   box(center,-2.9,0,107,1,87,0xb29a67);
   box(center,-4.4,0,101,2,81,0x4b5856);
@@ -30,7 +31,7 @@ export function buildDangerBoard({island,box,center}){
     const pose=new T.Object3D();pose.position.set(center+x,y,z);pose.scale.set(w,h,d);pose.rotation.set(rx,ry,rz);pose.updateMatrix();list.push([pose.matrix,color]);
   }
   // The solid bodies use the same footprint as their visible cases; decorative details never obstruct paths.
-  let poseCard,drive,cpuRotor;
+  let poseCard,drive,cpuRotor,ethernet;
   const cpuTiles=[],tileSupports=[],ramLamps=[];
   const proxyMaterial=new T.MeshBasicMaterial();
   function collider(x,y,z,w,h,d){
@@ -104,12 +105,14 @@ export function buildDangerBoard({island,box,center}){
     }else if(n.id==='bios'){
       solid(0,1.15,0,5.8,1,4.5,graphite);solid(0,1.72,0,4.4,.15,3.3,0x535461);
       for(let i=-3;i<=3;i++)for(const dz of [-2.45,2.45])block(i*.7,.96,dz,.32,.28,.66,steel);
+    }else if(n.id==='net'){
+      ethernet=buildEthernetPort(island,center+x,z,reflections);
+      collider(x,1.73,z,6,2.18,4.48);
     }else{
-      const lan=n.id==='net';
-      for(const dx of (lan?[0]:[-2.8,2.8])){
-        solid(dx,1.65,0,lan?6:3.9,lan?2.2:1.55,4.4,steel);
-        block(dx,1.65,2.24,lan?4.8:3.35,lan?1.62:.97,.14,graphite);
-        for(let i=-3;i<=3;i++)block(dx+i*(lan?.55:.39),1.35,2.34,.19,.32,.12,brass);
+      for(const dx of [-2.8,2.8]){
+        solid(dx,1.65,0,3.9,1.55,4.4,steel);
+        block(dx,1.65,2.24,3.35,.97,.14,graphite);
+        for(let i=-3;i<=3;i++)block(dx+i*.39,1.35,2.34,.19,.32,.12,brass);
       }
     }
     const terminal=solid(5,.78,4.2,1.25,1.56,.52,graphite);
@@ -154,7 +157,7 @@ export function buildDangerBoard({island,box,center}){
     const mesh=new T.InstancedMesh(shapes[type],new T.MeshStandardMaterial({roughness:.6,metalness:.22}),list.length);
     list.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color))});mesh.receiveShadow=true;island.add(mesh);
   }
-  return {poseCard,drive,cpuRotor,cpuTiles,signs,ramLamps,
+  return {poseCard,drive,ethernet,cpuRotor,cpuTiles,signs,ramLamps,
     poseTiles(lost){
       cpuTiles.forEach((tile,i)=>{
         tile.visible=!lost.includes(i);

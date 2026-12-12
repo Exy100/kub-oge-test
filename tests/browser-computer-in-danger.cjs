@@ -24,6 +24,7 @@ const {chromium}=require('playwright');
         if(this.src.endsWith('/rootkit-impact.wav')){window.rootkitSounds.push('hit');window.rootkitHit=this}
         if(this.src.endsWith('/wiper-ram.wav'))window.scraperAudio.push('swing');
         if(this.src.endsWith('/wiper-scraper-hit.wav'))window.scraperAudio.push('hit');
+        if(this.dataset.track==='worm-transfer.wav'){window.transfers++;window.transferSound=this}
         if(this.src.endsWith('/cipher-claw.wav')){window.clawSounds++;window.clawClip=this}
         if(this.src.endsWith('/virus-laser-chirp.wav')){window.scanShots++;window.scanClip=this}
         if(this.src.endsWith('/hdd-shear.wav')){window.cracks++;window.crackClip=this}
@@ -34,7 +35,7 @@ const {chromium}=require('playwright');
         }
         return play.call(this);
       };
-      window.rootkitSounds=[];window.scraperAudio=[];window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
+      window.transfers=0;window.rootkitSounds=[];window.scraperAudio=[];window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
     });
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
       window.boardTest={
@@ -258,6 +259,77 @@ const {chromium}=require('playwright');
           ghost.clock=9.99;computer.tick(0,true,true);player.position.copy(hidden.position);
           ghost.clock=10;advance(24);
           return {outside,blockedSounds,concealed:!hidden.visible,protected:hp()};
+        },
+        ghostLoot(){
+          const state=stage.board,ghost=state.enemies.find(e=>e.id==='ghost');
+          for(const enemy of state.enemies)enemy.hp=enemy===ghost?10:0;
+          const hit=()=>computer.scriptHit(()=>true,0,10,false);
+          ghost.clock=11;computer.tick(0,true,false);hit();
+          const hidden=state.clearPlasticDrops.length;
+          ghost.clock=16;computer.tick(0,true,false);hit();hit();
+          const drops=island.getObjectsByProperty('name','ghost-clear-plastic');
+          const heading=drops[0].rotation.y;
+          computer.tick(.8,true,false);
+          return {hidden,count:drops.length,spinning:drops[0].rotation.y!==heading,
+            clear:drops.every(m=>m.material.transparent && m.userData.objectId==='clear-plastic')};
+        },
+        takePlastic(tool){
+          if(panel.isBattle())panel.toggleMode();
+          const block=island.getObjectsByProperty('name','ghost-clear-plastic').find(m=>m.visible);
+          player.position.copy(block.position);player.position.z+=2;player.position.y=0;
+          camera.position.copy(player.position);camera.position.y=1.5;
+          camera.lookAt(block.position.x,block.position.y+.25,block.position.z);
+          camera.updateMatrixWorld();island.updateMatrixWorld(true);
+          bag.loadouts.build.tool=tool;
+          act(0);
+          return bag.items().find(item=>item.id==='clear-plastic')?.quantity??0;
+        },
+        revisitBoard(){
+          goToIsland(meadowIndex);goToIsland(dangerIndex);
+          return island.getObjectsByProperty('name','ghost-clear-plastic').length;
+        },
+        ghostRig(){
+          const ghost=stage.board.enemies.find(e=>e.id==='ghost');
+          const root=island.getObjectByName('board-ghost');
+          const trail=root.getObjectByName('ghost-ion-trail');
+          const hands=root.getObjectsByProperty('name','ghost-wrist');
+          const sample=(clock,reduced=false)=>{
+            ghost.clock=clock;computer.tick(0,true,reduced);
+            return {visible:root.visible,height:trail.position.y,light:trail.material.opacity};
+          };
+          player.position.set(stage.center+42,0,38);
+          const lit=sample(9),fade=sample(9.7),hidden=sample(10),last=sample(14.99),back=sample(15.8);
+          const still=sample(16,true).height===sample(17,true).height;
+          let clearance=Infinity,open=Infinity,closed=0,palmsDown=true;
+          const point=new THREE.Vector3();
+          // Project vertices on a separating axis in each wrist's frame. A positive
+          // gap keeps the inward thumb clear of both rows of moving finger joints.
+          function extent(mesh,axis,sign){
+            const vertices=mesh.geometry.attributes.position;
+            let max=-Infinity;
+            for(let i=0;i<vertices.count;i++){
+              point.fromBufferAttribute(vertices,i).applyMatrix4(mesh.matrixWorld);
+              max=Math.max(max,point.dot(axis)*sign);
+            }
+            return max;
+          }
+          for(let i=0;i<32;i++){
+            player.position.copy(root.position);player.position.z+=2;
+            computer.tick(.025,true,false);root.updateMatrixWorld(true);
+            for(const hand of hands){
+              const side=Math.sign(hand.parent.parent.position.x);
+              const thumb=hand.getObjectByName('ghost-thumb'),fingers=hand.getObjectByName('ghost-fingers');
+              const tips=fingers.getObjectByName('ghost-fingertips');
+              const axis=new THREE.Vector3(-side,1,-.75).transformDirection(hand.matrixWorld);
+              clearance=Math.min(clearance,-extent(thumb,axis,-1)-Math.max(extent(fingers,axis,1),extent(tips,axis,1)));
+              closed=Math.max(closed,tips.rotation.x);
+              open=Math.min(open,tips.rotation.x);
+              if(tips.rotation.x<.15)palmsDown &&= point.set(0,0,-1).transformDirection(hand.matrixWorld).y<-.75;
+            }
+          }
+          return {hands:hands.length,clear:clearance>.005,palmsDown,curl:closed-open>.32,still,
+            cycle:lit.visible && fade.visible && lit.light>fade.light && !hidden.visible && !last.visible && back.visible,
+            textured:root.getObjectByName('ghost-helmet').material.map.image?.width>0};
         },
         guardShove(distance){
           const e=stage.board.enemies.find(e=>e.id==='cpu-guard');
@@ -612,6 +684,62 @@ const {chromium}=require('playwright');
           return {angle:rotor.rotation.y,clear:tiles.length===8 && tiles.every(t=>
             new THREE.Box3().setFromObject(t).min.z>housing.max.z)};
         },
+        wormContacts(){
+          const worm=stage.board.enemies.find(e=>e.id==='worm');
+          Object.assign(worm,{clock:6.2,hp:10,hold:0,cycles:0});
+          const root=island.getObjectByName('board-worm');
+          const tail=root.getObjectByName('worm-plate-7');
+          computer.tick(0,true,false);
+          // Isolate the curved silhouette on an open patch, facing +Z.
+          root.position.set(stage.center,0,28);root.rotation.y=0;
+          const tip=tail.getWorldPosition(new THREE.Vector3());
+          const p=player.position;
+          p.copy(tip);p.y=0;
+          const boxes=computer.settlePlayer().filter(box=>box.enemy===worm);
+          const moved=p.distanceTo(tip)>.25;
+          const ray=(x,y,z)=>computer.pulseHit(new THREE.Raycaster(
+            new THREE.Vector3(x-2,y,z),new THREE.Vector3(1,0,0),0,4),true);
+          const miss=ray(tip.x,1.45,tip.z);
+          const head=ray(root.position.x,1.46,root.position.z+.15);
+          const end=ray(tip.x,tip.y,tip.z);
+          p.copy(tip);p.z-=.8;p.y=0;
+          const melee=computer.attack();
+          const hp=worm.hp;
+          computer.scriptHit(()=>true,0,1,false);
+          const once=hp-worm.hp;
+          worm.hp=0;p.copy(tip);p.y=0;
+          const removed=computer.settlePlayer().every(box=>box.enemy!==worm);
+          return {moved,tailBox:boxes.some(box=>box.node===tail),miss,head:head<4,end:end<4,melee,once,removed};
+        },
+        startTransfer(){
+          const worm=stage.board.enemies.find(e=>e.id==='worm');
+          Object.assign(worm,{clock:6.27,hp:10,cycles:0,hold:0});
+          player.position.set(stage.center-34,0,1);
+          window.transfers=0;
+          computer.tick(.03,true,false);computer.tick(.05,true,false);
+        },
+        transferStatus(){
+          const copy=island.getObjectByName('board-worm-copy');
+          const bits=island.getObjectByName('worm-data-stream');
+          const lamp=island.getObjectByName('lan-activity');
+          const advance=dt=>computer.tick(dt,true,false);
+          computer.tick(.1,false,false);
+          const paused=window.transferSound.paused;
+          advance(7.15-stage.board.enemies.find(e=>e.id==='worm').clock);
+          const split=copy.visible && bits.visible && copy.getObjectByName('worm-plate-7').scale.x<.1;
+          const resumeOffset=window.transferSound.currentTime;
+          advance(.6);
+          const full=copy.getObjectByName('worm-plate-7').scale.x>.9;
+          advance(.42);
+          const arrival=lamp.material.color.r>.9 && copy.visible;
+          advance(.5);
+          const settled=!copy.visible && !bits.visible && lamp.material.color.r<.2 && window.transferSound.paused;
+          player.position.set(stage.center+30,0,0);
+          advance(4.7);
+          computer.tick(.92,true,true);
+          const quiet=copy.visible && !bits.visible && window.transferSound.paused;
+          return {paused,split,resumeOffset,full,arrival,settled,quiet,plays:window.transfers};
+        },
         wormFrame(dt=0,reduced=false){
           computer.tick(dt,true,reduced);
           const source=island.getObjectByName('board-worm'),copy=island.getObjectByName('board-worm-copy');
@@ -907,6 +1035,8 @@ const {chromium}=require('playwright');
     }
     assert.deepEqual(await page.evaluate(()=>window.scraperAudio),['swing','hit']);
     assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,blockedSounds:['swing'],concealed:true,protected:10});
+    assert.deepEqual(await page.evaluate(()=>boardTest.ghostRig()),
+      {hands:2,clear:true,palmsDown:true,curl:true,still:true,cycle:true,textured:true});
     for(const reduced of [false,true]){
       assert.deepEqual(await page.evaluate(r=>boardTest.ambush('hit',r),reduced),
         {hp:9,sounds:['swing','hit'],opened:true,lit:!reduced,touched:true,closed:true});
@@ -943,6 +1073,27 @@ const {chromium}=require('playwright');
     assert.ok(Math.abs(contacts.intact-2.025)<.001 && Math.abs(contacts.empty-1.685)<.001,JSON.stringify(contacts));
     assert.equal(contacts.restored,contacts.intact);
     assert.ok(contacts.pushed>.30 && contacts.afterDefeat===0,JSON.stringify(contacts));
+    assert.deepEqual(await page.evaluate(()=>boardTest.wormContacts()),
+      {moved:true,tailBox:true,miss:4,head:true,end:true,melee:true,once:1,removed:true});
+    await page.evaluate(()=>boardTest.startTransfer());
+    // After a reload the audio blob may still be decoding during the simulated patrol.
+    await page.waitForFunction(()=>{boardTest.wormFrame(.001);return window.transfers>0},null,{polling:50});
+    assert.equal(await page.evaluate(()=>window.transfers),1);
+    await page.waitForFunction(()=>window.transferSound?.currentTime>0 && Math.abs(transferSound.duration-2.27)<.01,null,{polling:40});
+    const {resumeOffset,...transfer}=await page.evaluate(()=>boardTest.transferStatus());
+    assert.ok(Math.abs(resumeOffset-.87)<.05,'transfer resumed at '+resumeOffset);
+    assert.deepEqual(transfer,{paused:true,split:true,full:true,arrival:true,settled:true,quiet:true,plays:2});
+    await page.reload();await page.locator('#play').click();await page.evaluate(()=>boardTest.go());
+    assert.deepEqual(await page.evaluate(()=>boardTest.ghostLoot()),{hidden:0,count:2,spinning:true,clear:true});
+    assert.equal(await page.evaluate(()=>boardTest.takePlastic('wood-axe')),0);
+    assert.equal(await page.evaluate(()=>boardTest.takePlastic('wand')),1);
+    assert.equal(await page.evaluate(()=>boardTest.revisitBoard()),1);
+    assert.equal(await page.evaluate(()=>boardTest.takePlastic('wand')),2);
+    assert.equal(await page.evaluate(()=>boardTest.revisitBoard()),0);
+    await page.keyboard.press('KeyB');
+    const stack=page.locator('#inventory-dialog [data-item="clear-plastic"]');
+    assert.match(await stack.innerText(),/×2$/);
+    await stack.locator('img').evaluate(image=>image.decode());
     assert.deepEqual(errors,[]);
     console.log('PASS board combat, component diagnostics, recovery, key, exit and return');
   }finally{await browser?.close();server.kill()}

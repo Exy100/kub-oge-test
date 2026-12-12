@@ -26,25 +26,35 @@ export function clawSweep(origin,yaw,solids,stage){
   const eye={x:origin.x,y:origin.y+.85,z:origin.z};
   const delta={x:x*CLAW.distance,y:0,z:z*CLAW.distance};
   let hits=0;
-  function push(p,rx=.68,rz=rx,height=1.5){
+  function reachable(p){
     const dx=p.x-origin.x,dz=p.z-origin.z;
     const ahead=dx*x+dz*z,across=dx*z-dz*x;
     if(ahead<=0 || ahead>CLAW.depth || Math.abs(across)>CLAW.width/2 || Math.abs(p.y-origin.y)>=1.8)return;
     const ray={x:dx,y:p.y-origin.y,z:dz};
-    const center={x:p.x,y:p.y+height/2+.015,z:p.z};
-    const padding={x:rx,y:height/2,z:rz};
+    return !solids.some(box=>entry(eye,ray,box,point)<1);
+  }
+  function travel(center,padding){
     let fraction=1;
-    for(const box of solids){
-      if(entry(eye,ray,box,point)<1)return;
-      fraction=Math.min(fraction,entry(center,delta,box,padding));
-    }
+    for(const box of solids)fraction=Math.min(fraction,entry(center,delta,box,padding));
     for(const axis of ['x','z']){
       if(Math.abs(delta[axis])<1e-8)continue;
       const limit=(axis==='x'?stage.walkHalfWidth:stage.walkHalfDepth)-padding[axis];
-      const local=axis==='x'?p.x-stage.center:p.z;
+      const local=axis==='x'?center.x-stage.center:center.z;
       fraction=Math.min(fraction,(Math.sign(delta[axis])*limit-local)/delta[axis]);
     }
-    fraction=Math.max(0,fraction);
+    return Math.max(0,fraction);
+  }
+  // One visible segment is enough to catch a worm, but every link must clear the wall.
+  function pushGroup(parts){
+    if(!parts.some(({center})=>reachable(center)))return;
+    const fraction=Math.min(...parts.map(({center,padding})=>travel(center,padding)));
+    hits++;
+    return {x:delta.x*fraction,z:delta.z*fraction,age:0};
+  }
+  function push(p,rx=.68,rz=rx,height=1.5){
+    if(!reachable(p))return;
+    const center={x:p.x,y:p.y+height/2+.015,z:p.z};
+    const fraction=travel(center,{x:rx,y:height/2,z:rz});
     hits++;
     const shift={x:delta.x*fraction,z:delta.z*fraction,age:0};
     // A grounded thief can leave a raised chip. Keep hovering targets at their
@@ -69,7 +79,7 @@ export function clawSweep(origin,yaw,solids,stage){
     }
     return shift;
   }
-  return {push,get hits(){return hits}};
+  return {push,pushGroup,get hits(){return hits}};
 }
 
 // Retrace the same clear segment before resuming a scripted patrol.

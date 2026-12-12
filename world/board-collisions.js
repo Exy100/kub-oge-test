@@ -38,7 +38,7 @@ export function clearBoardContact(p,nearby,limits){
   return !!best;
 }
 
-const shapes={rootkit:[1.24,1.85,1.03],miner:[1.22,1.50,1.70],cipher:[1.55,1.03,1.16],worm:[.76,.83,1.28]};
+const shapes={ghost:[1.38,1.61,.88],rootkit:[1.24,1.85,1.03],miner:[1.22,1.50,1.70],cipher:[1.55,1.03,1.16]};
 function hullSize(root,node,width,height,depth,out){
   const c=Math.abs(Math.cos(root.rotation.y)),s=Math.abs(Math.sin(root.rotation.y));
   width*=node.scale.x;depth*=node.scale.z;
@@ -57,8 +57,17 @@ export function boardMovementContacts(solids,actors,enemies,guardian){
   function bodyBox(node,root,enemy,[width,height,depth]){
     return {node,root,enemy,width,height,depth,position:node.position.clone(),scale:{x:width,y:height,z:depth}};
   }
-  // Only the central body blocks movement. Weapons, feelers and UI can overlap.
-  const bodies=actors.map(({body,root},i)=>bodyBox(body,root,enemies[i],shapes[enemies[i].id]??fallback));
+  // The plug and every link pivot independently. Keep the same boxes for
+  // successive physics steps, transforming their local bounds after each pose.
+  const bodies=actors.flatMap(({body,root,segments},i)=>{
+    const enemy=enemies[i];
+    if(!segments)return [bodyBox(body,root,enemy,shapes[enemy.id]??fallback)];
+    return segments.map(node=>{
+      node.geometry.computeBoundingBox();
+      return {node,root,enemy,bounds:node.geometry.boundingBox.clone(),
+        position:node.position.clone(),scale:node.scale.clone()};
+    });
+  });
   bodies.push(bodyBox(guardian,guardian,null,[1.91,1.66,1.22]));
 
   return function contacts(p){
@@ -70,6 +79,14 @@ export function boardMovementContacts(solids,actors,enemies,guardian){
     for(const box of bodies){
       const {root,node,enemy}=box;
       if(!root.visible || (enemy && enemy.hp<=0))continue;
+      if(box.bounds){
+        node.updateWorldMatrix(true,false);
+        box.bounds.copy(node.geometry.boundingBox).applyMatrix4(node.matrixWorld);
+        box.bounds.getCenter(box.position);
+        box.bounds.getSize(box.scale);
+        if(near(box))nearby.push(box);
+        continue;
+      }
       node.getWorldPosition(box.position);
       hullSize(root,node,box.width,box.height,box.depth,box.scale);
       box.position.y+=box.scale.y/2;

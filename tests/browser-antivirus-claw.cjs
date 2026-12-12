@@ -65,6 +65,18 @@ const {chromium}=require('playwright');
           playerClaw.tick(39,false);refreshClaw();
           return playerClaw.cooldown();
         },
+        tailHit(){
+          const worm=stage.board.enemies.find(e=>e.id==='worm');
+          worm.hp=10;worm.clock=2;
+          computer.tick(0,true,false);
+          const root=island.getObjectByName('board-worm');
+          root.position.set(stage.center,0,28);root.rotation.y=0;
+          // Only the tail reaches the three-cell area in front of the player.
+          player.position.set(stage.center,0,23.6);player.rotation.y=Math.PI;
+          this.readyAgain();
+          throwClaw();playerClaw.tick(.27,false);
+          return {distance:worm.repel?.z,hp:worm.hp};
+        },
         defeat(){computer.scriptHit(()=>true,1,10,false);return this.read()},
       };`}));
     await page.goto('http://127.0.0.1:8652/game.html');
@@ -99,6 +111,7 @@ const {chromium}=require('playwright');
     await slot.click();
     await page.evaluate(()=>clawTest.advance(60));
     assert.deepEqual(await page.evaluate(()=>window.clawAudio),['antivirus-throw.wav','antivirus-landing.wav','antivirus-throw.wav']);
+    assert.deepEqual(await page.evaluate(()=>clawTest.tailHit()),{distance:3,hp:10});
     assert.deepEqual(errors,[]);
     console.log('PASS antivirus claw equipment, group push, cooldown and lost HDD sectors');
   }finally{await browser?.close();server.kill()}
