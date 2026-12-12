@@ -4,6 +4,7 @@ import {createPlasticDrops} from './plastic-drops.js';
 import {itemIcon} from '../inventory-window.js?v=14';
 import {spawnPlayerLoot} from '../world/player-repair-loot.js?v=4';
 import {playRewardDrop} from '../audio/reward-drop.js';
+import {createWormStrike} from '../world/worm-strike.js';
 import {wormTransfer} from '../world/worm-transfer.js';
 import {boardMovementContacts,clearBoardContact,boardHull} from '../world/board-collisions.js?v=5';
 import {createCipherStrike} from '../world/cipher-strike.js?v=2';
@@ -109,9 +110,9 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
   }
   const melee=actors.map(()=>createBoardMelee());
   const attackRay=new T.Ray(),obstacle=new T.Box3(),halfSize=new T.Vector3(),contactPoint=new T.Vector3();
-  function clearStrike(x,y,z){
+  function clearStrike(x,y,z,target=player.position){
     attackRay.origin.set(x,y+.8,z);
-    attackRay.direction.copy(player.position);attackRay.direction.y+=.8;
+    attackRay.direction.copy(target);attackRay.direction.y+=.8;
     attackRay.direction.sub(attackRay.origin);
     const distance=attackRay.direction.length();
     if(distance<.001)return true;
@@ -175,6 +176,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
   const packet=new T.Mesh(new T.BoxGeometry(.62,.42,.54),new T.MeshStandardMaterial({color:0xffc169,emissive:0x664619}));
   island.add(packet);
   const wormIndex=state.enemies.findIndex(e=>e.id==='worm');
+  const wormStrike=createWormStrike(actors[wormIndex]);
   const wormReward=[{id:'gold',amount:20,x:0,z:1.1}];
   let loot;
   function showWormLoot(animate){
@@ -365,6 +367,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         if(!state.clearPlasticDrops.length)plastic.release(2,a.root.position,reducedMotion);
       }
       if(e.id==='worm' && !state.wormLoot){
+        wormStrike.cancel();
         const {x,z}=a.root.position;
         state.wormLoot={x,z,taken:[]};
         showWormLoot(!reducedMotion);
@@ -428,6 +431,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       if(!shift)return;
       repelEnemy(state,e,shift,p.x-cx,p.z);
       melee[i].cancel();a.scan?.cancel();
+      if(a.animateWorm)wormStrike.cancel();
       if(a.knuckles)ambushStrike.cancel();
       if(a.chipGrip)claw.cancel();
       a.raiderPosed=false;a.carryPosed=false;
@@ -488,6 +492,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       if(a.knuckles && (!targetable(e) || held || e.hold || e.carrying))ambushStrike.cancel();
       if(!targetable(e) || held){
         melee[i].cancel();a.body.position.z=0;
+        if(a.animateWorm)wormStrike.cancel();
         if(a.ghostPulse && a.root.visible){a.charge.stop();a.ghostPulse.cancel()}
       }
       a.root.visible=targetable(e)||held;if(!a.root.visible)return;
@@ -535,7 +540,15 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         ? ambushStrike.step(t,phase,dt>0,()=>near && clearStrike(x,y,z),dx,player.position.y-y,dz) : null;
       const stroke=id==='cipher' || a.knuckles?0:melee[i].step(t,near,dt>0,()=>{contact=true},
         a.swingSound && (()=>a.swingSound(Math.hypot(dx,dz))));
-      if(!a.knuckles)a.body.position.z=id==='miner' || a.poseLocker?0:stroke*(reduced?.25:1);
+      let wormProgress=-1,wormTarget;
+      if(a.animateWorm){
+        wormProgress=melee[i].progress(t);
+        wormTarget=wormStrike.aim(wormProgress,player.position);
+        if(wormProgress>=0 && !clearStrike(x,y,z,wormTarget)){
+          melee[i].cancel();wormProgress=-1;contact=false;
+        }
+      }
+      if(!a.knuckles && !a.animateWorm)a.body.position.z=id==='miner' || a.poseLocker?0:stroke*(reduced?.25:1);
       a.poseLocker?.(stroke,phase,e.cycles>0,reduced);
       if(id==='miner'){
         a.root.rotation.y=MINER_YAW;
@@ -567,9 +580,10 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         a.stride=(a.stride??0)+traveled*Math.PI/.52;
       }else if(a.segments && !e.hold && (near || stepX || stepZ)){
         // A sudden half-turn would sweep the entire tail through the player.
-        const yaw=near?Math.atan2(dx,dz):Math.atan2(stepX,stepZ);
+        const yaw=near?Math.atan2(wormTarget.x-x,wormTarget.z-z):Math.atan2(stepX,stepZ);
         const turn=yaw-a.root.rotation.y;
-        if(dt>0)a.root.rotation.y+=T.MathUtils.clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-6*dt,6*dt);
+        const limit=(wormProgress>=0?11:6)*dt;
+        if(dt>0)a.root.rotation.y+=T.MathUtils.clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-limit,limit);
         else a.root.rotation.y=yaw;
       }else if(!e.hold && (near || (pushesPlayer(id) && dx*dx+dz*dz<25)))a.root.rotation.y=Math.atan2(player.position.x-cx-p.x,player.position.z-p.z);
       else if(!e.hold && !a.poseLocker && (stepX || stepZ))a.root.rotation.y=Math.atan2(stepX,stepZ);
@@ -579,7 +593,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       if(contact){
         const heading=a.root.rotation.y+headYaw;
         const facing=Math.sin(heading)*dx+Math.cos(heading)*dz;
-        if(facing>=.35*Math.hypot(dx,dz) && clear){
+        if(facing>=.35*Math.hypot(dx,dz) && clear && (!a.animateWorm || wormStrike.touches(player.position))){
           landed=true;
           if(a.poseGhost)a.impact(Math.hypot(dx,dz));
           if(id==='wiper')scraperHit(Math.hypot(dx,dz));
@@ -598,7 +612,10 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         a.ghostPulse.update(progress,player.position,clear,landed,reduced);
       }else if(!a.poseRaider)a.body.position.y=id==='miner' || id==='worm'?0:Math.abs(walk)*.05;
       a.legs.forEach((leg,j)=>leg.rotation.x=walk*(j%2?.4:-.4));
-      if(a.animateWorm)a.animateWorm(phase,reduced,T.MathUtils.smoothstep(phase%7,5.9,6.95));
+      if(a.animateWorm){
+        a.animateWorm(phase,reduced,T.MathUtils.smoothstep(phase%7,5.9,6.95));
+        wormStrike.pose(wormProgress,landed,player.position,reduced);
+      }
       a.parcel.visible=e.carrying;
       if(a.keyBuffer){
         a.keyBuffer.visible=!e.carrying && phase%20>4;
@@ -771,7 +788,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
   prompt.onclick=interact;
   return {plastic,clawHit,settlePlayer,brief,hud,interact,collect,attack,pulseHit,scriptHit,pauseAudio,
     tick(dt,active,reduced){
-      if(!active){prompt.hidden=true;pauseAudio();for(const a of actors){a.scan?.cancel();a.ghostPulse?.cancel()}claw.cancel();ambushStrike.cancel();for(const strike of melee)strike.cancel();return}
+      if(!active){prompt.hidden=true;pauseAudio();wormStrike.cancel();for(const a of actors){a.scan?.cancel();a.ghostPulse?.cancel()}claw.cancel();ambushStrike.cancel();for(const strike of melee)strike.cancel();return}
       loot?.tick(dt);
       cracked=false;
       const before=state.clock;

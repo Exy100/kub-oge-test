@@ -718,6 +718,44 @@ const {chromium}=require('playwright');
           return {angle:rotor.rotation.y,clear:tiles.length===8 && tiles.every(t=>
             new THREE.Box3().setFromObject(t).min.z>housing.max.z)};
         },
+        wormStrike(scenario,reduced=false){
+          const state=stage.board,worm=state.enemies.find(e=>e.id==='worm');
+          const root=island.getObjectByName('board-worm'),head=root.getObjectByName('plug-housing').parent;
+          const tail=root.getObjectByName('worm-plate-7'),arc=root.getObjectByName('worm-arc');
+          const flash=root.getObjectByName('worm-contact'),copy=island.getObjectByName('board-worm-copy');
+          for(const enemy of state.enemies)enemy.hp=0;
+          state.clock+=3;state.crabTime=-1000;state.crabReach=null;
+          player.position.set(stage.center,0,38);computer.tick(.02,true,reduced);playerReturn.reset();
+          delete worm.repel;
+          Object.assign(worm,{hp:10,clock:scenario==='copy'?6.65:1,hold:0,cycles:0});
+          computer.tick(0,true,reduced);root.rotation.y=0;
+          player.position.copy(root.position);player.position.z+=3.6;
+          const start=player.position.clone();
+          const wall=new THREE.Object3D();wall.position.copy(root.position);wall.position.y=1;
+          wall.position.z+=1.6;wall.scale.set(3,2,.2);
+          let charged=false,spark=false,reach=0,extended=false,early=false,duplicate=false;
+          const hp=()=>Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
+          for(let i=0;i<40;i++){
+            if(i===17){
+              if(scenario==='cover')solids.push(wall);
+              if(scenario==='hold')computer.scriptHit(()=>true,1.1,1,true);
+              if(scenario==='pause'){computer.tick(.02,false,reduced);break}
+              if(scenario==='defeat')computer.scriptHit(()=>true,0,10,false);
+            }
+            // Sidestep at the actual walking speed while staying in melee range.
+            if(scenario==='dodge' && i>=12 && i<23)player.position.x+=4*.02;
+            computer.tick(.02,true,reduced);computer.settlePlayer();
+            charged ||= i<16 && arc.visible && arc.count===8 && head.position.z<.06;
+            early ||= i<23 && (hp()<10 || flash.visible);
+            if(flash.visible && arc.visible && arc.count===16)spark=true;
+            reach=Math.max(reach,head.position.z);
+            extended ||= head.position.z-tail.position.z>2.65;
+            duplicate ||= copy.visible;
+          }
+          if(scenario==='cover')solids.pop();
+          return {charged,early,spark,hp:hp(),reach,extended,duplicate,
+            settled:!arc.visible && !flash.visible,still:start.distanceTo(player.position)<.001};
+        },
         wormContacts(){
           const worm=stage.board.enemies.find(e=>e.id==='worm');
           Object.assign(worm,{clock:6.2,hp:10,hold:0,cycles:0});
@@ -1139,6 +1177,19 @@ const {chromium}=require('playwright');
     for(const plastic of [true,false]){
       assert.deepEqual(await page.evaluate(value=>boardTest.returnedModel(value),plastic),
         [plastic?'hdd-plastic-panel':'hdd-circuit-shard']);
+    }
+    for(const [scenario,reduced] of [['hit',false],['hit',true],['copy',false]]){
+      const pose=await page.evaluate(args=>boardTest.wormStrike(...args),[scenario,reduced]);
+      assert.ok(pose.charged && !pose.early && pose.spark && pose.settled && pose.still,JSON.stringify(pose));
+      assert.equal(pose.hp,9);
+      assert.equal(pose.duplicate,scenario==='copy');
+      assert.equal(pose.extended,!reduced);
+      assert.ok(reduced?pose.reach<.85:pose.reach>2,JSON.stringify(pose));
+    }
+    for(const scenario of ['dodge','cover','hold','pause','defeat']){
+      const pose=await page.evaluate(s=>boardTest.wormStrike(s),scenario);
+      assert.ok(pose.charged && !pose.early && !pose.spark && pose.settled,scenario+' '+JSON.stringify(pose));
+      assert.equal(pose.hp,10,scenario);
     }
     await page.reload();await page.locator('#play').click();await page.evaluate(()=>boardTest.go());
     assert.equal(await page.evaluate(()=>boardTest.collisionRoutes()),null);
