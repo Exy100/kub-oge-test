@@ -1,3 +1,4 @@
+import {seekableClip} from '../audio/seekable-clip.js';
 import * as T from '../vendor/three.module.js';
 
 const warmup=.72,flightTime=1.3,tail=.25;
@@ -6,21 +7,7 @@ const smooth=T.MathUtils.smoothstep;
 export function wormTransfer(island,source,copy,port){
   copy.root.name='board-worm-copy';
   copy.hp.visible=false;
-  // A local blob stays seekable even on static hosts without byte ranges.
-  // Resuming a held worm must start at the current phase of the transfer.
-  const sound=new Audio();
-  sound.dataset.track='worm-transfer.wav';
-  sound.preload='auto';
-  const request=new AbortController();
-  const url=new URL('../assets/audio/worm-transfer.wav',import.meta.url);
-  let clipUrl;
-  fetch(url,{signal:request.signal}).then(response=>response.blob()).then(blob=>{
-    if(request.signal.aborted)return;
-    clipUrl=URL.createObjectURL(blob);
-    sound.src=clipUrl;
-  }).catch(()=>{
-    if(!request.signal.aborted)sound.src=url.href;
-  });
+  const {sound,dispose}=seekableClip(new URL('../assets/audio/worm-transfer.wav',import.meta.url));
   let sounding=null,launch=null;
   const start=new T.Vector3(),end=port.target,point=new T.Vector3();
   const bits=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),18);
@@ -118,11 +105,6 @@ export function wormTransfer(island,source,copy,port){
       else path(point,progress,reduced);
       play(age,cycle,point.distanceTo(player.position));
     }
-  }
-  function dispose(){
-    pause();request.abort();
-    sound.removeAttribute('src');sound.load();
-    if(clipUrl)URL.revokeObjectURL(clipUrl);
   }
   return {update,pause,dispose};
 }

@@ -6,7 +6,7 @@ import {itemIcon} from '../inventory-window.js?v=14';
 import {spawnPlayerLoot} from '../world/player-repair-loot.js?v=5';
 import {playRewardDrop} from '../audio/reward-drop.js';
 import {createWormStrike} from '../world/worm-strike.js?v=2';
-import {wormTransfer} from '../world/worm-transfer.js';
+import {wormTransfer} from '../world/worm-transfer.js?v=2';
 import {boardMovementContacts,clearBoardContact,boardHull} from '../world/board-collisions.js?v=6';
 import {createCipherStrike} from '../world/cipher-strike.js?v=2';
 import {createRootkitAmbush,fistTouchesPlayer} from '../world/rootkit-ambush.js';
@@ -34,7 +34,7 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js?v=31';
 import {adjacentCells} from '../world/bug-encounter.js?v=9';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {createBorerDrilling} from '../world/borer-drilling.js';
+import {createBorerDrilling} from '../world/borer-drilling.js?v=2';
 import {DRILL_SECONDS,drillProgress,interruptBorer,fragmentAge,dropAge,LOWER_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable,repelEnemy} from './board-defense.js?v=30';
 
 export const boardExit={x:40,z:-37};
@@ -893,7 +893,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       shove.time-=dt;if(shove.time<=0)shove=null;return result;
     },
     dispose(){
-      transfer.dispose();guardianSound.dispose();coolers.dispose();
+      drilling.dispose();transfer.dispose();guardianSound.dispose();coolers.dispose();
       for(const audio of [crack,snap,...attackAudio]){audio.pause();audio.removeAttribute('src');audio.load()}
       prompt.hidden=true;prompt.onclick=null;body.classList.remove('board-service');
     }
