@@ -22,10 +22,10 @@ import {createCoolers} from '../audio/cooler-sound.js?v=2';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=28';
-import {createStomp,showDiskFragment} from '../world/fragment-stomp.js?v=4';
-import {boardCreatures} from '../world/board-creatures.js?v=37';
+import {createStomp,showDiskFragment,stompBeat} from '../world/fragment-stomp.js?v=5';
+import {boardCreatures} from '../world/board-creatures.js?v=38';
 import {loggerThrow} from '../world/logger-throw.js';
-import {loggerEffects,LOGGER_CATCH} from '../world/logger-catch.js?v=2';
+import {loggerEffects,LOGGER_CATCH,SUBMIT_LEAD} from '../world/logger-catch.js?v=3';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=7';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -185,7 +185,8 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
   const catchSound=attackSound('logger-catch.wav',.56);
   const transformSound=attackSound('logger-delete.wav',.52);
   const keySounds=[1,1.26,1.5].map(rate=>attackSound('logger-key.wav',.46,rate));
-  keySounds.push(attackSound('logger-enter.wav',.56));
+  const submitSound=attackSound('logger-enter.wav',.56);
+  const deleteClick=attackSound('logger-press.wav',.54);
   const keyShot=loggerThrow(island,loggerArt.keys,solids,player.position,onPlayerHit,{
     charge:attackSound('logger-charge.wav',.58),release:attackSound('logger-release.wav',.62),
     hit:attackSound('logger-hit.wav',.72),miss:attackSound('logger-miss.wav',.62)
@@ -810,7 +811,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       loot?.tick(dt);
       cracked=false;
       const logger=state.enemies[loggerIndex],beforeCatch=fragmentAge(logger)??-1;
-      const beforeKey=logger.lastKey;
+      const beforeKey=logger.lastKey,beforeClock=logger.clock;
       const before=state.clock;
       const note=stepBoard(state,dt,Math.random,markCrack);
       if(note){notify(note);changed()}
@@ -827,7 +828,10 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       if(logger.hp && dt>0){
         const p=actors[loggerIndex].root.position,age=fragmentAge(logger);
         const distance=Math.hypot(player.position.x-p.x,player.position.z-p.z);
-        if(logger.lastKey!=null && logger.lastKey!==beforeKey)keySounds[logger.keys-1](distance);
+        const submitAt=(logger.keys===4?logger.nextKey:logger.packetAt)-SUBMIT_LEAD;
+        if(beforeClock<submitAt && logger.clock>=submitAt)submitSound(distance);
+        else if(logger.lastKey!=null && logger.lastKey!==beforeKey && logger.keys<4)keySounds[logger.keys-1](distance);
+        if(age!=null && stompBeat('logger',age).hits>stompBeat('logger',beforeCatch).hits)deleteClick(distance);
         if(beforeCatch<LOGGER_CATCH && age>=LOGGER_CATCH)catchSound(distance);
         if(beforeCatch<LOGGER_CATCH+.29 && age>=LOGGER_CATCH+.29)transformSound(distance);
       }

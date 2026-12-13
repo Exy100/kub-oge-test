@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.js';
 import {createBoardState,restoreBoardParts,stepBoard,fragmentAge,repelEnemy} from '../quests/board-defense.js';
 import {canThrowKey,spendKey} from '../quests/logger-keys.js';
+import {stompBeat} from '../world/fragment-stomp.js';
 import {loggerThrow} from '../world/logger-throw.js';
 
 function setup(){
@@ -33,6 +34,28 @@ test('USB supplies single keys, spending one delays the packet and theft',()=>{
   e.hold=1;tick(1);assert.equal(fragmentAge(e),age);
   tick(17.401-age);assert.ok(!e.carrying);
   tick(2.5);assert.equal(e.keys,1);
+});
+
+test('DEL makes ten contacts in ten seconds, pausing with the thief',()=>{
+  const {e,tick}=setup();
+  tick(10.3+7.4);
+  const beat=()=>stompBeat(e.id,fragmentAge(e));
+  assert.ok(Math.abs(beat().elapsed)<1e-6);
+  let hits=0;
+  for(let i=0;i<599;i++){
+    tick(1/60);
+    const next=beat();
+    if(next.hits===hits)continue;
+    assert.equal(next.hits,++hits);
+    assert.ok(next.impact>=0 && next.impact<1/60);
+    e.hold=.25;
+    tick(.25);
+    assert.deepEqual(beat(),next);
+  }
+  assert.equal(hits,10);
+  assert.ok(e.carrying);
+  tick(.02);
+  assert.ok(!e.carrying);
 });
 
 test('repaired drive still permits packets but no fragment or duplicate submission',()=>{

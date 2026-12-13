@@ -612,10 +612,19 @@ const {chromium}=require('playwright');
           const piece=root.getObjectByName('disk-bite-fragment'),grip=root.getObjectByName('fragment-grip');
           const point=node=>node.getWorldPosition(new THREE.Vector3());
           const tick=dt=>computer.tick(dt,true,reduced);
-          const keys=[.25,2.5,2.5,2.5,.5].map(dt=>{
+          const caps=root.getObjectsByProperty('name','logger-key');
+          const pointer=root.getObjectByName('logger-pointer'),led=root.getObjectByName('logger-rec');
+          const keys=[.25,2.5,2.5,2.5].map(dt=>{
             tick(dt);
-            return root.getObjectsByProperty('name','logger-key').filter(k=>k.visible).length;
+            return caps.filter(k=>k.visible).length;
           });
+          const top=caps[3],raised=point(pointer).y;
+          tick(.19);
+          const finger=point(pointer),cap=point(top);
+          const pressed=top.scale.y<.8 && finger.y<raised-.08 &&
+            Math.abs(finger.y-cap.y-.198*top.scale.y)<.012 && Math.hypot(finger.x-cap.x,finger.z-cap.z)<.08 &&
+            led.material.emissiveIntensity>(reduced?.65:2);
+          tick(.31);keys.push(caps.filter(k=>k.visible).length);
           const sent=root.getObjectByName('logger-packet').visible;
           tick(.55);
           const flight=reduced?!piece.visible:point(piece).y>5 && point(piece).distanceTo(point(grip))>6;
@@ -626,9 +635,11 @@ const {chromium}=require('playwright');
           tick(.84);
           const caught=piece.visible && point(piece).distanceTo(point(grip))<.0001;
           const spark=root.getObjectByName('logger-impact').visible;
-          tick(interrupt?3:.75); // Let the claw stun expire before checking for a late catch.
+          tick(.49);
+          const glint=root.getObjectByName('logger-transform').visible;
+          tick(interrupt?3:.26); // Let the claw stun expire before checking for a late catch.
           const del=piece.getObjectByName('logger-delete');
-          return {keys,sent,flight,paused,caught,spark,sounds:window.catches,sectors:state.sectors,
+          return {keys,pressed,sent,flight,paused,caught,spark,glint,sounds:window.catches,sectors:state.sectors,
             converted:piece.visible && del.visible, cues:window.keyCues};
         },
         stompCheck(id,plasticFragment){
@@ -660,14 +671,26 @@ const {chromium}=require('playwright');
             if(!correct())throw Error(id+" changed fragment while stomping");
             return new THREE.Box3().setFromObject(model,true);
           };
+          window.keyCues=[];
           const before=sample(.02),raised=new THREE.Box3().setFromObject(foot,true).min.y;
           e.hold=.5;
           const paused=sample(.4).equals(before) && raised===new THREE.Box3().setFromObject(foot,true).min.y;
           e.hold=0;
           const after=sample(.17),sole=new THREE.Box3().setFromObject(foot,true);
           const cracked=root.getObjectsByProperty('name','fragment-crack').filter(c=>c.visible).length;
-          return {paused,raised:raised>sole.min.y+.06,cracked,sparks:sparks.visible,
-            fixed:Math.abs(after.min.y-root.position.y)<.001 &&
+          const spark=sparks.visible;
+          let planted=Math.abs(after.min.y-root.position.y)<.001;
+          if(id==='logger'){
+            const socket=root.getObjectByName('logger-switch');
+            const base=new THREE.Box3().setFromObject(socket,true);
+            const blink=root.getObjectByName('logger-rec').material.emissiveIntensity>2;
+            const released=sample(.20);
+            planted=blink && Math.abs(base.min.y-root.position.y)<.001 &&
+              Math.abs(base.max.y-after.min.y)<.001 && before.min.y-after.min.y>.085 &&
+              Math.abs(released.min.y-before.min.y)<.001 && window.keyCues.join()==='press';
+          }
+          return {paused,raised:raised>sole.min.y+.06,cracked,sparks:spark,
+            fixed:planted &&
               before.getCenter(new THREE.Vector3()).setY(0).distanceTo(after.getCenter(new THREE.Vector3()).setY(0))<.015,
             contact:Math.abs(sole.min.y-after.max.y)<.01 && sole.max.x>after.min.x && sole.min.x<after.max.x &&
               sole.max.z>after.min.z && sole.min.z<after.max.z};
@@ -1265,7 +1288,7 @@ const {chromium}=require('playwright');
     }
     for(const [reduced,interrupt] of [[false,false],[true,false],[false,true]]){
       assert.deepEqual(await page.evaluate(args=>boardTest.loggerCatch(...args),[reduced,interrupt]),
-        {keys:[1,2,3,4,0],sent:true,flight:true,paused:true,caught:!interrupt,spark:!interrupt && !reduced,
+        {keys:[1,2,3,4,0],pressed:true,sent:true,flight:true,paused:true,caught:!interrupt,spark:!interrupt && !reduced,glint:!interrupt && !reduced,
           sounds:interrupt?0:1,sectors:71,converted:!interrupt,
           cues:['key','key','key','enter',...(interrupt?[]:['catch','delete'])]});
     }
