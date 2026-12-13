@@ -1,3 +1,4 @@
+import {seekableClip} from '../audio/seekable-clip.js';
 import * as T from '../vendor/three.module.js';
 
 // Local +Z points towards the cooler. The planted auger touches the front
@@ -39,24 +40,22 @@ export function createBorerDrilling(root){
   }
   const spray=batch('borer-cuttings',22);
   for(let i=0;i<22;i++)spray.setColorAt(i,color.setHex([0xa4fffe,0x27e9ed,0xefffff,0x478f9b][i%4]));
-  const audio=new Audio(new URL('../assets/audio/borer-drill.wav',import.meta.url).href);
-  audio.preload='auto';
-  let playing=false;
-  function pause(){
-    if(playing)audio.pause();
-    playing=false;
-  }
+  const {sound:audio,dispose}=seekableClip(new URL('../assets/audio/borer-drill.wav?v=2',import.meta.url));
+  function pause(){if(!audio.paused)audio.pause()}
   function stop(){group.visible=false;pause()}
   function update(progress,seconds,distance,paused,reduced){
     if(progress==null){stop();return}
     group.visible=true;
-    const gain=1-T.MathUtils.smoothstep(distance,3,19);
+    const gain=1-T.MathUtils.smoothstep(distance,5,27);
     if(paused || !gain)pause();
-    else{
-      audio.volume=.43*gain;
-      if(!playing){
-        playing=true;audio.currentTime=seconds;
-        audio.play().catch(()=>{playing=false});
+    else if(audio.readyState){
+      audio.volume=.57*gain;
+      // Game time is capped on slow frames. Rejoin the drill at its current depth.
+      if(audio.paused){
+        audio.currentTime=seconds;
+        audio.play().catch(()=>{});
+      }else if(!audio.seeking && audio.seekable.length && audio.seekable.end(0)>=seconds && Math.abs(audio.currentTime-seconds)>.24){
+        audio.currentTime=seconds;
       }
     }
     let count=0;
@@ -85,5 +84,5 @@ export function createBorerDrilling(root){
     }
     spray.instanceMatrix.needsUpdate=true;
   }
-  return {update,pause,stop};
+  return {update,pause,stop,dispose};
 }

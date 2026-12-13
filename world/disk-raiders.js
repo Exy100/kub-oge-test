@@ -1,11 +1,11 @@
 import * as T from '../vendor/three.module.js';
-import {keycap} from './logger-keycap.js';
-import {poseLogger,submitArm} from './logger-catch.js?v=3';
+import {keycap} from './logger-keycap.js?v=2';
+import {poseLogger,submitArm} from './logger-catch.js?v=4';
 import {paintedPart} from './painted-part.js?v=2';
 
 import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js?v=2';
 import {createCipherDisplay} from './cipher-display.js?v=2';
-import {diskFragment} from './fragment-stomp.js?v=5';
+import {diskFragment} from './fragment-stomp.js?v=6';
 import {buildRootkit} from './rootkit.js?v=4';
 import {wiperWorkshop} from './wiper-press.js?v=3';
 import {cipherLampMaterial} from './cipher-lamps.js';
@@ -120,7 +120,8 @@ export function diskRaiderWorkshop(reflections,caseMaterial){
     }
     let scanner,copyCard;
     const lamps=[];
-    const parcel=fragment.clone();body.add(parcel);
+    const parcel=id==='logger'?null:fragment.clone();
+    if(parcel)body.add(parcel);
     if(id==='rootkit'){
       const rig=buildRootkit(body,metal,reflections,pivot,plate);
       const carryGrip=pivot(rig.knuckles.parent,'fragment-grip',0,-.515,.16);
@@ -336,7 +337,7 @@ export function diskRaiderWorkshop(reflections,caseMaterial){
     // The bottom of the fragment rests on the palm, card or pincer tips.
     const carryGrip=crab?pivot(torso,'fragment-grip',0,.053,1.16):
       wiper?pivot(crossheads[1],'fragment-grip',0,-.56,.157):
-      pivot(arms[1],'fragment-grip',.025,-.49,virus?.34:.225);
+      pivot(arms[1],key?'logger-palm':'fragment-grip',.025,-.49,virus?.34:.225);
     const confirm=key?submitArm(body,arms[0],carryGrip,part):null;
     if(!crab)carryGrip.rotation.x=wiper?1.21:1.32;
     function pose({stride,walking,time,age,reduced,strike,diskReady,grasp,lampTime,logger,shot}){
@@ -414,7 +415,7 @@ export function diskRaiderWorkshop(reflections,caseMaterial){
         arm.rotation.x=T.MathUtils.lerp(arm.rotation.x,(wiper?-.98:-1.09)+.052*step,grasp);
         arm.rotation.z=T.MathUtils.lerp(key?0:arm.rotation.z,.045,grasp);
       }
-      if(key)poseLogger(arms,head,indicator,screen,logger,shot,age,reduced,confirm);
+      if(key)poseLogger(arms,head,indicator,screen,logger,shot,reduced,confirm);
       for(const {foot,side,row,knee} of legs){
         const swing=walking?Math.sin(stride+(side>0?Math.PI:0)+row*Math.PI):0;
         foot.rotation.x=swing*(crab?.39:.57);

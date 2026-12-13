@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.module.js';
 import {PLAYER_HEIGHT,PLAYER_RADIUS} from '../physics.js';
-import {canThrowKey,spendKey,KEY_WINDUP} from '../quests/logger-keys.js';
+import {canThrowKey,spendKey,KEY_WINDUP} from '../quests/logger-keys.js?v=2';
 
 const radius=.14,gravity=12;
 const bounces=[0,.145,.226,.275];
@@ -18,7 +18,7 @@ export function loggerThrow(island,keys,solids,player,onHit,sound){
     started=bounced=null;launched=cap.visible=false;cap.scale.setScalar(1);
   }
   function prepare(e,near,dt,clear,position){
-    if(!e.hp || e.carrying || e.hold){cancel();return -1}
+    if(!e.hp || e.hold){cancel();return -1}
     if(started==null && dt>0 && near && e.clock>=ready && canThrowKey(e) && clear()){
       started=e.clock;
       // Reserve the hand through recoil. Never pull a key back into USB.

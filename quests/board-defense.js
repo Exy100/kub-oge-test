@@ -1,4 +1,4 @@
-import {emptyKeys,restoreKeys,collectKeys} from './logger-keys.js';
+import {emptyKeys,restoreKeys,collectKeys} from './logger-keys.js?v=2';
 import {RECOVERY,displacement} from '../skills/antivirus-claw.js';
 import {GUARDIAN_CONTACT} from '../world/guardian-motion.js';
 import {DRIVE_CAPACITY,SECTOR_LAYERS,WEDGES} from '../catalog/board-drive.js?v=4';
@@ -45,7 +45,7 @@ export const STOMP_SECONDS=10, LOWER_SECONDS=.4;
 const diskBites={
   virus:{period:18,at:3,sector:8},wiper:{period:18,at:3,sector:9},cipher:{period:18,at:3,sector:10},
   'virus-north':{period:18,at:3,sector:3},
-  rootkit:{period:10,at:6,sector:6},logger:{period:20,at:0,sector:2},
+  rootkit:{period:10,at:6,sector:6},
 };
 export const bitesDisk=id=>Object.hasOwn(diskBites,id);
 export const BOARD_KEY='key.computer-in-danger';
@@ -127,6 +127,17 @@ export function restoreBoardParts(s){
     s.sectors=DRIVE_CAPACITY-s.lostSectors.length;
   }
   for(const e of s.enemies){
+    if(e.id==='logger'){
+      // Retire only the sector still held by an old Keylogger. Preserve other damage.
+      if(e.carrying){
+        returnSector(s,e);
+        emptyKeys(e,e.clock);
+        delete e.packetAt;
+        delete e.chewUntil;
+      }else restoreKeys(e);
+      delete e.plasticFragment;
+      continue;
+    }
     // Older saves timed the whole theft from the bite. Restore the same
     // carried piece and move a thief already stamping back to its drop site.
     if(e.carrying && e.takenAt==null){
@@ -135,7 +146,6 @@ export function restoreBoardParts(s){
       takeFragment(e,bite);
       delete e.chewUntil;
     }
-    if(e.id==='logger')restoreKeys(e);
   }
   s.lostChips??=Array.from({length:8-s.cpuChips},(_,i)=>s.cpuChips+i);
   for(const [i,[id,,station]] of threats.entries()){
@@ -244,8 +254,7 @@ export function nextDiskSector(s,id){
     if(!s.lostSectors.includes(slot))return slot;
   }
 }
-function clearFragment(e,finishedAt=e.clock){
-  if(e.id==='logger')emptyKeys(e,finishedAt);
+function clearFragment(e){
   e.carrying=false;e.sector=null;e.takenAt=null;e.stompTime=0;
 }
 // Keep the route clock at the drop site, including the BIOS landing pose.
@@ -258,9 +267,9 @@ function pauseRoute(e){
   e.clock=arrival;
   const remaining=LOWER_SECONDS+STOMP_SECONDS-e.stompTime;
   if(remaining>1e-9)return;
-  const rest=eatsCpu(e.id)?12-CPU_DROP:e.id==='rootkit' || e.id==='logger'?0:3;
+  const rest=eatsCpu(e.id)?12-CPU_DROP:e.id==='rootkit'?0:3;
   e.clock+=rest+Math.max(0,-remaining);
-  clearFragment(e,arrival);
+  clearFragment(e);
 }
 function takeFragment(e,time){
   e.carrying=true;e.takenAt=time;e.stompTime=0;
@@ -269,8 +278,8 @@ function takeFragment(e,time){
 function stepDiskBite(s,e,old,onDiskBite){
   if(e.carrying)return;
   const {period,at}=diskBites[e.id];
-  const next=e.id==='logger'?collectKeys(e):at+(Math.floor((old-at)/period)+1)*period;
-  if(next==null || next>e.clock || !s.sectors || s.fixed.includes('disk'))return;
+  const next=at+(Math.floor((old-at)/period)+1)*period;
+  if(next>e.clock || !s.sectors || s.fixed.includes('disk'))return;
   e.sector=nextDiskSector(s,e.id);s.lostSectors.push(e.sector);s.sectors--;
   // Keep the last choice between raids. Only a successful theft flips it.
   e.plasticFragment=!e.plasticFragment;
@@ -348,6 +357,7 @@ function advanceEnemies(s,dt,onDiskBite){
       s.temperature=Math.min(120,s.temperature+active*71/1020);
       if(s.temperature>=120-1e-8){s.temperature=120;s.broken=true}
     }
+    if(e.id==='logger')collectKeys(e);
     if(bitesDisk(e.id))stepDiskBite(s,e,old,onDiskBite);
     if(e.id==='ghost' && Math.floor((old-10)/15)<Math.floor((e.clock-10)/15))s.ramBanks=Math.max(0,s.ramBanks-1);
     const period={worm:7,rootkit:10,locker:5,'cpu-guard':5}[enemyKind(e.id)];

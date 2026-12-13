@@ -6,14 +6,14 @@ import {itemIcon} from '../inventory-window.js?v=14';
 import {spawnPlayerLoot} from '../world/player-repair-loot.js?v=5';
 import {playRewardDrop} from '../audio/reward-drop.js';
 import {createWormStrike} from '../world/worm-strike.js?v=2';
-import {wormTransfer} from '../world/worm-transfer.js';
+import {wormTransfer} from '../world/worm-transfer.js?v=2';
 import {boardMovementContacts,clearBoardContact,boardHull} from '../world/board-collisions.js?v=6';
 import {createCipherStrike} from '../world/cipher-strike.js?v=2';
 import {createRootkitAmbush,fistTouchesPlayer} from '../world/rootkit-ambush.js';
 import {createBoardMelee,withinBoardMelee} from '../world/board-melee.js?v=4';
 import {createGhostPulse} from '../world/ghost-pulse.js';
 import {createVirusScan} from '../world/virus-scan.js?v=3';
-import {inspectBoard,borerHint} from './board-diagnostics.js?v=11';
+import {inspectBoard,borerHint} from './board-diagnostics.js?v=12';
 import {GUARDIAN_CONTACT,GUARDIAN_RELEASE,FRAGMENT_ARRIVAL} from '../world/guardian-motion.js';
 import {guardianAudio} from '../audio/guardian-intercept.js';
 import {makeAntivirusGuardian} from '../world/antivirus-guardian.js?v=4';
@@ -23,10 +23,10 @@ import {createCoolers} from '../audio/cooler-sound.js?v=2';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=30';
-import {createStomp,showDiskFragment,stompBeat} from '../world/fragment-stomp.js?v=5';
-import {boardCreatures} from '../world/board-creatures.js?v=41';
-import {loggerThrow} from '../world/logger-throw.js';
-import {loggerEffects,LOGGER_CATCH,SUBMIT_LEAD} from '../world/logger-catch.js?v=3';
+import {createStomp,showDiskFragment} from '../world/fragment-stomp.js?v=6';
+import {boardCreatures} from '../world/board-creatures.js?v=42';
+import {loggerThrow} from '../world/logger-throw.js?v=2';
+import {loggerEffects,SUBMIT_LEAD} from '../world/logger-catch.js?v=4';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=7';
 import {minerFinish} from '../world/miner-finish.js?v=2';
 import {loadPhase} from '../world/miner-load.js';
@@ -34,8 +34,8 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js?v=31';
 import {adjacentCells} from '../world/bug-encounter.js?v=9';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {createBorerDrilling} from '../world/borer-drilling.js';
-import {DRILL_SECONDS,drillProgress,interruptBorer,fragmentAge,dropAge,LOWER_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable,repelEnemy} from './board-defense.js?v=29';
+import {createBorerDrilling} from '../world/borer-drilling.js?v=2';
+import {DRILL_SECONDS,drillProgress,interruptBorer,fragmentAge,dropAge,LOWER_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable,repelEnemy} from './board-defense.js?v=30';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,solids,hasRoom,onPickup,dialog,pause,bag,notify,changed,onPunch,onPlayerHit,onGold}){
@@ -192,12 +192,9 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
     const origin=sectorOffset(sector);
     return point.set(cx+disk.x+origin.x,art.drive.sectorY(sector),disk.z+origin.z);
   }
-  const loggerArt=loggerEffects(actors[loggerIndex],{x:cx+keyboard.x,z:keyboard.z},art.ethernet.target,sectorPoint);
-  const catchSound=attackSound('logger-catch.wav',.56);
-  const transformSound=attackSound('logger-delete.wav',.52);
+  const loggerArt=loggerEffects(actors[loggerIndex],{x:cx+keyboard.x,z:keyboard.z},art.ethernet.target);
   const keySounds=[1,1.26,1.5].map(rate=>attackSound('logger-key.wav',.46,rate));
   const submitSound=attackSound('logger-enter.wav',.56);
-  const deleteClick=attackSound('logger-press.wav',.54);
   const keyShot=loggerThrow(island,loggerArt.keys,solids,player.position,onPlayerHit,{
     charge:attackSound('logger-charge.wav',.58),release:attackSound('logger-release.wav',.62),
     hit:attackSound('logger-hit.wav',.72),miss:attackSound('logger-miss.wav',.62)
@@ -488,7 +485,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       if(a.knuckles)ambushStrike.cancel();
       if(a.chipGrip)claw.cancel();
       a.raiderPosed=false;a.carryPosed=false;
-      a.parcel.visible=false;
+      if(a.parcel)a.parcel.visible=false;
     });
   }
   function scriptHit(contains,hold,damage,resonant){
@@ -526,7 +523,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         const index=state.enemies.findIndex(e=>e.id===reach.enemy);
         const carrier=actors[index];
         showDiskFragment(fragment,state.enemies[index]?.plasticFragment);
-        if(carrier?.parcel.visible)carrier.parcel.getWorldPosition(fragmentStart);
+        if(carrier?.parcel?.visible)carrier.parcel.getWorldPosition(fragmentStart);
         else fragmentStart.set(cx+reach.point.x,.78,reach.point.z);
         lastFlight=reach;
       }
@@ -555,7 +552,6 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       if(held){
         if(a.chipGrip){a.body.position.set(0,0,0);a.body.rotation.x=0}
         a.root.position.set(cx+reach.point.x,reach.point.y??0,reach.point.z);
-        if(i===loggerIndex)loggerArt.update(e,null,reduced,true);
         a.parcel.visible=false;a.hp.visible=false;a.stomp?.(null,reduced);
         return;
       }
@@ -563,8 +559,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       const diskReady=state.sectors>0 && !state.fixed.includes('disk');
       const chipAge=fragmentAge(e)??Infinity;
       const crushing=e.carrying && chipAge>=dropAge(id);
-      const closeHand=i===loggerIndex?T.MathUtils.smoothstep(chipAge,LOGGER_CATCH-.14,LOGGER_CATCH):
-        a.poseCpuVirus?T.MathUtils.smoothstep(chipAge,.13,.55):T.MathUtils.smoothstep(chipAge,.26,.65);
+      const closeHand=a.poseCpuVirus?T.MathUtils.smoothstep(chipAge,.13,.55):T.MathUtils.smoothstep(chipAge,.26,.65);
       const grasp=e.carrying?closeHand*
         (1-T.MathUtils.smoothstep(chipAge-dropAge(id),0,LOWER_SECONDS)):0;
       const chipping=id==='cipher' && ((diskReady && phase%18>=2.12 && phase%18<3) || chipAge<.63);
@@ -593,8 +588,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       const {x,y,z}=a.root.position,dx=player.position.x-x,dz=player.position.z-z;
       const braced=a.poseBorer && e.chipTarget!=null && phase%18>=5.03 && phase%18<6.35;
       const pulse=a.guard?.step(e,dx,dz,dt,e.cycles!==intervals[i],melee[i].progress(t)>=0);
-      const near=(!pulse || pulse.melee) && !braced && !e.hold && !landing && !crushing &&
-        !(i===loggerIndex && e.carrying) && withinBoardMelee(dx,player.position.y-y,dz);
+      const near=(!pulse || pulse.melee) && !braced && !e.hold && !landing && !crushing && withinBoardMelee(dx,player.position.y-y,dz);
       a.inMelee=near && id!=='miner';
       a.crushing=crushing;
       let contact=false;
@@ -622,7 +616,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       }else if(hasStride){
         const firstPose=a.stride==null;
         const facesEdge=a.poseCpuVirus && e.chipTarget!=null && phase%18>=5.33 && phase%18<6.35;
-        const facesDisk=i===loggerIndex?chipAge<LOGGER_CATCH+.3:(i<3 || id==='virus-north') && phase%18<3;
+        const facesDisk=(i<3 || id==='virus-north') && phase%18<3;
         const aim=!near?a.scan?.target:null;
         if(crushing && id==='rootkit' && !e.hold){
           const turn=-a.root.rotation.y;
@@ -688,7 +682,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         a.animateWorm(phase,reduced,T.MathUtils.smoothstep(phase%7,5.9,6.95));
         wormStrike.pose(wormProgress,landed,player.position,reduced);
       }
-      a.parcel.visible=e.carrying;
+      if(a.parcel)a.parcel.visible=e.carrying;
       if(eatsCpu(id)){
         // Lift the tile from its socket and settle it onto the moving palm.
         const age=chipAge;
@@ -778,7 +772,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
           showDiskFragment(a.parcel,e.plasticFragment);
           followGrip(a);
           const grip=a.chipGrip??a.scraperTip??a.knuckles;
-          const pickup=reduced || i===loggerIndex?0:1-T.MathUtils.smoothstep(age,0,grip ? .30 : .55);
+          const pickup=reduced?0:1-T.MathUtils.smoothstep(age,0,grip ? .30 : .55);
           if(grip && !reduced && age<.64){
             grip.getWorldPosition(tip);a.body.worldToLocal(tip);
             a.parcel.position.lerp(tip,1-T.MathUtils.smoothstep(age,.30,.64));
@@ -804,7 +798,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       }
       a.stomp?.(e.carrying?chipAge:null,reduced,grasp);
       if(i===loggerIndex){
-        loggerArt.update(e,chipAge,reduced,false,keyShot.windingUp?shot:-1);
+        loggerArt.update(e,reduced,keyShot.windingUp?shot:-1);
         keyShot.update(e,shot,dt,reduced);
       }
       a.fill.scale.x=e.hp/10;a.fill.position.x=(e.hp/10-1)/2;
@@ -868,7 +862,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       if(!active){prompt.hidden=true;pauseAudio();keyShot.cancel();wormStrike.cancel();for(const a of actors){a.scan?.cancel();a.ghostPulse?.cancel();a.guard?.cancel()}claw.cancel();ambushStrike.cancel();for(const strike of melee)strike.cancel();return}
       for(const pouch of pouches)pouch.tick(dt);
       cracked=false;
-      const logger=state.enemies[loggerIndex],beforeCatch=fragmentAge(logger)??-1;
+      const logger=state.enemies[loggerIndex];
       const beforeKey=logger.lastKey,beforeClock=logger.clock;
       const before=state.clock;
       const note=stepBoard(state,dt,Math.random,markCrack);
@@ -884,14 +878,11 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       if(!reduced)art.cpuRotor.rotation.y=(art.cpuRotor.rotation.y+dt*cpuSpeed)%(2*Math.PI);
       const speed=pose(reduced,dt);
       if(logger.hp && dt>0){
-        const p=actors[loggerIndex].root.position,age=fragmentAge(logger);
+        const p=actors[loggerIndex].root.position;
         const distance=Math.hypot(player.position.x-p.x,player.position.z-p.z);
         const submitAt=(logger.keys===4?logger.nextKey:logger.packetAt)-SUBMIT_LEAD;
         if(beforeClock<submitAt && logger.clock>=submitAt)submitSound(distance);
         else if(logger.lastKey!=null && logger.lastKey!==beforeKey && logger.keys<4)keySounds[logger.keys-1](distance);
-        if(age!=null && stompBeat('logger',age).hits>stompBeat('logger',beforeCatch).hits)deleteClick(distance);
-        if(beforeCatch<LOGGER_CATCH && age>=LOGGER_CATCH)catchSound(distance);
-        if(beforeCatch<LOGGER_CATCH+.29 && age>=LOGGER_CATCH+.29)transformSound(distance);
       }
       actors.forEach((a,i)=>{
         if(a.inMelee || a.crushing)a.scan?.cancel();
@@ -915,7 +906,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       shove.time-=dt;if(shove.time<=0)shove=null;return result;
     },
     dispose(){
-      transfer.dispose();guardianSound.dispose();coolers.dispose();
+      drilling.dispose();transfer.dispose();guardianSound.dispose();coolers.dispose();
       for(const audio of [crack,snap,...attackAudio]){audio.pause();audio.removeAttribute('src');audio.load()}
       prompt.hidden=true;prompt.onclick=null;body.classList.remove('board-service');
     }

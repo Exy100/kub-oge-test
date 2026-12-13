@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.js';
-import {createBoardState,restoreBoardParts,stepBoard,fragmentAge,repelEnemy} from '../quests/board-defense.js';
+import {createBoardState,restoreBoardParts,stepBoard,bitesDisk} from '../quests/board-defense.js';
 import {canThrowKey,spendKey} from '../quests/logger-keys.js';
-import {stompBeat} from '../world/fragment-stomp.js';
 import {loggerThrow} from '../world/logger-throw.js';
 
 function setup(){
@@ -13,7 +12,7 @@ function setup(){
   return {s,e,tick:dt=>stepBoard(s,dt)};
 }
 
-test('USB supplies single keys, spending one delays the packet and theft',()=>{
+test('USB supplies single keys, spending one delays the packet',()=>{
   const {s,e,tick}=setup();
   for(let i=1;i<=3;i++){
     tick(2.5);
@@ -28,52 +27,47 @@ test('USB supplies single keys, spending one delays the packet and theft',()=>{
   tick(2.5);assert.equal(s.sectors,72);assert.equal(e.keys,3);
   tick(2.2);assert.equal(e.keys,4);assert.equal(spendKey(e),false);
   tick(.3);assert.equal(e.cycles,1);assert.equal(e.keys,0);
-  assert.equal(s.sectors,71);assert.ok(e.carrying);
-  tick(2.5);assert.equal(e.keys,0);assert.equal(canThrowKey(e),false);
-  const age=fragmentAge(e);
-  e.hold=1;tick(1);assert.equal(fragmentAge(e),age);
-  tick(17.401-age);assert.ok(!e.carrying);
+  assert.equal(s.sectors,72);assert.ok(!e.carrying);
+  e.hold=1;tick(1);assert.equal(e.keys,0);
   tick(2.5);assert.equal(e.keys,1);
 });
 
-test('DEL makes ten contacts in ten seconds, pausing with the thief',()=>{
-  const {e,tick}=setup();
-  tick(10.3+7.4);
-  const beat=()=>stompBeat(e.id,fragmentAge(e));
-  assert.ok(Math.abs(beat().elapsed)<1e-6);
-  let hits=0;
-  for(let i=0;i<599;i++){
-    tick(1/60);
-    const next=beat();
-    if(next.hits===hits)continue;
-    assert.equal(next.hits,++hits);
-    assert.ok(next.impact>=0 && next.impact<1/60);
-    e.hold=.25;
-    tick(.25);
-    assert.deepEqual(beat(),next);
+test('packets repeat every 10.3 seconds independently of HDD damage and repair',()=>{
+  assert.ok(!bitesDisk('logger'));
+  for(const status of ['intact','empty','repaired']){
+    const {s,e}=setup();
+    if(status==='empty'){
+      s.sectors=0;
+      s.lostSectors=Array.from({length:72},(_,i)=>i);
+    }
+    if(status==='repaired')s.fixed.push('disk');
+    const lost=[...s.lostSectors];
+    stepBoard(s,31,()=>.99,()=>assert.fail('unexpected disk bite'));
+    assert.equal(e.cycles,3);assert.equal(e.keys,0);
+    assert.ok(Math.abs(e.packetAt-40.6)<1e-8);
+    assert.ok(!e.carrying);
+    assert.equal(s.sectors,72-lost.length);
+    assert.deepEqual(s.lostSectors,lost);
   }
-  assert.equal(hits,10);
-  assert.ok(e.carrying);
-  tick(.02);
-  assert.ok(!e.carrying);
 });
 
-test('repaired drive still permits packets but no fragment or duplicate submission',()=>{
-  const {s,e,tick}=setup();
-  s.fixed.push('disk');
-  tick(10.31);assert.equal(e.keys,0);assert.equal(e.cycles,1);
-  assert.ok(!e.carrying);assert.equal(s.sectors,72);
-  tick(10.3);assert.equal(e.cycles,2);assert.equal(s.sectors,72);
-});
-
-test('legacy stack migration and claw interruption preserve the stolen sector debit',()=>{
+test('legacy stack submits without taking a sector',()=>{
   const {s,e,tick}=setup();
   delete e.keys;delete e.nextKey;e.clock=17;
   restoreBoardParts(s);assert.equal(e.keys,3);
-  tick(3.1);assert.equal(e.keys,0);assert.ok(e.carrying);
-  repelEnemy(s,e,{age:0,x:1,z:0},0,24);
-  tick(3);assert.equal(s.sectors,71);assert.ok(!e.carrying);
-  assert.equal(e.keys,0);tick(2);assert.equal(e.keys,1);
+  tick(3.1);assert.equal(e.keys,0);assert.equal(e.cycles,1);
+  assert.equal(s.sectors,72);assert.ok(!e.carrying);
+});
+
+test('an old save returns only the sector still held by the Keylogger, once',()=>{
+  const {s,e,tick}=setup();
+  s.lostSectors=[4,2,8];s.sectors=69;
+  Object.assign(e,{clock:27,takenAt:20,stompTime:4.3,sector:2,carrying:true,plasticFragment:true,packetAt:20,cycles:1});
+  restoreBoardParts(s);restoreBoardParts(s);
+  assert.equal(s.sectors,70);assert.deepEqual(s.lostSectors,[4,8]);
+  assert.ok(!e.carrying);assert.equal(e.sector,null);
+  assert.equal(e.keys,0);assert.equal(e.packetAt,undefined);
+  tick(2.5);assert.equal(e.keys,1);
 });
 
 function throwAt(hz,mode){

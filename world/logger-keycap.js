@@ -21,7 +21,7 @@ export function label(text,ink,paper,width=128){
     if(width>128){
       ctx.lineWidth=5;ctx.strokeRect(5,5,width-10,118);
     }
-    ctx.font='bold '+(text==='DEL'?50:width===128?98:68)+'px sans-serif';
+    ctx.font='bold '+(width===128?98:68)+'px sans-serif';
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,width/2,69,width-22);
   }
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
@@ -30,12 +30,12 @@ export function label(text,ink,paper,width=128){
 
 // Rounded skirt, sloping walls and concentric rings forming a shallow finger dish.
 export function keycap(parent,symbol){
-  const head=symbol==='head',del=symbol==='DEL',special=symbol==='enter' || symbol==='space';
-  const ink=del?'#ffcd62':'#252630',paper=del?'#30313b':special?'#ffb442':'#fff3d4';
+  const head=symbol==='head',special=symbol==='enter' || symbol==='space';
+  const ink='#252630',paper=special?'#ffb442':'#fff3d4';
   const map=label(head?'enter':symbol,ink,paper);
   const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.51,map});
-  const w=head?.602:del?.55:special?.273:.227,d=head?.465:del?.42:.211;
-  const h=head?.61:del?.219:.211,base=head?-.29:0;
+  const w=head?.602:special?.273:.227,d=head?.465:.211;
+  const h=head?.61:.211,base=head?-.29:0;
   function rim(size,y){
     const a=w*size,b=d*size,k=.19*Math.min(a,b),points=[];
     for(let i=0;i<4;i++){
@@ -47,7 +47,7 @@ export function keycap(parent,symbol){
     }
     return points;
   }
-  const name=head?'raider-mask':del?'logger-delete':'logger-key';
+  const name=head?'raider-mask':'logger-key';
   return paintedPart(parent,name,mat,({band,face})=>{
     const rings=[[.89,0],[.94,.084],[1,.12],[1,.18],[.81,.91],[.78,.977],[.73,1],[.69,.99],[.46,.94],[.22,.915],[.04,.91]];
     let prev=rim(...rings[0]);
@@ -62,6 +62,6 @@ export function keycap(parent,symbol){
     const front=!head && color===0xf1eade && points.every(p=>p[2]>.80*d);
     const top=color===0xffffff && points.every(p=>Math.abs(p[0])<.70*w && Math.abs(p[2])<.70*d);
     return points.map(([x,y,z])=>top?[.5+x/(1.46*w),.5-z/(1.46*d)]:
-      front?[.5+x/(del?.80:.31),.5+(y/h-.54)/.8]:[0,0]);
+      front?[.5+x/.31,.5+(y/h-.54)/.8]:[0,0]);
   });
 }
