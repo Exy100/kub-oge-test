@@ -1,3 +1,4 @@
+import {buildMemoryBanks} from './ram-modules.js';
 import {buildEthernetPort} from './ethernet-port.js?v=2';
 import {buildBoardFloor} from './board-floor.js?v=5';
 import {buildProcessorPackage} from './processor-socket.js?v=3';
@@ -9,7 +10,7 @@ import {paintedPart} from './painted-part.js';
 import * as T from '../vendor/three.module.js';
 import {nodes,chipOffset} from '../quests/board-defense.js?v=16';
 
-const brass=0xd6aa58, graphite=0x35414c, steel=0x95a4ae, ivory=0xe4dec5;
+const brass=0xd6aa58, graphite=0x35414c, steel=0x95a4ae;
 export function boardLabel(parent,text,x,y,z,width,color='#f1eacc'){
   const c=document.createElement('canvas');c.width=512;c.height=88;
   const ctx=c.getContext('2d');ctx.fillStyle='#163e38';ctx.fillRect(0,0,512,88);
@@ -31,8 +32,8 @@ export function buildDangerBoard({island,box,center,reflections}){
     const pose=new T.Object3D();pose.position.set(center+x,y,z);pose.scale.set(w,h,d);pose.rotation.set(rx,ry,rz);pose.updateMatrix();list.push([pose.matrix,color]);
   }
   // The solid bodies use the same footprint as their visible cases; decorative details never obstruct paths.
-  let poseCard,drive,cpuRotor,ethernet;
-  const cpuTiles=[],tileSupports=[],ramLamps=[];
+  let poseCard,poseMemory,drive,cpuRotor,ethernet;
+  const cpuTiles=[],tileSupports=[];
   const proxyMaterial=new T.MeshBasicMaterial();
   function collider(x,y,z,w,h,d){
     const proxy=box(center+x,y,z,w,h,d,proxyMaterial,true);
@@ -45,7 +46,8 @@ export function buildDangerBoard({island,box,center,reflections}){
     const block=(dx,y,dz,w,h,d,color)=>part('block',x+dx,y,z+dz,w,h,d,color);
     const disc=(dx,y,dz,w,h,d,color,rx=0)=>part('round',x+dx,y,z+dz,w,h,d,color,rx);
     const solid=(dx,y,dz,w,h,d,color)=>box(center+x+dx,y,z+dz,w,h,d,color,true);
-    solid(0,.32,0,12,.64,7.5,0x386552);
+    if(n.id==='ram')collider(x,.32,z,12,.64,7.5);
+    else solid(0,.32,0,12,.64,7.5,0x386552);
     const corners=[[-5.6,-3.3],[-5.6,3.3],[5.6,-3.3],[5.6,3.3]];
     if(n.id==='disk'){
       const grain=new T.TextureLoader().load(new URL('../assets/oak-gate/brushed-copper.webp',import.meta.url).href);
@@ -55,7 +57,7 @@ export function buildDangerBoard({island,box,center,reflections}){
       const copper=new T.MeshStandardMaterial({map:grain,color:0xffb393,metalness:.45,roughness:.40});
       const bolts=corners.map(([dx,dz],i)=>[center+x+dx,.69,z+dz,-Math.PI/2,0,i*.41,1.4]);
       addScrewHeads(island,bolts,copper).name='hdd-mounting-bolts';
-    }else{
+    }else if(n.id!=='ram'){
       for(const [dx,dz] of corners)disc(dx,.69,dz,.38,.12,.38,brass);
     }
     if(n.id==='disk'){
@@ -86,16 +88,7 @@ export function buildDangerBoard({island,box,center,reflections}){
         tileSupports.push(collider(x+offset.x,1.78,z+offset.z,1.19,.48,1.36));
       }
     }else if(n.id==='ram'){
-      for(let row=-1;row<=1;row++){
-        const dz=row*2;solid(0,1.8,dz,10.4,2.4,.38,0x558357);
-        block(0,.82,dz+.25,10.5,.35,.22,brass);
-        for(let i=-3;i<=3;i++){
-          block(i*1.32,1.99,dz+.23,1.04,1.28,.22,graphite);
-          collider(x+i*1.32,1.99,z+dz+.23,1.04,1.28,.22);
-        }
-        ramLamps.push(box(center+x-4.8,2.85,z+dz+.25,.32,.14,.12,0x89d6aa));
-        for(const side of [-1,1])solid(5.35*side,1.25,dz,.4,1.3,.65,ivory);
-      }
+      poseMemory=buildMemoryBanks(island,(dx,y,dz,w,h,d)=>collider(x+dx,y,z+dz,w,h,d),center+x,z,reflections);
     }else if(n.id==='gpu'){
       poseCard=buildMinerCard(island,solid,center+x,z);
     }else if(n.id==='psu'){
@@ -157,7 +150,7 @@ export function buildDangerBoard({island,box,center,reflections}){
     const mesh=new T.InstancedMesh(shapes[type],new T.MeshStandardMaterial({roughness:.6,metalness:.22}),list.length);
     list.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color))});mesh.receiveShadow=true;island.add(mesh);
   }
-  return {poseCard,drive,ethernet,cpuRotor,cpuTiles,signs,ramLamps,
+  return {poseCard,drive,ethernet,cpuRotor,cpuTiles,signs,poseMemory,
     poseTiles(lost){
       cpuTiles.forEach((tile,i)=>{
         tile.visible=!lost.includes(i);

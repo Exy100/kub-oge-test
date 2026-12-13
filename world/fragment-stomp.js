@@ -65,6 +65,15 @@ export function showDiskFragment(fragment,plastic){
   panel.visible=!!plastic;
 }
 
+const times=[.65,1.66,2.58,3.77,4.65,5.68,6.77,7.65,8.63,STOMP_SECONDS-.13];
+// One clock drives the boot, the key switch and its click, including holds.
+export function stompBeat(id,age){
+  const elapsed=age-dropAge(id)-LOWER_SECONDS;
+  let hits=0;
+  while(hits<times.length && elapsed>=times[hits])hits++;
+  return {elapsed,hits,impact:hits?elapsed-times[hits-1]:Infinity};
+}
+
 // Lift a whole articulated leg above its walking pose. The support leg stays planted.
 export function createStomp(actor,id){
   const {root,body,parcel}=actor;
@@ -108,11 +117,16 @@ export function createStomp(actor,id){
   else if(bios)pad.set(.46,0,1.08);
   else if(id==='wiper')pad.set(.29,0,.68);
   else pad.set(.46,0,.74);
+  const key=id==='logger';
+  const socket=key?paintedPart(root,'logger-switch',fingers,({block})=>{
+    block(0,.026,0,.805,.052,.612,0x303440,.011);
+    block(0,.058,0,.67,.023,.49,0xde9032,.005);
+    block(0,.103,0,.41,.09,.32,0x3b4049,.016);
+  }):null;
   const link=new T.Mesh(new T.CylinderGeometry(.086,.078,1,8),
     new T.MeshStandardMaterial({color:0x30323d,metalness:.43,roughness:.38}));
   link.name='stomp-joint';link.visible=false;body.add(link);
   const hip=new T.Vector3(),axis=new T.Vector3(),upAxis=new T.Vector3(0,1,0),hinge=new T.Vector3(1,0,0);
-  const times=[.65,1.66,2.58,3.77,4.65,5.68,6.77,7.65,8.63,STOMP_SECONDS-.13];
   const flat=new T.Quaternion();
   const sole=new T.Box3(),local=new T.Matrix4(),bounds=new T.Box3(),matrix=new T.Matrix4();
   const point=new T.Vector3(),flattened=new T.Vector3();
@@ -122,6 +136,7 @@ export function createStomp(actor,id){
       support.scale.set(1,grasp,grasp);
     }
     lift.position.set(0,0,0);link.visible=false;
+    if(socket)socket.visible=false;
     sparks.visible=false;
     for(const split of cracks)split.visible=false;
     const lowering=age==null?-1:age-dropAge(id);
@@ -130,10 +145,8 @@ export function createStomp(actor,id){
       return;
     }
     const drop=smoothstep(lowering,0,LOWER_SECONDS);
-    const elapsed=lowering-LOWER_SECONDS;
-    let hits=0;
-    while(hits<times.length && elapsed>=times[hits])hits++;
-    const impact=hits?elapsed-times[hits-1]:Infinity;
+    const {elapsed,hits,impact}=stompBeat(id,age);
+    const travel=key && !reduced?smoothstep(impact,0,.048)*(1-smoothstep(impact,.086,.18)):0;
     const dent=3*(reduced?hits:hits-1+smoothstep(impact,0,.055))/times.length;
     const size=(cpu?.61:.79)-.024*dent;
     const height=(cpu?.48:.84)*(1-.20*dent);
@@ -143,6 +156,12 @@ export function createStomp(actor,id){
     if(grounded && parcel.parent!==root)root.add(parcel);
     point.copy(pad);
     if(cpu)point.y=-.01*height*fade;
+    if(socket){
+      const grow=smoothstep(drop,.56,1)*fade;
+      socket.visible=grow>0;
+      socket.position.copy(pad);socket.scale.set(grow,grow*(1-.64*travel),grow);
+      point.y=.148*socket.scale.y;
+    }
     parcel.position.lerp(point,drop);
     if(!reduced)parcel.position.y+=Math.sin(Math.PI*drop)*.14;
     parcel.scale.lerp(flattened.set(size,height,size),drop).multiplyScalar(fade);
@@ -165,8 +184,9 @@ export function createStomp(actor,id){
       const start=cpu?-.23:-.37,end=cpu?.16:.29;
       if(t<start || t>end)continue;
       const rise=smoothstep(t,start,-.09),fall=smoothstep(t,-.09,0);
-      const forward=rise*(1-smoothstep(t,.065,end));
-      const up=rise-fall+.5*smoothstep(t,.065,.11)*(1-smoothstep(t,.085,end));
+      const release=key?.135:.065;
+      const forward=rise*(1-smoothstep(t,release,end));
+      const up=rise-fall+.5*smoothstep(t,release,release+.045)*(1-smoothstep(t,release+.02,end));
       // Locate the sole in body coordinates, including the folding BIOS knee.
       body.updateWorldMatrix(true,true);
       local.copy(body.matrixWorld).invert();
@@ -180,7 +200,7 @@ export function createStomp(actor,id){
       const toe=sole.max.z-(cpu?.17:.14);
       const clearance=bios?.105:cpu?.15:crab?.19:id==='wiper'?.175:.245;
       lift.position.z=(pad.z-toe)*forward;
-      lift.position.y=(thickness*fade-sole.min.y)*forward+up*clearance;
+      lift.position.y=(thickness*fade+(key?point.y:0)-sole.min.y)*forward+up*clearance;
       // Bridge the hip and the moving boot while the other foot bears the weight.
       hip.copy(leg.position);
       axis.set((sole.min.x+sole.max.x)/2,sole.min.y+.17,toe-.08).add(lift.position).sub(hip);
