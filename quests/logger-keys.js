@@ -1,4 +1,4 @@
-// All deadlines use the thief's local clock. A hold or a stomp stops it.
+// The local clock pauses while the Keylogger is stunned.
 export const KEY_INTERVAL=2.5, KEY_FLIGHT=.75, KEY_WINDUP=.45;
 const SUBMIT=.30;
 
@@ -12,10 +12,6 @@ export function emptyKeys(e,now){
 export function restoreKeys(e){
   if(e.keys!=null)return;
   emptyKeys(e,e.clock);
-  if(e.carrying){
-    e.packetAt=e.takenAt;
-    return;
-  }
   const t=e.clock%20;
   if(t<10)return;
   const times=[11.5,14.15,16.8,19.65,20];
@@ -23,16 +19,15 @@ export function restoreKeys(e){
   e.nextKey=e.clock-t+times[e.keys];
 }
 
-// Returns a packet timestamp only after the fourth key has landed.
+// Process every deadline crossed, including a long frame spanning several packets.
 export function collectKeys(e){
-  if(e.carrying)return;
   while(e.clock>=e.nextKey){
     const at=e.nextKey;
     if(e.keys===4){
       emptyKeys(e,at);
       e.cycles++;
       e.packetAt=at;
-      return at;
+      continue;
     }
     e.lastKey=at;
     e.keys++;
@@ -41,7 +36,7 @@ export function collectKeys(e){
 }
 
 export function canThrowKey(e){
-  return e.hp>0 && !e.hold && !e.carrying && e.keys>0 && e.keys<4 &&
+  return e.hp>0 && !e.hold && e.keys>0 && e.keys<4 &&
     e.nextKey-e.clock>KEY_FLIGHT && (e.lastKey==null || e.clock-e.lastKey>=.26);
 }
 

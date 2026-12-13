@@ -171,7 +171,7 @@ test('48-fragment saves preserve damage and carried IDs when upgraded to 72',()=
 });
 
 test('each HDD thief alternates plastic and circuit on successful bites, including across saves',()=>{
-  for(const [id,at,period] of [['virus',3,18],['virus-north',3,18],['cipher',3,18],['wiper',3,18],['rootkit',6,10],['logger',20,20]]){
+  for(const [id,at,period] of [['virus',3,18],['virus-north',3,18],['cipher',3,18],['wiper',3,18],['rootkit',6,10]]){
     let s=createBoardState();
     for(const e of s.enemies)if(e.id!==id)e.hp=0;
     for(const [i,plastic] of [true,false,true].entries()){
@@ -190,7 +190,7 @@ test('each HDD thief alternates plastic and circuit on successful bites, includi
 });
 
 test('each HDD attacker allows ten active seconds after setting the fragment down',()=>{
-  for(const [id,at,travel] of [['virus',3,7],['virus-north',3,7],['wiper',3,7],['cipher',3,7],['rootkit',6,1.5],['logger',20,7]]){
+  for(const [id,at,travel] of [['virus',3,7],['virus-north',3,7],['wiper',3,7],['cipher',3,7],['rootkit',6,1.5]]){
     const s=createBoardState(),e=s.enemies.find(enemy=>enemy.id===id);
     for(const enemy of s.enemies)if(enemy!==e)enemy.hp=0;
     // Leave exactly one fragment, so the rootkit cannot take another at the deadline.
@@ -258,7 +258,7 @@ test('a legacy thief resumes the recovery timer and a repaired disk clears remot
 
 test('guardian stays idle without a disk threat in the selected cell',()=>{
   const s=createBoardState(),noRoll=()=>assert.fail('no eligible target');
-  for(const e of s.enemies)if(['virus','virus-north','wiper','cipher','rootkit','logger'].includes(e.id))e.hp=0;
+  for(const e of s.enemies)if(['virus','virus-north','wiper','cipher','rootkit'].includes(e.id))e.hp=0;
   s.crabTime=9.99;stepBoard(s,.02,noRoll);
   assert.equal(s.crabReach,null);
   const virus=s.enemies[0];virus.hp=10;s.crabTime=9.99;

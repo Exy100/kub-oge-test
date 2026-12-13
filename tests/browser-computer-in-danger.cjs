@@ -27,7 +27,6 @@ const {chromium}=require('playwright');
         const keyCue=this.src.match(/logger-([a-z]+)[.]wav$/);
         if(keyCue)window.keyCues.push(keyCue[1]);
         if(this.src.endsWith('/borer-drill.wav')){window.borerClip=this;window.drillPlays=(window.drillPlays??0)+1}
-        if(this.src.endsWith('/logger-catch.wav')){window.catches++;window.catchClip=this}
         const cue=this.src.match(/worm-(charge|swing|impact)[.]wav$/);
         if(cue){
           window.wormSounds.push(cue[1]);
@@ -52,7 +51,7 @@ const {chromium}=require('playwright');
         return play.call(this);
       };
       window.guardSounds=[];window.guardAudio={};
-      window.ghostSounds=[];window.transfers=0;window.keyCues=[];window.catches=0;window.rootkitSounds=[];window.scraperAudio=[];window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
+      window.ghostSounds=[];window.transfers=0;window.keyCues=[];window.rootkitSounds=[];window.scraperAudio=[];window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
       window.wormSounds=[];window.wormClips={};
     });
     await page.route('**/game.js*',route=>route.fulfill({contentType:'text/javascript',body:fs.readFileSync(path.join(root,'game.js'),'utf8')+`
@@ -535,7 +534,7 @@ const {chromium}=require('playwright');
             ...legs[i].map(foot=>foot.rotation.x),root.getObjectByName('raider-head').rotation.x,
             root.getObjectByName('raider-grip').rotation.x
           ]);
-          enemies.forEach((e,i)=>{e.hp=10;e.hold=0;e.clock=i===3?5.45:5;e.carrying=true;e.takenAt=e.clock-1;e.stompTime=0});
+          enemies.forEach((e,i)=>{e.hp=10;e.hold=0;e.clock=i===3?5.45:5;e.carrying=e.id!=='logger';e.takenAt=e.clock-1;e.stompTime=0});
           computer.tick(.03,true,false);
           const ready=roots.every((root,i)=>{
             const armor=root.getObjectByName('raider-armor'),mask=root.getObjectByName('logger-eyes')??root.getObjectByName('raider-head').children[1];
@@ -678,15 +677,14 @@ const {chromium}=require('playwright');
           const hp=Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
           return {pressed,air,hp,keys:e.keys,cues:window.keyCues,finished:!cap.visible};
         },
-        loggerCatch(reduced,interrupt){
+        loggerPacket(reduced){
           const state=stage.board,e=state.enemies.find(enemy=>enemy.id==='logger');
           state.crabTime=-100;state.crabReach=null;state.fixed=[];state.sectors=72;state.lostSectors=[];
           for(const other of state.enemies)other.hp=0;
-          Object.assign(e,{hp:10,clock:12,keys:0,nextKey:12.2,lastKey:null,hold:0,cycles:0,carrying:false,repel:null});
-          player.position.set(stage.center+2,0,29);
-          window.catches=0;window.keyCues=[];
+          Object.assign(e,{hp:10,clock:12,keys:0,nextKey:12.2,lastKey:null,hold:0,cycles:0,packetAt:null,carrying:false,repel:null});
+          player.position.set(stage.center+2,0,31);
+          window.keyCues=[];
           const root=island.getObjectByName('board-logger');
-          const piece=root.getObjectByName('disk-bite-fragment'),grip=root.getObjectByName('fragment-grip');
           const point=node=>node.getWorldPosition(new THREE.Vector3());
           const tick=dt=>computer.tick(dt,true,reduced);
           const caps=root.getObjectsByProperty('name','logger-key');
@@ -702,22 +700,21 @@ const {chromium}=require('playwright');
             Math.abs(finger.y-cap.y-.198*top.scale.y)<.012 && Math.hypot(finger.x-cap.x,finger.z-cap.z)<.08 &&
             led.material.emissiveIntensity>(reduced?.65:2);
           tick(.31);keys.push(caps.filter(k=>k.visible).length);
-          const sent=root.getObjectByName('logger-packet').visible;
-          tick(.55);
-          const flight=reduced?!piece.visible:point(piece).y>5 && point(piece).distanceTo(point(grip))>6;
-          const start=point(piece);
-          e.hold=1;tick(.98);
-          const paused=point(piece).distanceTo(start)<.0001 && !window.catches;
-          if(interrupt)computer.clawHit(()=>({x:1,z:0,age:0}));
-          tick(.84);
-          const caught=piece.visible && point(piece).distanceTo(point(grip))<.0001;
-          const spark=root.getObjectByName('logger-impact').visible;
-          tick(.49);
-          const glint=root.getObjectByName('logger-transform').visible;
-          tick(interrupt?3:.26); // Let the claw stun expire before checking for a late catch.
-          const del=piece.getObjectByName('logger-delete');
-          return {keys,pressed,sent,flight,paused,caught,spark,glint,sounds:window.catches,sectors:state.sectors,
-            converted:piece.visible && del.visible, cues:window.keyCues};
+          const packet=root.getObjectByName('logger-packet'),target=point(island.getObjectByName('ethernet-port'));
+          target.y+=1.77;target.z+=1.22;
+          const start=point(packet),sent=packet.visible;
+          tick(1.75);
+          const mid=point(packet),flight=packet.visible && mid.distanceTo(start)>10 && mid.distanceTo(target)>10;
+          e.hold=1;tick(1);
+          const paused=point(packet).distanceTo(mid)<.0001;
+          tick(.51);
+          const restarted=packet.visible && e.keys===1 && caps[0].visible;
+          tick(1.39);
+          const arriving=packet.visible && point(packet).distanceTo(target)<.2;
+          tick(.11);
+          return {keys,pressed,sent,flight,paused,restarted,arriving,done:!packet.visible,
+            sectors:state.sectors,missing:state.lostSectors.length,carrying:e.carrying,
+            fragment:!!root.getObjectByName('disk-bite-fragment'),cues:window.keyCues};
         },
         borerRig(){
           const state=stage.board,e=state.enemies.find(enemy=>enemy.id==='cpu-borer');
@@ -776,15 +773,15 @@ const {chromium}=require('playwright');
           const root=island.getObjectByName('board-'+id),cpu=id.startsWith('cpu');
           const piece=root.getObjectByName(cpu?'cpu-stolen-tile':'disk-bite-fragment');
           const foot=root.getObjectByName('stamping-leg'),sparks=root.getObjectByName('fragment-sparks');
-          const takenAt=cpu || id==='rootkit'?6:id==='logger'?20:3;
+          const takenAt=cpu || id==='rootkit'?6:3;
           const travel=cpu?4.5:id==='rootkit'?1.5:7;
           for(const enemy of state.enemies)enemy.hp=0;
           state.crabTime=-100;state.crabReach=null;
           player.position.set(stage.center,0,38);
-          Object.assign(e,{clock:takenAt+(id==='logger'?2.4:.73),repel:null,carrying:true,plasticFragment,hp:10,hold:0,sector:7,chipTarget:0,takenAt,stompTime:0});
+          Object.assign(e,{clock:takenAt+.73,repel:null,carrying:true,plasticFragment,hp:10,hold:0,sector:7,chipTarget:0,takenAt,stompTime:0});
           const grip=root.getObjectByName('fragment-grip');
-          const model=cpu?piece:piece.getObjectByName(id==='logger'?'logger-delete':plasticFragment?'hdd-plastic-panel':'hdd-circuit-shard');
-          if(id!=='logger' && plasticFragment && model.material!==island.getObjectByName('hdd-case-half').material){
+          const model=cpu?piece:piece.getObjectByName(plasticFragment?'hdd-plastic-panel':'hdd-circuit-shard');
+          if(plasticFragment && model.material!==island.getObjectByName('hdd-case-half').material){
             return 'fragment does not match the HDD case material';
           }
           const correct=()=>piece.visible && (cpu || (model.visible && piece.children.filter(m=>m.visible).length===1));
@@ -808,16 +805,7 @@ const {chromium}=require('playwright');
           const after=sample(.17),sole=new THREE.Box3().setFromObject(foot,true);
           const cracked=root.getObjectsByProperty('name','fragment-crack').filter(c=>c.visible).length;
           const spark=sparks.visible;
-          let planted=Math.abs(after.min.y-root.position.y)<.001;
-          if(id==='logger'){
-            const socket=root.getObjectByName('logger-switch');
-            const base=new THREE.Box3().setFromObject(socket,true);
-            const blink=root.getObjectByName('logger-rec').material.emissiveIntensity>2;
-            const released=sample(.20);
-            planted=blink && Math.abs(base.min.y-root.position.y)<.001 &&
-              Math.abs(base.max.y-after.min.y)<.001 && before.min.y-after.min.y>.085 &&
-              Math.abs(released.min.y-before.min.y)<.001 && window.keyCues.join()==='press';
-          }
+          const planted=Math.abs(after.min.y-root.position.y)<.001;
           return {paused,raised:raised>sole.min.y+.06,cracked,sparks:spark,
             fixed:planted &&
               before.getCenter(new THREE.Vector3()).setY(0).distanceTo(after.getCenter(new THREE.Vector3()).setY(0))<.015,
@@ -837,12 +825,11 @@ const {chromium}=require('playwright');
         },
         theftFrames(){
           this.at(-34,22);window.cracks=0;
-          const bites={virus:3,'virus-north':3,wiper:3,cipher:3,rootkit:6,logger:20};
+          const bites={virus:3,'virus-north':3,wiper:3,cipher:3,rootkit:6};
           const enemies=stage.board.enemies.filter(e=>Object.hasOwn(bites,e.id));
           stage.board.crabTime=-20;
           for(const e of enemies){
             e.clock=bites[e.id]-.125;
-            if(e.id==='logger')Object.assign(e,{keys:4,nextKey:20,lastKey:19.7});
           }
           const frame=dt=>{
             computer.tick(dt,true,false);
@@ -1318,7 +1305,7 @@ const {chromium}=require('playwright');
     const [start,bite,landed,last,destroyed]=await page.evaluate(()=>boardTest.theftFrames());
     assert.deepEqual([start,bite,landed,last,destroyed].map(frame=>frame[0].cracks),[1,1,1,1,1]);
     await page.waitForFunction(()=>window.crackClip?.duration===1 && window.crackClip.currentTime>0,null,{polling:50});
-    assert.equal(start.length,6);
+    assert.equal(start.length,5);
     assert.ok(last.find(e=>e.id==='cipher').smile>.1);
     assert.equal(destroyed.find(e=>e.id==='cipher').smile,0);
     assert.ok(start.find(e=>e.id==='cipher').gripGap>1,'the fragment breaks off the platter first');
@@ -1430,17 +1417,15 @@ const {chromium}=require('playwright');
         {pressed:true,air:!interrupt,hp:mode==='hit'?9:10,keys:interrupt?2:1,finished:true,
           cues:interrupt?['charge']:['charge','release',mode==='hit'?'hit':'miss']},mode);
     }
-    for(const [reduced,interrupt] of [[false,false],[true,false],[false,true]]){
-      assert.deepEqual(await page.evaluate(args=>boardTest.loggerCatch(...args),[reduced,interrupt]),
-        {keys:[1,2,3,4,0],pressed:true,sent:true,flight:true,paused:true,caught:!interrupt,spark:!interrupt && !reduced,glint:!interrupt && !reduced,
-          sounds:interrupt?0:1,sectors:71,converted:!interrupt,
-          cues:['key','key','key','enter',...(interrupt?[]:['catch','delete'])]});
+    for(const reduced of [false,true]){
+      assert.deepEqual(await page.evaluate(value=>boardTest.loggerPacket(value),reduced),
+        {keys:[1,2,3,4,0],pressed:true,sent:true,flight:true,paused:true,restarted:true,arriving:true,done:true,
+          sectors:72,missing:0,carrying:false,fragment:false,cues:['key','key','key','enter','key']});
     }
-    await page.waitForFunction(()=>window.catchClip?.duration>0 && window.catchClip.currentTime>0,null,{polling:50});
     assert.deepEqual(await page.evaluate(()=>boardTest.borerRig()),
       {visible:true,sound:true,active:true,calm:true,recovered:true,interrupted:true,textured:true,drilling:true,stopped:true,lifted:true,reduced:true});
     await page.waitForFunction(()=>window.borerClip?.duration===5,null,{polling:50});
-    for(const id of ['virus','virus-north','wiper','cipher','rootkit','logger','cpu-virus','cpu-cutter','cpu-borer']){
+    for(const id of ['virus','virus-north','wiper','cipher','rootkit','cpu-virus','cpu-cutter','cpu-borer']){
       for(const plastic of id.startsWith('cpu')?[false]:[true,false]){
         assert.deepEqual(await page.evaluate(args=>boardTest.stompCheck(...args),[id,plastic]),
           {paused:true,raised:true,cracked:2,sparks:true,fixed:true,contact:true},id);

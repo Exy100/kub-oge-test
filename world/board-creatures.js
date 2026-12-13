@@ -3,7 +3,7 @@ import {buildCpuBorer} from './cpu-borer.js?v=2';
 import {buildRamGhost} from './ram-ghost.js?v=2';
 import {buildBootLocker} from './boot-locker.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {diskRaiderWorkshop} from './disk-raiders.js?v=21';
+import {diskRaiderWorkshop} from './disk-raiders.js?v=22';
 import {createWormBuilder} from './network-worm.js?v=2';
 import {buildMinerSnail} from './miner-snail.js?v=7';
 import {createResonanceLock} from './resonance-lock.js';
@@ -36,7 +36,8 @@ export function boardCreatures(island,snailFinish,reflections,caseMaterial){
     const tall=!crab && !snail && !worm;
     const faceY=tall?1.18:.76;
     let animateMiner,segments,animateWorm,poseLocker,poseGhost,poseGuard,poseBorer,carryArm,carryGrip;
-    const raider=chewsDisk?buildRaider(body,id):null;
+    // The Keylogger shares the walking rig but has no sector or stomp animation.
+    const raider=chewsDisk || id==='logger'?buildRaider(body,id):null;
     if(id==='ghost'){
       poseGhost=buildRamGhost(body,reflections);
     }else if(id==='locker'){
@@ -100,9 +101,9 @@ export function boardCreatures(island,snailFinish,reflections,caseMaterial){
       }
     }
     if(!worm && !raider && !poseGhost && !poseGuard && !poseBorer)batchShell(body);
-    const parcel=raider?.parcel??(carriedTile?carriedTile.clone():block(gold,.55,.79,.54,.36,.34,.36));
+    const parcel=raider?.parcel??carriedTile?.clone();
     if(carriedTile){parcel.name='cpu-stolen-tile';body.add(parcel)}
-    parcel.visible=false;
+    if(parcel)parcel.visible=false;
     const hp=new T.Group();hp.position.y=poseGhost?2.46:worm?2.25:tall?2.2:1.96;root.add(hp);
     mesh(hp,cube,ink,0,0,0,1.05,.16,.08);
     const fill=mesh(hp,cube,0x7bd59a,0,0,.055,1,.10,.04);

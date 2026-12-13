@@ -4,13 +4,13 @@ import {createBoardState,nodes,stepBoard,damageEnemy,returnSector} from '../ques
 import {inspectBoard} from '../quests/board-diagnostics.js';
 
 test('console follows the carrier to its home station and flags a GPU still at risk',()=>{
-  const s=createBoardState(),e=s.enemies.find(e=>e.id==='logger');
-  e.carrying=true;e.sector=2;e.clock=24;e.takenAt=20;e.stompTime=0;s.sectors--;
+  const s=createBoardState(),e=s.enemies.find(e=>e.id==='rootkit');
+  e.carrying=true;e.sector=2;e.clock=20.5;e.takenAt=20;e.stompTime=0;s.sectors--;
   let view=inspectBoard(s);
-  assert.equal(view.priority.node.id,'keys');assert.match(view.reason,/уносит фрагмент HDD.*14 с/);
-  assert.match(view.reports.find(r=>r.node.id==='disk').note,/Кейлогер/);
+  assert.equal(view.priority.node.id,'bios');assert.match(view.reason,/уносит фрагмент HDD.*12 с/);
+  assert.match(view.reports.find(r=>r.node.id==='disk').note,/Руткит/);
   s.temperature=119;assert.equal(inspectBoard(s).priority.node.id,'gpu');
-  s.broken=true;assert.equal(inspectBoard(s).priority.node.id,'keys');
+  s.broken=true;assert.equal(inspectBoard(s).priority.node.id,'bios');
 });
 
 test('console distinguishes a partial trace, pending control question and successful repair',()=>{
