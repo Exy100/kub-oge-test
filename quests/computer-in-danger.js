@@ -3,7 +3,7 @@ import {showStun} from '../world/stun-stars.js';
 import {createClearPlasticBlock} from '../world/plastic-block.js?v=2';
 import {createPlasticDrops} from './plastic-drops.js';
 import {itemIcon} from '../inventory-window.js?v=14';
-import {spawnPlayerLoot} from '../world/player-repair-loot.js?v=4';
+import {spawnPlayerLoot} from '../world/player-repair-loot.js?v=5';
 import {playRewardDrop} from '../audio/reward-drop.js';
 import {createWormStrike} from '../world/worm-strike.js?v=2';
 import {wormTransfer} from '../world/worm-transfer.js';
@@ -208,15 +208,19 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
     swing:attackSound('worm-swing.wav',.60),
     impact:attackSound('worm-impact.wav',.74)
   });
-  const wormReward=[{id:'gold',amount:20,x:0,z:1.1}];
-  let loot;
-  function showWormLoot(animate){
-    const drop=state.wormLoot;
-    loot=spawnPlayerLoot(island,drop,drop.taken,animate,wormReward);
+  const goldRewards={
+    worm:{key:'wormLoot',amount:20},
+    'cpu-guard':{key:'guardLoot',amount:15}
+  };
+  const pouches=[];
+  function showGold({key,amount},animate){
+    const drop=state[key];
+    if(!drop || drop.taken.includes('gold'))return;
+    pouches.push(spawnPlayerLoot(island,drop,drop.taken,animate,[{id:'gold',amount,x:0,z:1.1}]));
   }
-  if(state.wormLoot && !state.wormLoot.taken.length)showWormLoot(false);
+  for(const reward of Object.values(goldRewards))showGold(reward,false);
   function collect(ray,tool){
-    return loot?.collect(ray,player.position,tool,solids,bag.canStore,onGold,notify);
+    return pouches.some(pouch=>pouch.collect(ray,player.position,tool,solids,bag.canStore,onGold,notify));
   }
   const transfer=wormTransfer(island,actors[wormIndex],creature('worm',0x65dfca),art.ethernet);
   const marker=new T.Mesh(new T.OctahedronGeometry(.42),new T.MeshStandardMaterial({color:0x9bf2da,emissive:0x387f72}));
@@ -412,13 +416,14 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         a.charge.stop();a.ghostPulse.cancel();
         if(!state.clearPlasticDrops.length)plastic.release(2,a.root.position,reducedMotion);
       }
-      if(e.id==='worm' && !state.wormLoot){
-        wormStrike.cancel();
+      if(e.id==='worm')wormStrike.cancel();
+      const reward=goldRewards[e.id];
+      if(reward && !state[reward.key]){
         const {x,z}=a.root.position;
-        state.wormLoot={x,z,taken:[]};
-        showWormLoot(!reducedMotion);
+        state[reward.key]={x,z,taken:[]};
+        showGold(reward,!reducedMotion);
         playRewardDrop('coin');
-        notify('Червь отключён. Подбери жезлом мешочек с золотом в режиме сборки.',4000);
+        notify(threats[i][1]+' отключён. Подбери жезлом мешочек с золотом в режиме сборки.',4000);
       }else notify(threats[i][1]+(e.carrying?(eatsCpu(e.id)?' отключён. Фрагмент возвращён на ядро.':' отключён. Украденный сектор возвращён на диск.'):' отключён.'));
       returnSector(state,e);
     }
@@ -848,7 +853,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
   return {plastic,clawHit,settlePlayer,brief,hud,interact,collect,attack,pulseHit,scriptHit,pauseAudio,
     tick(dt,active,reduced){
       if(!active){prompt.hidden=true;pauseAudio();keyShot.cancel();wormStrike.cancel();for(const a of actors){a.scan?.cancel();a.ghostPulse?.cancel();a.guard?.cancel()}claw.cancel();ambushStrike.cancel();for(const strike of melee)strike.cancel();return}
-      loot?.tick(dt);
+      for(const pouch of pouches)pouch.tick(dt);
       cracked=false;
       const logger=state.enemies[loggerIndex],beforeCatch=fragmentAge(logger)??-1;
       const beforeKey=logger.lastKey,beforeClock=logger.clock;
