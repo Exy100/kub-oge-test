@@ -215,7 +215,8 @@ const {chromium}=require('playwright');
             return {e,root,legs,previous:root.position.clone(),walks:false,bites:false};
           });
           let slides=0;
-          for(let frame=0;frame<72*30;frame++){
+          // Follow a full patrol interval, including the slower Borer.
+          for(let frame=0;frame<240*30;frame++){
             computer.tick(1/30,true,false);
             for(const a of actors){
               const p=a.root.position,phase=a.e.clock%18;
@@ -1289,7 +1290,9 @@ const {chromium}=require('playwright');
     const bitten=await page.evaluate(()=>boardTest.parts(8));
     assert.ok(bitten.disk>0 && bitten.disk<72);assert.equal(bitten.disk,(await page.evaluate(()=>boardTest.state())).sectors);
     const damaged=await page.evaluate(()=>boardTest.parts(502));
-    assert.equal(damaged.disk,0);assert.equal(damaged.cpu,0);
+    assert.equal(damaged.disk,0);assert.equal(damaged.cpu,1);
+    // Advance four full Ghost cycles so it is visible for the combat check below.
+    assert.equal(await page.evaluate(()=>boardTest.parts(60).cpu),0);
     const {coins}=await page.evaluate(()=>boardTest.boardRewards());
     for(const [id] of threats){
       for(let n=0;n<5;n++)await page.evaluate(id=>boardTest.bolt(id),id);

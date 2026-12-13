@@ -1,4 +1,4 @@
-import {drillProgress,DRILL_SECONDS,nodes,threats,bitesDisk,eatsCpu,fragmentAge,dropAge,LOWER_SECONDS,secondsToDestruction} from './board-defense.js?v=30';
+import {drillProgress,DRILL_SECONDS,nodes,threats,bitesDisk,eatsCpu,fragmentAge,dropAge,LOWER_SECONDS,secondsToDestruction} from './board-defense.js?v=31';
 import {serviceTasks} from './board-service-tasks.js?v=2';
 import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 
