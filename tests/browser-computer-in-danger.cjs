@@ -24,6 +24,9 @@ const {chromium}=require('playwright');
           window.guardSounds.push(guardCue[1]);
           window.guardAudio[guardCue[1]]=this;
         }
+        if(this.dataset.track==='cutter-cut.wav')window.cutClip=this;
+        if(this.src.endsWith('/cutter-swing.wav'))window.cutterSounds.push('swing');
+        if(this.src.endsWith('/cutter-impact.wav'))window.cutterSounds.push('impact');
         const keyCue=this.src.match(/logger-([a-z]+)[.]wav$/);
         if(keyCue)window.keyCues.push(keyCue[1]);
         if(this.dataset.track==='borer-drill.wav'){window.borerClip=this;window.drillPlays=(window.drillPlays??0)+1}
@@ -50,7 +53,7 @@ const {chromium}=require('playwright');
         }
         return play.call(this);
       };
-      window.guardSounds=[];window.guardAudio={};
+      window.cutterSounds=[];window.guardSounds=[];window.guardAudio={};
       window.ghostSounds=[];window.transfers=0;window.keyCues=[];window.rootkitSounds=[];window.scraperAudio=[];window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
       window.wormSounds=[];window.wormClips={};
     });
@@ -248,6 +251,7 @@ const {chromium}=require('playwright');
             // Start facing away. The guard stands still, so it also exercises the exact boundary.
             if(enemy.id!=='miner')root.rotation.y=Math.PI;
             if(enemy.id==='wiper')window.scraperAudio=[];
+            if(enemy.id==='cpu-cutter')window.cutterSounds=[];
             const snail=enemy.id==='miner';
             const head=snail && root.getObjectByName('miner-optics').parent;
             for(let f=0;f<(snail?180:19);f++){
@@ -778,6 +782,61 @@ const {chromium}=require('playwright');
             drilling:spin-angle>5 && idle.y>.6 && idle.z>1.25 && lowered.y>=0 && lowered.y<.045 &&
               Math.abs(lowered.x)<.58 && Math.abs(lowered.z)<.67,
             stopped,lifted,reduced};
+        },
+        cutterRig(){
+          const state=stage.board,e=state.enemies.find(o=>o.id==='cpu-cutter');
+          const root=island.getObjectByName('board-cpu-cutter'),body=root.children[0];
+          const find=name=>root.getObjectByName(name);
+          const blade=find('cutter-disc'),palm=find('cutter-hand'),tile=find('cpu-stolen-tile');
+          const grip=find('fragment-grip'),finger=find('cutter-finger'),sparks=find('cutter-sparks');
+          const model=root.getObjectsByProperty('name','cutter-disc').length===1 &&
+            grip.parent===palm && root.getObjectsByProperty('name','cutter-finger').length===3 &&
+            !!find('cutter-thumb') && !!find('cutter-armor').material.bumpMap && !!blade.material.map;
+          for(const other of state.enemies)other.hp=0;
+          Object.assign(state,{crabTime:-100,crabReach:null,lostChips:[],cpuChips:8});
+          Object.assign(e,{clock:5.14,hp:10,hold:0,carrying:false,chipTarget:0,repel:null,stompTime:0});
+          player.position.set(stage.center-4,0,6);
+          const tick=(dt=.01,reduced=false)=>computer.tick(dt,true,reduced);
+          tick();
+          const spin=blade.rotation.z;
+          for(let i=0;i<60;i++)tick();
+          const cut=!!window.cutClip && !window.cutClip.paused && sparks.visible && !tile.visible &&
+            blade.rotation.z-spin>10 && Math.abs(blade.parent.position.y-.4)<.06 && find('cutter-visor').scale.y<.8;
+          const angle=blade.rotation.z;
+          e.hold=.25;tick(.2);
+          const paused=angle===blade.rotation.z && !sparks.visible && window.cutClip?.paused;
+          e.hold=0;tick();
+          const resumed=angle<blade.rotation.z && !window.cutClip?.paused;
+          const boots=root.getObjectsByProperty('name','cutter-boot');
+          const bounds=mesh=>{
+            if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+            return mesh.geometry.boundingBox.clone().applyMatrix4(body.matrixWorld.clone().invert().multiply(mesh.matrixWorld));
+          };
+          let open;
+          for(let i=0;i<100;i++){
+            tick();
+            if(!tile.visible)continue;
+            if(e.clock>6.23 && e.clock<6.26)open=finger.rotation.x;
+            root.updateWorldMatrix(true,true);
+            if(boots.some(boot=>bounds(boot).intersect(bounds(tile)).getSize(new THREE.Vector3()).y>.01))
+              throw Error('Cutter tile intersects boot at '+e.clock);
+          }
+          const carrying=tile.visible && e.carrying && state.cpuChips===7 && !sparks.visible && window.cutClip?.paused &&
+            finger.rotation.x<open-.3 && grip.getWorldPosition(new THREE.Vector3()).distanceTo(tile.getWorldPosition(new THREE.Vector3()))<.001;
+          tick(.01,true);const still=blade.rotation.z;tick(.02,true);
+          const reduced=still===blade.rotation.z && !sparks.visible && tile.visible;
+          window.cutterSounds=[];
+          const resting=blade.parent.position.z;
+          for(let i=0;i<11;i++){
+            player.position.copy(root.position);player.position.z+=3;
+            tick(.04);
+          }
+          const extending=blade.parent.position.z>resting+.4;
+          player.position.set(stage.center,0,38);tick(.08);
+          const dodge=extending && tile.visible && window.cutterSounds.join()==='swing' &&
+            grip.getWorldPosition(new THREE.Vector3()).distanceTo(tile.getWorldPosition(new THREE.Vector3()))<.001;
+          computer.scriptHit(()=>true,0,10,false);tick();
+          return {model,cut,paused,resumed,carrying,reduced,dodge,recovered:state.cpuChips===8 && !root.visible};
         },
         cpuVirusRig(){
           const state=stage.board,e=state.enemies.find(o=>o.id==='cpu-virus');
@@ -1426,6 +1485,7 @@ const {chromium}=require('playwright');
       assert.ok(close[id].facing>.95,id+' turns to face the player');
     }
     assert.deepEqual(await page.evaluate(()=>window.scraperAudio),['swing','hit']);
+    assert.deepEqual(await page.evaluate(()=>window.cutterSounds),['swing','impact']);
     assert.deepEqual(await page.evaluate(()=>window.guardSounds),['bash','contact']);
     for(const [round,mode] of ['hit','reduced','cover','dodge','claw','defeat'].entries()){
       const fired=!['claw','defeat'].includes(mode),hit=mode==='hit' || mode==='reduced';
@@ -1479,6 +1539,8 @@ const {chromium}=require('playwright');
     assert.deepEqual(await page.evaluate(()=>boardTest.borerRig()),
       {visible:true,sound:true,resumed:true,audible:true,active:true,calm:true,recovered:true,interrupted:true,textured:true,drilling:true,stopped:true,lifted:true,reduced:true});
     await page.waitForFunction(()=>window.borerClip?.duration===5,null,{polling:50});
+    assert.deepEqual(await page.evaluate(()=>boardTest.cutterRig()),
+      {model:true,cut:true,paused:true,resumed:true,carrying:true,reduced:true,dodge:true,recovered:true});
     assert.deepEqual(await page.evaluate(()=>boardTest.cpuVirusRig()),
       {textured:true,reach:true,carrying:true,frozen:true,reduced:true,recovered:true});
     for(const id of ['virus','virus-north','wiper','cipher','rootkit','cpu-virus','cpu-cutter','cpu-borer']){

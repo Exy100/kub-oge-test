@@ -78,8 +78,8 @@ export function createStomp(actor,id){
   const {root,body,parcel}=actor;
   const cpu=eatsCpu(id),crab=id==='cipher',bios=id==='rootkit';
   // Two curled fingertips support the leading edge. They fold back into
-  // the palm as the hand opens. The Cipher already has articulated pincers.
-  const support=crab?null:paintedPart(actor.carryGrip,'fragment-fingers',fingers,({block})=>{
+  // the palm as the hand opens. The Cipher and Cutter have their own grips.
+  const support=crab || actor.poseCutter?null:paintedPart(actor.carryGrip,'fragment-fingers',fingers,({block})=>{
     const silver=bios?0xbcc4cc:0x8b9ca2;
     for(const side of [-1,1]){
       const z=cpu?.335:side<0?.245:.232;
@@ -111,7 +111,7 @@ export function createStomp(actor,id){
   });
   sparks.visible=false;
   const pad=new T.Vector3();
-  if(cpu)pad.set(-.39,0,.67);
+  if(cpu)pad.set(actor.poseCutter?.395:-.39,0,.67);
   else if(crab)pad.set(.91,0,.98);
   else if(bios)pad.set(.46,0,1.08);
   else if(id==='wiper')pad.set(.29,0,.68);
