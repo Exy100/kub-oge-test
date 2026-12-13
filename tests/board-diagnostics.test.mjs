@@ -37,3 +37,16 @@ test('a stolen CPU tile stays recoverable while the thief stamps and the clock p
   assert.deepEqual(s.lostChips,[]);
   assert.equal(inspectBoard(s).reports.find(r=>r.node.id==='cpu').note,undefined);
 });
+
+test('CPU report offers a second chance, then explains how to restore a missed block',()=>{
+  const s=createBoardState();
+  for(const e of s.enemies)if(e.id!=='cpu-borer')e.hp=0;
+  const report=()=>inspectBoard(s).reports.find(r=>r.node.id==='cpu');
+  stepBoard(s,16.35);
+  assert.match(report().note,/бурение одним ударом · 5 с/);
+  stepBoard(s,5);
+  assert.match(report().note,/вернуть блок · 15 с/);
+  stepBoard(s,14.9);
+  assert.match(report().note,/диагностика восстановит/);
+  assert.doesNotMatch(report().note,/вернуть блок/);
+});
