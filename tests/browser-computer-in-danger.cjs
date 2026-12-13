@@ -21,6 +21,7 @@ const {chromium}=require('playwright');
       HTMLMediaElement.prototype.play=function(){
         const keyCue=this.src.match(/logger-([a-z]+)[.]wav$/);
         if(keyCue)window.keyCues.push(keyCue[1]);
+        if(this.src.endsWith('/borer-drill.wav')){window.borerClip=this;window.drillPlays=(window.drillPlays??0)+1}
         if(this.src.endsWith('/logger-catch.wav')){window.catches++;window.catchClip=this}
         const cue=this.src.match(/worm-(charge|swing|impact)[.]wav$/);
         if(cue){
@@ -675,6 +676,58 @@ const {chromium}=require('playwright');
           return {keys,pressed,sent,flight,paused,caught,spark,glint,sounds:window.catches,sectors:state.sectors,
             converted:piece.visible && del.visible, cues:window.keyCues};
         },
+        borerRig(){
+          const state=stage.board,e=state.enemies.find(enemy=>enemy.id==='cpu-borer');
+          const root=island.getObjectByName('board-cpu-borer');
+          const bit=root.getObjectByName('borer-auger'),helmet=root.getObjectByName('borer-helmet');
+          const visor=root.getObjectByName('borer-visor'),drive=root.getObjectByName('borer-drive');
+          const tile=root.getObjectByName('cpu-stolen-tile'),grip=root.getObjectByName('fragment-grip');
+          player.position.set(stage.center,0,38);
+          state.crabTime=-100;state.crabReach=null;state.lostChips=[];state.cpuChips=8;
+          for(const other of state.enemies)other.hp=0;
+          Object.assign(e,{hp:10,hold:0,repel:null,chipTarget:3,clock:5.28,carrying:false,stompTime:0});
+          const tip=()=>root.worldToLocal(bit.localToWorld(new THREE.Vector3(0,0,.80)));
+          computer.tick(0,true,false);
+          const idle=tip(),angle=bit.rotation.z;
+          const fx=root.getObjectByName('borer-contact'),cracks=root.getObjectByName('borer-fissures');
+          const cuttings=root.getObjectByName('borer-cuttings');
+          const plays=window.drillPlays??0;
+          for(let i=0;i<16;i++)computer.tick(.04,true,false);
+          const lowered=tip(),spin=bit.rotation.z,working=drive.rotation.x;
+          const startCount=cracks.count;
+          const visible=fx.visible && cuttings.visible && startCount>0 && !tile.visible &&
+            (window.drillPlays??0)===plays && computer.hud().includes('Прерви бурение');
+          player.position.copy(root.position);player.position.z+=1.3;
+          computer.tick(.01,true,false);
+          const currentSpin=bit.rotation.z;
+          const sound=window.drillPlays===plays+1 && window.borerClip.volume>0;
+          e.hold=.4;computer.tick(.2,true,false);
+          const stopped=!cuttings.visible && window.borerClip?.paused && currentSpin===bit.rotation.z && working===drive.rotation.x;
+          e.hold=0;
+          for(let i=0;i<100;i++)computer.tick(.04,true,false);
+          const active=cracks.count>startCount && bit.rotation.z-currentSpin>100 && !e.carrying &&
+            window.drillPlays===plays+2 && state.cpuChips===8;
+          computer.tick(.04,true,true);
+          const calm=!cuttings.visible && fx.visible && bit.rotation.z===0;
+          player.position.set(stage.center,0,38);
+          for(let i=0;i<38;i++)computer.tick(.04,true,false);
+          const lifted=!fx.visible && window.borerClip?.paused && computer.hud().includes('вернуть блок') && drive.rotation.x<.22 && tile.visible &&
+            tile.getWorldPosition(new THREE.Vector3()).distanceTo(grip.getWorldPosition(new THREE.Vector3()))<.001;
+          computer.tick(.04,true,true);
+          const fixed=bit.rotation.z;computer.tick(.04,true,true);
+          const reduced=fixed===bit.rotation.z;
+          computer.scriptHit(()=>true,0,1,false);computer.tick(.01,true,false);
+          const recovered=!e.carrying && state.cpuChips===8 && e.hp===9 && !tile.visible;
+          e.clock=5.87;computer.tick(.01,true,false);
+          player.position.copy(root.position);player.position.z+=1;
+          computer.attack();computer.tick(.01,true,false);
+          const interrupted=!fx.visible && state.cpuChips===8 && e.hp===8 && !tile.visible && e.clock>6;
+          return {visible,sound,active,calm,recovered,interrupted,textured:helmet.material.map===helmet.material.bumpMap && helmet.material.map.image.width===512 &&
+              visor.material.map.image.width===512 && bit.material.map===helmet.material.map,
+            drilling:spin-angle>5 && idle.y>.6 && idle.z>1.25 && lowered.y>=0 && lowered.y<.045 &&
+              Math.abs(lowered.x)<.58 && Math.abs(lowered.z)<.67,
+            stopped,lifted,reduced};
+        },
         stompCheck(id,plasticFragment){
           const state=stage.board,e=state.enemies.find(enemy=>enemy.id===id);
           const root=island.getObjectByName('board-'+id),cpu=id.startsWith('cpu');
@@ -1326,6 +1379,9 @@ const {chromium}=require('playwright');
           cues:['key','key','key','enter',...(interrupt?[]:['catch','delete'])]});
     }
     await page.waitForFunction(()=>window.catchClip?.duration>0 && window.catchClip.currentTime>0,null,{polling:50});
+    assert.deepEqual(await page.evaluate(()=>boardTest.borerRig()),
+      {visible:true,sound:true,active:true,calm:true,recovered:true,interrupted:true,textured:true,drilling:true,stopped:true,lifted:true,reduced:true});
+    await page.waitForFunction(()=>window.borerClip?.duration===5,null,{polling:50});
     for(const id of ['virus','virus-north','wiper','cipher','rootkit','logger','cpu-virus','cpu-cutter','cpu-borer']){
       for(const plastic of id.startsWith('cpu')?[false]:[true,false]){
         assert.deepEqual(await page.evaluate(args=>boardTest.stompCheck(...args),[id,plastic]),
