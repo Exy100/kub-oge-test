@@ -22,7 +22,7 @@ import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 import {createCoolers} from '../audio/cooler-sound.js?v=2';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=29';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=30';
 import {createStomp,showDiskFragment,stompBeat} from '../world/fragment-stomp.js?v=5';
 import {boardCreatures} from '../world/board-creatures.js?v=40';
 import {loggerThrow} from '../world/logger-throw.js';
