@@ -139,14 +139,47 @@ const {chromium}=require('playwright');
           }
           return null;
         },
+        memoryLights(){
+          // Read the actual top faces. A partially lit disabled strip flickers when viewed at an angle.
+          const station=island.getObjectByName('ram-station'),state=stage.board;
+          const before=state.ramBanks,view=new THREE.OrthographicCamera(-5,5,3,-3,.1,12);
+          view.position.copy(station.position);view.position.y=7;
+          view.up.set(0,0,-1);view.lookAt(station.position);
+          const target=new THREE.WebGLRenderTarget(200,120),pixels=new Uint8Array(120*4);
+          const previous=renderer.getRenderTarget();
+          const sample=(count,reduced=false)=>{
+            state.ramBanks=count;computer.tick(0,true,reduced);
+            renderer.setRenderTarget(target);renderer.render(station,view);
+            return [100,60,20].map(y=>{
+              renderer.readRenderTargetPixels(target,40,y,120,1,pixels);
+              const greens=pixels.filter((_,i)=>i%4===1);
+              return Math.min(...greens)>120?'on':Math.max(...greens)<40?'off':'mixed';
+            });
+          };
+          try{
+            const rows=[3,2,1,0].map(n=>sample(n));
+            rows.push(sample(3,true));
+            return rows;
+          }finally{
+            renderer.setRenderTarget(previous);target.dispose();
+            state.ramBanks=before;computer.tick(0,true,true);
+          }
+        },
         playerContacts(){
           const p=player.position,state=stage.board,physics=createPhysicsState();
           const limits={x:[stage.center-54,stage.center+54],z:[-44,44]};
-          const walk=(steps,vx=0)=>{
-            for(let i=0;i<steps;i++)movePlayer(p,physics,{dt:.025,vx,limits},computer.settlePlayer());
+          const walk=(steps,vx=0,vz=0)=>{
+            for(let i=0;i<steps;i++)movePlayer(p,physics,{dt:.025,vx,vz,limits},computer.settlePlayer());
           };
           for(const e of state.enemies)e.hp=0;
           computer.tick(0,true,true);
+          const ram=island.getObjectByName('ram-station').position;
+          const aisles=[-1,1].map(dz=>{
+            p.set(ram.x-5.3,.64,ram.z+dz);walk(106,4);
+            const clear=Math.abs(p.x-ram.x-5.3)<.001 && Math.abs(p.y-.64)<.001;
+            walk(20,0,4);
+            return clear && Math.abs(p.z-ram.z-dz-.29)<.001;
+          });
           p.set(stage.center-50,0,30);walk(40,4);
           const capacitor=p.x-stage.center;
           state.lostChips=[];computer.tick(0,true,true);
@@ -163,7 +196,7 @@ const {chromium}=require('playwright');
           body.getWorldPosition(p);const origin=p.clone();computer.settlePlayer();
           const pushed=p.distanceTo(origin);
           enemy.hp=0;computer.tick(0,true,true);p.copy(origin);computer.settlePlayer();
-          return {capacitor,intact,empty,restored,pushed,afterDefeat:p.distanceTo(origin)};
+          return {aisles,capacitor,intact,empty,restored,pushed,afterDefeat:p.distanceTo(origin)};
         },
         walkCpu(){
           this.at(0,35);
@@ -1325,7 +1358,11 @@ const {chromium}=require('playwright');
     }
     await page.reload();await page.locator('#play').click();await page.evaluate(()=>boardTest.go());
     assert.equal(await page.evaluate(()=>boardTest.collisionRoutes()),null);
+    assert.deepEqual(await page.evaluate(()=>boardTest.memoryLights()),[
+      ['on','on','on'],['on','on','off'],['on','off','off'],['off','off','off'],['on','on','on']
+    ]);
     const contacts=await page.evaluate(()=>boardTest.playerContacts());
+    assert.deepEqual(contacts.aisles,[true,true]);
     assert.ok(Math.abs(contacts.capacitor+48.755)<.001,JSON.stringify(contacts));
     assert.ok(Math.abs(contacts.intact-2.025)<.001 && Math.abs(contacts.empty-1.685)<.001,JSON.stringify(contacts));
     assert.equal(contacts.restored,contacts.intact);
