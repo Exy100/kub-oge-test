@@ -1,5 +1,5 @@
 import {createRgbMineral,RGB_CYCLE_SECONDS} from './rgb-mineral.js';
-import {createAcornPouch} from './acorn-pouch.js';
+import {createGoldPouch} from './gold-pouch.js';
 
 const drops=[
   {id:'gold',amount:15,x:-1.27,z:1.68},
@@ -14,7 +14,7 @@ export function spawnPlayerLoot(parent,home,taken,animate,items=drops){
   for(const drop of items){
     const {id}=drop;
     if(taken.includes(id))continue;
-    const mesh=id==='gold'?createAcornPouch():createRgbMineral(id==='rgb2');
+    const mesh=id==='gold'?createGoldPouch():createRgbMineral(id==='rgb2');
     mesh.name='player-reward-'+id;parent.add(mesh);
     remaining.set(mesh,drop);
   }
@@ -23,7 +23,7 @@ export function spawnPlayerLoot(parent,home,taken,animate,items=drops){
     const t=Math.min(1,age/.72);
     for(const [mesh,drop] of remaining){
       mesh.position.set(home.x+t*drop.x,.42+(1-t)*.62+2.8*t*(1-t),home.z+t*drop.z);
-      mesh.rotation.y=t*2+drop.x;
+      mesh.rotation.y=drop.id==='gold'?.32+(t-1)*2:t*2+drop.x;
       if(drop.id!=='gold'){
         const motion=reduced.matches?0:age;
         mesh.material.uniforms.phase.value=(motion/RGB_CYCLE_SECONDS)%1;

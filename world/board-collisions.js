@@ -38,7 +38,7 @@ export function clearBoardContact(p,nearby,limits){
   return !!best;
 }
 
-const shapes={ghost:[1.38,1.61,.88],rootkit:[1.24,1.85,1.03],miner:[1.22,1.50,1.70],cipher:[1.55,1.03,1.16]};
+const shapes={'cpu-guard':[1.64,1.88,1.41],ghost:[1.38,1.61,.88],rootkit:[1.24,1.85,1.03],miner:[1.22,1.50,1.70],cipher:[1.55,1.03,1.16]};
 function hullSize(root,node,width,height,depth,out){
   const c=Math.abs(Math.cos(root.rotation.y)),s=Math.abs(Math.sin(root.rotation.y));
   width*=node.scale.x;depth*=node.scale.z;

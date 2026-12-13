@@ -19,6 +19,11 @@ const {chromium}=require('playwright');
       requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27');
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
+        const guardCue=this.src.match(/guard-([a-z]+)[.]wav$/);
+        if(guardCue){
+          window.guardSounds.push(guardCue[1]);
+          window.guardAudio[guardCue[1]]=this;
+        }
         const keyCue=this.src.match(/logger-([a-z]+)[.]wav$/);
         if(keyCue)window.keyCues.push(keyCue[1]);
         if(this.src.endsWith('/borer-drill.wav')){window.borerClip=this;window.drillPlays=(window.drillPlays??0)+1}
@@ -46,6 +51,7 @@ const {chromium}=require('playwright');
         }
         return play.call(this);
       };
+      window.guardSounds=[];window.guardAudio={};
       window.ghostSounds=[];window.transfers=0;window.keyCues=[];window.catches=0;window.rootkitSounds=[];window.scraperAudio=[];window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
       window.wormSounds=[];window.wormClips={};
     });
@@ -235,6 +241,8 @@ const {chromium}=require('playwright');
             for(const e of state.enemies){e.hp=0;e.hold=0}
             player.position.set(stage.center,0,38);computer.tick(.04,true,false);playerReturn.reset();
             enemy.carrying=false;enemy.hp=10;enemy.clock=enemy.id==='cipher'?3610:enemy.id.startsWith('cpu-')?14:1;
+            // The quick strike has its own window between two shield charges.
+            if(enemy.id==='cpu-guard'){enemy.clock=12;window.guardSounds=[]}
             if(enemy.id==='logger')Object.assign(enemy,{keys:0,nextKey:3.5,lastKey:null});
             computer.tick(0,true,true);
             const root=island.getObjectByName('board-'+enemy.id);
@@ -415,6 +423,41 @@ const {chromium}=require('playwright');
           return {hands:hands.length,clear:clearance>.005,palmsDown,curl:closed-open>.32,still,
             cycle:lit.visible && fade.visible && lit.light>fade.light && !hidden.visible && !last.visible && back.visible,
             textured:root.getObjectByName('ghost-helmet').material.map.image?.width>0};
+        },
+        guardAttack(mode,reduced,round){
+          const state=stage.board,e=state.enemies.find(a=>a.id==='cpu-guard');
+          state.crabTime=-100;state.crabReach=null;
+          for(const other of state.enemies)other.hp=0;
+          state.clock+=3;computer.tick(.02,true,false);playerReturn.reset();
+          Object.assign(e,{hp:10,clock:103.74+round*10,hold:0,repel:null});
+          const root=island.getObjectByName('board-cpu-guard');
+          const part=name=>root.getObjectByName('anti-av-'+name);
+          const wing=part('wing'),shield=part('shield'),zone=part('zone'),warning=part('warning');
+          const tick=dt=>computer.tick(dt,true,reduced);
+          computer.shoveVelocity(1);
+          root.rotation.y=0;tick(0);
+          const rest=shield.position.z,closed=Math.abs(wing.position.x);
+          player.position.copy(root.position);player.position.z+=2.8;
+          const wall=new THREE.Object3D();
+          wall.position.copy(root.position);wall.position.y+=1;wall.position.z+=1.2;wall.scale.set(3,2,.2);
+          window.guardSounds=[];
+          tick(.13);
+          const amber=warning.visible && warning.material.color.getHex()===0xffb426;
+          tick(.73);tick(0);
+          const locked=zone.visible && warning.material.color.getHex()===0xff4019 &&
+            Math.abs(wing.position.x)>closed+.06 && part('visor').scale.y<.85;
+          if(mode==='cover')solids.push(wall);
+          if(mode==='dodge'){player.position.x+=2.5;player.position.z=root.position.z}
+          if(mode==='claw')computer.clawHit(()=>({age:0,x:0,z:1}),()=>null);
+          if(mode==='defeat')computer.scriptHit(()=>true,0,10,false);
+          tick(.32);tick(.11);
+          const wave=part('wave').visible,kick=shield.position.z>rest+.14;
+          const push=computer.shoveVelocity(.35);
+          if(mode==='cover')solids.pop();
+          tick(.43);
+          const hp=Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
+          return {amber,locked,wave,kick,hp,sounds:window.guardSounds,push:!!push,
+            settled:!zone.visible && !part('wave').visible && !computer.shoveVelocity(.01)};
         },
         guardShove(distance){
           const e=stage.board.enemies.find(e=>e.id==='cpu-guard');
@@ -1000,12 +1043,15 @@ const {chromium}=require('playwright');
           const quiet=copy.visible && !bits.visible && window.transferSound.paused;
           return {paused,split,resumeOffset,full,arrival,settled,quiet,plays:window.transfers};
         },
-        wormReward(){
+        boardRewards(){
           const bags=island.getObjectsByProperty('name','player-reward-gold').filter(m=>m.visible);
           return {coins:playerAccount.coins,bags:bags.length};
         },
-        takeWormReward(){
-          const p=island.getObjectByName('player-reward-gold').position;
+        takeReward(key){
+          const drop=stage.board[key];
+          const bags=island.getObjectsByProperty('name','player-reward-gold').filter(m=>m.visible);
+          const bagMesh=bags.find(m=>Math.abs(m.position.x-drop.x)<.01 && Math.abs(m.position.z-drop.z-1.1)<.01);
+          const p=bagMesh.position;
           island.updateMatrixWorld(true);
           function aim(distance){
             player.position.set(p.x,0,p.z+distance);
@@ -1017,9 +1063,9 @@ const {chromium}=require('playwright');
           const far=computer.collect(ray,'wand');
           aim(2);
           const wrongTool=computer.collect(ray,'wood-axe');
-          const before=this.wormReward();
+          const before=this.boardRewards();
           act(0);act(0);
-          return {far,wrongTool,before,after:this.wormReward()};
+          return {far,wrongTool,before,after:this.boardRewards()};
         },
         wormFrame(dt=0,reduced=false){
           computer.tick(dt,true,reduced);
@@ -1144,12 +1190,12 @@ const {chromium}=require('playwright');
     assert.ok(bitten.disk>0 && bitten.disk<72);assert.equal(bitten.disk,(await page.evaluate(()=>boardTest.state())).sectors);
     const damaged=await page.evaluate(()=>boardTest.parts(502));
     assert.equal(damaged.disk,0);assert.equal(damaged.cpu,0);
-    const {coins}=await page.evaluate(()=>boardTest.wormReward());
+    const {coins}=await page.evaluate(()=>boardTest.boardRewards());
     for(const [id] of threats){
       for(let n=0;n<5;n++)await page.evaluate(id=>boardTest.bolt(id),id);
     }
     assert.deepEqual((await page.evaluate(()=>boardTest.state())).enemies.filter(e=>e.hp>0).map(e=>[e.id,e.hp]),[]);
-    assert.deepEqual(await page.evaluate(()=>boardTest.wormReward()),{coins,bags:1});
+    assert.deepEqual(await page.evaluate(()=>boardTest.boardRewards()),{coins,bags:2});
     for(const n of nodes){
       await page.evaluate(n=>boardTest.at(n.x+5,n.z+5),n);await page.keyboard.press('KeyE');
       const cards=serviceTasks[n.id].cards;
@@ -1240,14 +1286,18 @@ const {chromium}=require('playwright');
     await page.evaluate(()=>boardTest.at(6,6));await page.keyboard.press('KeyE');
     assert.equal(await page.evaluate(()=>boardTest.id()),'island.computer-in-danger');
     assert.equal((await page.evaluate(()=>boardTest.state())).fixed.length,8);
-    assert.deepEqual(await page.evaluate(()=>boardTest.takeWormReward()),{
-      far:false,wrongTool:true,before:{coins,bags:1},after:{coins:coins+20,bags:0}
+    assert.deepEqual(await page.evaluate(()=>boardTest.takeReward('guardLoot')),{
+      far:false,wrongTool:true,before:{coins,bags:2},after:{coins:coins+15,bags:1}
+    });
+    await page.evaluate(()=>boardTest.revisitBoard());
+    assert.deepEqual(await page.evaluate(()=>boardTest.takeReward('wormLoot')),{
+      far:false,wrongTool:true,before:{coins:coins+15,bags:1},after:{coins:coins+35,bags:0}
     });
     await page.evaluate(()=>boardTest.exit());await page.keyboard.press('KeyE');
     assert.equal(await page.evaluate(()=>boardTest.id()),'island.three-arches');
     await page.evaluate(()=>boardTest.at(6,6));await page.keyboard.press('KeyE');
     assert.equal(await page.evaluate(()=>boardTest.id()),'island.computer-in-danger');
-    assert.deepEqual(await page.evaluate(()=>boardTest.wormReward()),{coins:coins+20,bags:0});
+    assert.deepEqual(await page.evaluate(()=>boardTest.boardRewards()),{coins:coins+35,bags:0});
     await page.keyboard.press('KeyB');
     await page.locator('[data-item="key.computer-in-danger"] img').evaluate(i=>i.decode());
     await page.keyboard.press('Escape');
@@ -1335,6 +1385,14 @@ const {chromium}=require('playwright');
       assert.ok(close[id].facing>.95,id+' turns to face the player');
     }
     assert.deepEqual(await page.evaluate(()=>window.scraperAudio),['swing','hit']);
+    assert.deepEqual(await page.evaluate(()=>window.guardSounds),['bash','contact']);
+    for(const [round,mode] of ['hit','reduced','cover','dodge','claw','defeat'].entries()){
+      const fired=!['claw','defeat'].includes(mode),hit=mode==='hit' || mode==='reduced';
+      const response=await page.evaluate(args=>boardTest.guardAttack(...args),[mode,mode==='reduced',round]);
+      assert.deepEqual(response,{amber:true,locked:true,wave:fired && mode!=='reduced',kick:fired && mode!=='reduced',
+        hp:hit?9:10,sounds:['charge',...(fired?['burst']:[]),...(hit?['contact']:[])],push:hit,settled:true},mode);
+    }
+    await page.waitForFunction(()=>['charge','burst','bash','contact'].every(k=>window.guardAudio[k]?.duration>0),null,{polling:50});
     assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,blockedSounds:['swing'],concealed:true,protected:10});
     assert.deepEqual(await page.evaluate(()=>boardTest.ghostRig()),
       {hands:2,clear:true,palmsDown:true,curl:true,still:true,cycle:true,textured:true});
