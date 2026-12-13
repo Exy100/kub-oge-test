@@ -2,7 +2,7 @@ import {buildCpuBorer} from './cpu-borer.js?v=2';
 import {buildRamGhost} from './ram-ghost.js?v=2';
 import {buildBootLocker} from './boot-locker.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {diskRaiderWorkshop} from './disk-raiders.js?v=19';
+import {diskRaiderWorkshop} from './disk-raiders.js?v=21';
 import {createWormBuilder} from './network-worm.js?v=2';
 import {buildMinerSnail} from './miner-snail.js?v=7';
 import {createResonanceLock} from './resonance-lock.js';
