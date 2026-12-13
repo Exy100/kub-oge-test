@@ -3,7 +3,7 @@ import {ASSEMBLY_SECONDS} from './master-assembly-lines.js';
 import {Vector3} from '../vendor/three.module.js';
 import {callMaryaShuttle} from '../world/marya-shuttle.js?v=4';
 import {openPlayerPuzzle} from './python-player-panel.js';
-import {spawnPlayerLoot} from '../world/player-repair-loot.js?v=3';
+import {spawnPlayerLoot} from '../world/player-repair-loot.js?v=5';
 import {acceptSamples,beginAssembly,takeResonance} from './script-commission.js?v=3';
 import {buildMasterBench} from '../world/master-x.js?v=10';
 
