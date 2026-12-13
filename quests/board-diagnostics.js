@@ -1,4 +1,4 @@
-import {drillProgress,DRILL_SECONDS,nodes,threats,bitesDisk,eatsCpu,fragmentAge,dropAge,LOWER_SECONDS,secondsToDestruction} from './board-defense.js?v=28';
+import {drillProgress,DRILL_SECONDS,nodes,threats,bitesDisk,eatsCpu,fragmentAge,dropAge,LOWER_SECONDS,secondsToDestruction} from './board-defense.js?v=29';
 import {serviceTasks} from './board-service-tasks.js?v=2';
 import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 
@@ -36,7 +36,9 @@ export function inspectBoard(state){
     if(node.id==='cpu' && !fixed){
       const hint=borerHint(enemies.find(({enemy})=>enemy.id==='cpu-borer')?.enemy);
       const repair=state.cpuChips+thieves.length<8?'После боя диагностика восстановит даже разбитые блоки.':'';
-      const note=[report.note,hint && hint+'.',repair].filter(Boolean).join(' ');
+      const guard=enemies.some(({enemy})=>enemy.id==='cpu-guard')
+        ?'Страж Anti-AV защищает зловредов от Антивируса. Выйди из красного сектора до разряда.':'';
+      const note=[report.note,guard,hint && hint+'.',repair].filter(Boolean).join(' ');
       if(note)report.note=note;
     }
     return report;

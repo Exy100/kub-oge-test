@@ -19,6 +19,11 @@ const {chromium}=require('playwright');
       requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27');
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
+        const guardCue=this.src.match(/guard-([a-z]+)[.]wav$/);
+        if(guardCue){
+          window.guardSounds.push(guardCue[1]);
+          window.guardAudio[guardCue[1]]=this;
+        }
         const keyCue=this.src.match(/logger-([a-z]+)[.]wav$/);
         if(keyCue)window.keyCues.push(keyCue[1]);
         if(this.src.endsWith('/borer-drill.wav')){window.borerClip=this;window.drillPlays=(window.drillPlays??0)+1}
@@ -46,6 +51,7 @@ const {chromium}=require('playwright');
         }
         return play.call(this);
       };
+      window.guardSounds=[];window.guardAudio={};
       window.ghostSounds=[];window.transfers=0;window.keyCues=[];window.catches=0;window.rootkitSounds=[];window.scraperAudio=[];window.lockerSounds=[];window.clawSounds=0;window.scanShots=0;window.fanAttempts=0;window.cracks=0;
       window.wormSounds=[];window.wormClips={};
     });
@@ -235,6 +241,8 @@ const {chromium}=require('playwright');
             for(const e of state.enemies){e.hp=0;e.hold=0}
             player.position.set(stage.center,0,38);computer.tick(.04,true,false);playerReturn.reset();
             enemy.carrying=false;enemy.hp=10;enemy.clock=enemy.id==='cipher'?3610:enemy.id.startsWith('cpu-')?14:1;
+            // The quick strike has its own window between two shield charges.
+            if(enemy.id==='cpu-guard'){enemy.clock=12;window.guardSounds=[]}
             if(enemy.id==='logger')Object.assign(enemy,{keys:0,nextKey:3.5,lastKey:null});
             computer.tick(0,true,true);
             const root=island.getObjectByName('board-'+enemy.id);
@@ -415,6 +423,41 @@ const {chromium}=require('playwright');
           return {hands:hands.length,clear:clearance>.005,palmsDown,curl:closed-open>.32,still,
             cycle:lit.visible && fade.visible && lit.light>fade.light && !hidden.visible && !last.visible && back.visible,
             textured:root.getObjectByName('ghost-helmet').material.map.image?.width>0};
+        },
+        guardAttack(mode,reduced,round){
+          const state=stage.board,e=state.enemies.find(a=>a.id==='cpu-guard');
+          state.crabTime=-100;state.crabReach=null;
+          for(const other of state.enemies)other.hp=0;
+          state.clock+=3;computer.tick(.02,true,false);playerReturn.reset();
+          Object.assign(e,{hp:10,clock:103.74+round*10,hold:0,repel:null});
+          const root=island.getObjectByName('board-cpu-guard');
+          const part=name=>root.getObjectByName('anti-av-'+name);
+          const wing=part('wing'),shield=part('shield'),zone=part('zone'),warning=part('warning');
+          const tick=dt=>computer.tick(dt,true,reduced);
+          computer.shoveVelocity(1);
+          root.rotation.y=0;tick(0);
+          const rest=shield.position.z,closed=Math.abs(wing.position.x);
+          player.position.copy(root.position);player.position.z+=2.8;
+          const wall=new THREE.Object3D();
+          wall.position.copy(root.position);wall.position.y+=1;wall.position.z+=1.2;wall.scale.set(3,2,.2);
+          window.guardSounds=[];
+          tick(.13);
+          const amber=warning.visible && warning.material.color.getHex()===0xffb426;
+          tick(.73);tick(0);
+          const locked=zone.visible && warning.material.color.getHex()===0xff4019 &&
+            Math.abs(wing.position.x)>closed+.06 && part('visor').scale.y<.85;
+          if(mode==='cover')solids.push(wall);
+          if(mode==='dodge'){player.position.x+=2.5;player.position.z=root.position.z}
+          if(mode==='claw')computer.clawHit(()=>({age:0,x:0,z:1}),()=>null);
+          if(mode==='defeat')computer.scriptHit(()=>true,0,10,false);
+          tick(.32);tick(.11);
+          const wave=part('wave').visible,kick=shield.position.z>rest+.14;
+          const push=computer.shoveVelocity(.35);
+          if(mode==='cover')solids.pop();
+          tick(.43);
+          const hp=Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
+          return {amber,locked,wave,kick,hp,sounds:window.guardSounds,push:!!push,
+            settled:!zone.visible && !part('wave').visible && !computer.shoveVelocity(.01)};
         },
         guardShove(distance){
           const e=stage.board.enemies.find(e=>e.id==='cpu-guard');
@@ -1335,6 +1378,14 @@ const {chromium}=require('playwright');
       assert.ok(close[id].facing>.95,id+' turns to face the player');
     }
     assert.deepEqual(await page.evaluate(()=>window.scraperAudio),['swing','hit']);
+    assert.deepEqual(await page.evaluate(()=>window.guardSounds),['bash','contact']);
+    for(const [round,mode] of ['hit','reduced','cover','dodge','claw','defeat'].entries()){
+      const fired=!['claw','defeat'].includes(mode),hit=mode==='hit' || mode==='reduced';
+      const response=await page.evaluate(args=>boardTest.guardAttack(...args),[mode,mode==='reduced',round]);
+      assert.deepEqual(response,{amber:true,locked:true,wave:fired && mode!=='reduced',kick:fired && mode!=='reduced',
+        hp:hit?9:10,sounds:['charge',...(fired?['burst']:[]),...(hit?['contact']:[])],push:hit,settled:true},mode);
+    }
+    await page.waitForFunction(()=>['charge','burst','bash','contact'].every(k=>window.guardAudio[k]?.duration>0),null,{polling:50});
     assert.deepEqual(await page.evaluate(()=>boardTest.meleeSafety()),{outside:10,blockedSounds:['swing'],concealed:true,protected:10});
     assert.deepEqual(await page.evaluate(()=>boardTest.ghostRig()),
       {hands:2,clear:true,palmsDown:true,curl:true,still:true,cycle:true,textured:true});
