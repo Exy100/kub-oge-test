@@ -106,13 +106,17 @@ export function diskRaiderWorkshop(reflections,caseMaterial){
     const bottom=rim(back),top=rim(front-.035);
     band(top,bottom,tint);band(cap,top,edge);face(cap,tint);face(bottom.reverse(),tint);
   }
-  return function build(body,id){
+  // CPU and HDD viruses share the same enamel and surface textures.
+  function virusPart(parent,name,paint){
+    return paintedPart(parent,name,virusFinish,paint,(points,hex)=>virusPanelUV(points,hex,name));
+  }
+  function buildRaider(body,id){
     const virus=id==='virus',wiper=id==='wiper',arms=[],legs=[],pincers=[],crossheads=[];
     let scraperTip;
     function part(parent,name,paint){
       if(wiper)return press.part(parent,name,paint);
       if(!virus)return standardPart(parent,name,paint);
-      return paintedPart(parent,name,virusFinish,paint,(points,hex)=>virusPanelUV(points,hex,name));
+      return virusPart(parent,name,paint);
     }
     let scanner,copyCard;
     const lamps=[];
@@ -436,5 +440,6 @@ export function diskRaiderWorkshop(reflections,caseMaterial){
       piece.material=[cipherFinish,metal];
     });
     return {parcel,pose,scanner,chipGrip,scraperTip,carryGrip};
-  };
+  }
+  return {buildRaider,virusPart};
 }

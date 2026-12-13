@@ -22,9 +22,9 @@ import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
 import {createCoolers} from '../audio/cooler-sound.js?v=2';
 import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=29';
+import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=30';
 import {createStomp,showDiskFragment} from '../world/fragment-stomp.js?v=6';
-import {boardCreatures} from '../world/board-creatures.js?v=41';
+import {boardCreatures} from '../world/board-creatures.js?v=42';
 import {loggerThrow} from '../world/logger-throw.js?v=2';
 import {loggerEffects,SUBMIT_LEAD} from '../world/logger-catch.js?v=4';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=7';
@@ -559,7 +559,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       const diskReady=state.sectors>0 && !state.fixed.includes('disk');
       const chipAge=fragmentAge(e)??Infinity;
       const crushing=e.carrying && chipAge>=dropAge(id);
-      const closeHand=T.MathUtils.smoothstep(chipAge,.26,.65);
+      const closeHand=a.poseCpuVirus?T.MathUtils.smoothstep(chipAge,.13,.55):T.MathUtils.smoothstep(chipAge,.26,.65);
       const grasp=e.carrying?closeHand*
         (1-T.MathUtils.smoothstep(chipAge-dropAge(id),0,LOWER_SECONDS)):0;
       const chipping=id==='cipher' && ((diskReady && phase%18>=2.12 && phase%18<3) || chipAge<.63);
@@ -615,12 +615,13 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         a.animateMiner(phase,!e.hold,reduced,near?Math.atan2(Math.sin(angle),Math.cos(angle)):null,e.hp,!state.broken);
       }else if(hasStride){
         const firstPose=a.stride==null;
+        const facesEdge=a.poseCpuVirus && e.chipTarget!=null && phase%18>=5.33 && phase%18<6.35;
         const facesDisk=(i<3 || id==='virus-north') && phase%18<3;
         const aim=!near?a.scan?.target:null;
         if(crushing && id==='rootkit' && !e.hold){
           const turn=-a.root.rotation.y;
           a.root.rotation.y+=firstPose || chipAge>=1.91?turn:T.MathUtils.clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-10*dt,10*dt);
-        }else if(firstPose || (!crushing && !e.hold && (braced || strike || aim || near || id==='rootkit' || facesDisk || chipping || scraping || traveled>.00001))){
+        }else if(firstPose || (!crushing && !e.hold && (braced || facesEdge || strike || aim || near || id==='rootkit' || facesDisk || chipping || scraping || traveled>.00001))){
           let yaw;
           if(ambush)yaw=ambush.yaw;
           else if(strike)yaw=strike.yaw;
@@ -628,7 +629,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
           else if(chipping || scraping || landing)yaw=Math.PI;
           else if(aim)yaw=Math.atan2(aim.x-cx-p.x,aim.z-p.z);
           else if(near)yaw=Math.atan2(dx,dz);
-          else if(id==='rootkit' && toImpact>=1.5)yaw=0;
+          else if(facesEdge || (id==='rootkit' && toImpact>=1.5))yaw=0;
           else if(facesDisk)yaw=Math.atan2(disk.x-p.x,disk.z-p.z);
           else if(firstPose){
             const ahead=track({...e,clock:e.clock+.02});yaw=Math.atan2(ahead.x-p.x,ahead.z-p.z);
@@ -689,15 +690,27 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         if(!e.hold || reduced || !a.carryPosed){
           a.carryArm.rotation.x=(id==='cpu-cutter'?-.65:-.99)*grasp+.045*walk*grasp;
           a.carryArm.rotation.y=-.26*grasp;
+          a.poseCpuVirus?.({enemy:e,walk,stride:a.stride,walking:moving && !crushing && traveled>.00001,
+            stroke,grasp,reduced,crushing});
           a.carryPosed=true;
         }
         if(e.carrying)followGrip(a);
         a.parcel.scale.setScalar(.46+.54*pickup);
         if(pickup){
-          a.parcel.quaternion.slerp(a.body.getWorldQuaternion(gripRotation).invert(),pickup);
+          const lift=a.poseCpuVirus?T.MathUtils.smoothstep(age,.23,.55):1-pickup;
+          a.parcel.quaternion.slerp(a.body.getWorldQuaternion(gripRotation).invert(),1-lift);
           const tile=art.cpuTiles[e.chipTarget];
           tip.copy(tile.position);
-          a.body.worldToLocal(tip);a.parcel.position.lerp(tip,pickup);
+          a.body.worldToLocal(tip);
+          if(a.poseCpuVirus){
+            // Slide the shrinking tile out from under both boots, then lift it into the grip.
+            const slide=T.MathUtils.smoothstep(age,0,.23);
+            tip.z+=.86*slide;
+            tip.x-=.49*slide;
+            a.parcel.scale.setScalar(1-.54*slide);
+          }
+          a.parcel.position.lerp(tip,1-lift);
+          if(a.poseCpuVirus)a.parcel.position.z+=.25*Math.sin(Math.PI*lift);
         }
       }
       if(a.poseRaider){
