@@ -1,6 +1,15 @@
-import {nodes,threats,bitesDisk,eatsCpu,fragmentAge,dropAge,LOWER_SECONDS,secondsToDestruction} from './board-defense.js?v=25';
+import {drillProgress,DRILL_SECONDS,nodes,threats,bitesDisk,eatsCpu,fragmentAge,dropAge,LOWER_SECONDS,secondsToDestruction} from './board-defense.js?v=27';
 import {serviceTasks} from './board-service-tasks.js?v=2';
 import {DRIVE_CAPACITY} from '../catalog/board-drive.js?v=4';
+
+export function borerHint(e){
+  if(!e?.hp)return '';
+  const secondsLeft=seconds=>Math.max(1,Math.ceil(seconds-1e-8))+' с';
+  const progress=drillProgress(e);
+  if(progress!=null)return 'Прерви бурение одним ударом · '+secondsLeft((1-progress)*DRILL_SECONDS);
+  if(e.carrying)return 'Ударь Бурильщика, чтобы вернуть блок · '+secondsLeft(secondsToDestruction(e));
+  return '';
+}
 
 // Read the paused encounter. A remote HDD attacker is tracked at its own station.
 export function inspectBoard(state){
@@ -24,6 +33,12 @@ export function inspectBoard(state){
     const report={node,enemies,fixed,total,progress,status,reading:readings[node.id]??''};
     const thieves=carriers.filter(({enemy})=>node.id===(eatsCpu(enemy.id)?'cpu':'disk'));
     if(thieves.length)report.note='Детали ещё можно вернуть. Похитители — '+thieves.map(c=>c.name).join(', ')+'.';
+    if(node.id==='cpu' && !fixed){
+      const hint=borerHint(enemies.find(({enemy})=>enemy.id==='cpu-borer')?.enemy);
+      const repair=state.cpuChips+thieves.length<8?'После боя диагностика восстановит даже разбитые блоки.':'';
+      const note=[report.note,hint && hint+'.',repair].filter(Boolean).join(' ');
+      if(note)report.note=note;
+    }
     return report;
   });
   const hot=reports.find(r=>r.node.id==='gpu' && !state.broken && state.temperature>=100 && r.enemies.length);

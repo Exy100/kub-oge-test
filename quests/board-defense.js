@@ -52,10 +52,29 @@ export const nodeFor=id=>nodes.find(n=>n.id===id);
 const cpuRoutes={
   'cpu-virus':{x:11,z:2.8,nx:1,nz:0,first:7,clock:0},
   'cpu-cutter':{x:-11,z:3,nx:-1,nz:0,first:0,clock:12},
-  'cpu-borer':{x:-1,z:11,nx:0,nz:1,first:3,clock:5.5},
+  'cpu-borer':{x:-1,z:11,nx:0,nz:1,first:3,clock:7.5},
 };
 export const eatsCpu=id=>Object.hasOwn(cpuRoutes,id);
 const CPU_DROP=10.5;
+export const DRILL_SECONDS=5;
+const CONTACT=5.85, PICKUP=6;
+// Stretch only the planted part of the approach. The route clock remains the
+// single source of truth for position, saved progress, stuns and animation.
+function advanceDrill(e,old){
+  const cycle=18*(Math.floor((old-PICKUP)/18)+1);
+  const start=cycle+CONTACT;
+  if(e.clock<=start)return;
+  const rate=(PICKUP-CONTACT)/DRILL_SECONDS;
+  const elapsed=Math.max(0,old-start)/rate + e.clock-Math.max(old,start);
+  e.clock=elapsed>=DRILL_SECONDS-1e-8
+    ?cycle+PICKUP+Math.max(0,elapsed-DRILL_SECONDS)
+    :start+elapsed*rate;
+}
+export function drillProgress(e){
+  if(e.id!=='cpu-borer' || !e.hp || e.chipTarget==null || e.carrying)return null;
+  const t=e.clock%18;
+  return t>=CONTACT-1e-9 && t<PICKUP?Math.max(0,(t-CONTACT)/(PICKUP-CONTACT)):null;
+}
 export function dropAge(id){
   if(eatsCpu(id))return CPU_DROP-6;
   return id==='rootkit'?1.5:7;
@@ -268,13 +287,26 @@ export function returnSector(s,e){
   }
   clearFragment(e);
 }
+function recoverCpuTile(s,e){
+  // Match progress on the longer empty lane before switching routes.
+  const t=e.clock%18;
+  if(t>6.35)e.clock+=(t-6.35)*(12-CPU_DROP)/(CPU_DROP-6.35);
+  returnSector(s,e);
+}
+export function interruptBorer(s,e){
+  if(e.id!=='cpu-borer')return false;
+  if(e.carrying)recoverCpuTile(s,e);
+  else if(drillProgress(e)!=null){
+    // Skip the pickup event while both routes are stationary on this tile.
+    e.clock=18*Math.floor(e.clock/18)+6.06;
+  }else return false;
+  return true;
+}
 export function repelEnemy(s,e,push,startX,startZ){
   if(!targetable(e))return;
-  if(e.carrying && eatsCpu(e.id)){
-    // The empty outbound lane takes longer. Match its progress before switching lanes.
-    const t=e.clock%18;
-    if(t>6.35)e.clock+=(t-6.35)*(12-CPU_DROP)/(CPU_DROP-6.35);
-    returnSector(s,e);
+  if(e.id==='cpu-borer')interruptBorer(s,e);
+  else if(e.carrying && eatsCpu(e.id)){
+    recoverCpuTile(s,e);
   }else if(e.carrying){
     // Theft already debited the HDD. Discard the parcel without restoring its sector.
     clearFragment(e);
@@ -303,9 +335,11 @@ function advanceEnemies(s,dt,onDiskBite){
           if(!claimed && !s.lostChips.includes(target)){e.chipTarget=target;break}
         }
       }
-      if(Math.floor((old-6)/18)<Math.floor((e.clock-6)/18) && e.chipTarget!=null && !s.fixed.includes('cpu') && !s.lostChips.includes(e.chipTarget)){
+      const intact=e.chipTarget!=null && !s.fixed.includes('cpu') && !s.lostChips.includes(e.chipTarget);
+      if(intact && e.id==='cpu-borer')advanceDrill(e,old);
+      if(intact && Math.floor((old-PICKUP)/18)<Math.floor((e.clock-PICKUP)/18)){
         s.lostChips.push(e.chipTarget);s.cpuChips=8-s.lostChips.length;
-        takeFragment(e,6+18*Math.floor((e.clock-6)/18));
+        takeFragment(e,PICKUP+18*Math.floor((e.clock-PICKUP)/18));
       }
     }
     if(e.id==='miner' && !s.broken){

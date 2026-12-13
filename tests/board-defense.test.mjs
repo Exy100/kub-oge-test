@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fragmentAge,secondsToDestruction,createBoardState,stepBoard,restoreBoardParts,chipOffset,track,targetable,returnSector,damageEnemy,nodes,threats,diagnose} from '../quests/board-defense.js';
+import {drillProgress,interruptBorer,repelEnemy,fragmentAge,secondsToDestruction,createBoardState,stepBoard,restoreBoardParts,chipOffset,track,targetable,returnSector,damageEnemy,nodes,threats,diagnose} from '../quests/board-defense.js';
 import {serviceTasks,submitCard} from '../quests/board-service-tasks.js';
 import {createStage} from '../progression.js';
 import {LOCATIONS} from '../locations/index.js';
@@ -223,7 +223,7 @@ test('CPU stomp starts after lowering, pauses and ends at ten seconds on all thr
     const s=createBoardState(),e=s.enemies.find(enemy=>enemy.id===id);
     for(const other of s.enemies)if(other!==e)other.hp=0;
     e.clock=5;
-    stepBoard(s,5.9);
+    stepBoard(s,id==='cpu-borer'?10.75:5.9);
     const site=track(e);
     assert.ok(Math.abs(secondsToDestruction(e)-10)<1e-8,id);
     stepBoard(s,5);e.hold=2;stepBoard(s,6.999);
@@ -291,8 +291,9 @@ test('three CPU thieves steal distinct tiles and the guard gates the final repai
   const s=createBoardState(),cpu=nodes.find(n=>n.id==='cpu');
   const thieves=s.enemies.filter(e=>['cpu-virus','cpu-cutter','cpu-borer'].includes(e.id));
   assert.equal(thieves.length,3);
-  for(const e of thieves)e.clock=5;
-  run(s,1.1);assert.equal(s.cpuChips,5);
+  // Hold the other two at the approach until the last second of drilling.
+  for(const e of thieves){e.clock=5;if(e.id!=='cpu-borer')e.hold=4.85}
+  stepBoard(s,5.95);assert.equal(s.cpuChips,5);
   assert.equal(new Set(s.lostChips).size,3);
   for(const e of thieves){
     const slot=chipOffset(e.chipTarget),p=track(e);
@@ -386,4 +387,62 @@ test('north HDD pair survives reloads and respects a completed repair',()=>{
     const before=s.sectors;returnSector(s,virus);
     assert.equal(s.sectors,before+1);assert.ok(south.carrying);
   }
+});
+
+function soloBorer(){
+  const s=createBoardState(),e=s.enemies.find(enemy=>enemy.id==='cpu-borer');
+  for(const other of s.enemies)if(other!==e)other.hp=0;
+  return {s,e};
+}
+
+test('borer gives a head start, then drills for five active seconds across frames, holds and reloads',()=>{
+  for(const hz of [1,15,60,144]){
+    const {s,e}=soloBorer();
+    stepBoard(s,16.34);assert.equal(drillProgress(e),null);
+    stepBoard(s,.01);assert.ok(Math.abs(drillProgress(e))<1e-7);
+    const planted=track(e);
+    for(let i=0;i<hz*2;i++)stepBoard(s,1/hz);
+    assert.ok(Math.abs(drillProgress(e)-.4)<1e-7);
+    const copy=restoreBoardParts(JSON.parse(JSON.stringify(s)));
+    const saved=copy.enemies.find(enemy=>enemy.id===e.id);
+    assert.equal(drillProgress(saved),drillProgress(e));
+    saved.hold=3;stepBoard(copy,5.999);
+    assert.deepEqual(track(saved),planted);assert.equal(copy.cpuChips,8);
+    assert.ok(drillProgress(saved)>.999);
+    stepBoard(copy,.001);
+    assert.equal(drillProgress(saved),null);assert.equal(copy.cpuChips,7);
+    assert.ok(Math.abs(secondsToDestruction(saved)-14.9)<1e-7);
+  }
+});
+
+test('one interruption saves the tile during drilling, escape or the last instant of stomping',()=>{
+  for(const time of [16.5,21.349,21.351,24,36.249]){
+    const {s,e}=soloBorer();
+    stepBoard(s,time);
+    const before=track(e);
+    assert.equal(interruptBorer(s,e),true);
+    assert.ok(Math.hypot(track(e).x-before.x,track(e).z-before.z)<1e-8);
+    assert.equal(interruptBorer(s,e),false);
+    assert.equal(drillProgress(e),null);
+    stepBoard(s,6);assert.equal(s.cpuChips,8);assert.deepEqual(s.lostChips,[]);
+  }
+  const {s,e}=soloBorer();
+  stepBoard(s,19);
+  const p=track(e);
+  repelEnemy(s,e,{age:0,x:1,z:0},p.x,p.z);
+  assert.equal(drillProgress(e),null);
+  stepBoard(s,8);assert.equal(s.cpuChips,8);
+});
+
+test('a missed rescue never blocks repair even after all eight tiles are gone',()=>{
+  const {s,e}=soloBorer();
+  stepBoard(s,36.251);
+  assert.equal(interruptBorer(s,e),false);
+  assert.equal(s.cpuChips,7);
+  stepBoard(s,300);assert.equal(s.cpuChips,0);assert.equal(drillProgress(e),null);
+  damageEnemy(e,10);
+  const cpu=nodes.find(n=>n.id==='cpu');
+  serviceTasks.cpu.cards.forEach((_,i)=>submitCard(s,'cpu',i));
+  assert.equal(diagnose(s,cpu,cpu.correct),'fixed');
+  assert.equal(s.cpuChips,8);assert.deepEqual(s.lostChips,[]);
 });

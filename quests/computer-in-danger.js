@@ -12,7 +12,7 @@ import {createRootkitAmbush,fistTouchesPlayer} from '../world/rootkit-ambush.js'
 import {createBoardMelee,withinBoardMelee} from '../world/board-melee.js?v=4';
 import {createGhostPulse} from '../world/ghost-pulse.js';
 import {createVirusScan} from '../world/virus-scan.js?v=3';
-import {inspectBoard} from './board-diagnostics.js?v=8';
+import {inspectBoard,borerHint} from './board-diagnostics.js?v=9';
 import {GUARDIAN_CONTACT,GUARDIAN_RELEASE,FRAGMENT_ARRIVAL} from '../world/guardian-motion.js';
 import {guardianAudio} from '../audio/guardian-intercept.js';
 import {makeAntivirusGuardian} from '../world/antivirus-guardian.js?v=4';
@@ -23,7 +23,7 @@ import {serviceTasks,submitCard} from './board-service-tasks.js?v=2';
 import * as T from '../vendor/three.module.js';
 import {buildDangerBoard,boardLabel} from '../world/danger-board.js?v=29';
 import {createStomp,showDiskFragment} from '../world/fragment-stomp.js?v=4';
-import {boardCreatures} from '../world/board-creatures.js?v=37';
+import {boardCreatures} from '../world/board-creatures.js?v=38';
 import {loggerEffects,LOGGER_CATCH} from '../world/logger-catch.js';
 import {MINER_YAW,MINER_SCALE,buildMinerLead} from '../world/miner-snail.js?v=7';
 import {minerFinish} from '../world/miner-finish.js?v=2';
@@ -32,7 +32,8 @@ import {cardRoof} from '../world/miner-card.js?v=4';
 import {inWandArc} from './workshop.js?v=31';
 import {adjacentCells} from '../world/bug-encounter.js?v=9';
 import {STAFF_ATTACK} from '../catalog/pulse-staff.js';
-import {fragmentAge,dropAge,LOWER_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable,repelEnemy} from './board-defense.js?v=26';
+import {createBorerDrilling} from '../world/borer-drilling.js';
+import {DRILL_SECONDS,drillProgress,interruptBorer,fragmentAge,dropAge,LOWER_SECONDS,enemyKind,eatsCpu,pushesPlayer,bitesDisk,BOARD_KEY,nodes,threats,createBoardState,restoreBoardParts,sectorOffset,nextDiskSector,stepBoard,track,diagnose,damageEnemy,returnSector,targetable,repelEnemy} from './board-defense.js?v=27';
 
 export const boardExit={x:40,z:-37};
 export function createComputerDefense({stage,island,box,player,camera,solids,hasRoom,onPickup,dialog,pause,bag,notify,changed,onPunch,onPlayerHit,onGold}){
@@ -72,7 +73,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
     if(id==='wiper')scraperHit(Math.hypot(player.position.x-cx-disk.x,player.position.z-disk.z));
   };
   const guardianSound=guardianAudio();
-  function pauseAudio(){transfer.pause();coolers.gpu.pause();coolers.cpu.pause();guardianSound.pause();crack.pause();snap.pause();for(const audio of attackAudio)audio.pause()}
+  function pauseAudio(){drilling.pause();transfer.pause();coolers.gpu.pause();coolers.cpu.pause();guardianSound.pause();crack.pause();snap.pause();for(const audio of attackAudio)audio.pause()}
   const snailFinish=minerFinish();
   const crab=makeAntivirusGuardian(island);
   const art=buildDangerBoard({island,box,center:cx,reflections:crab.reflections});
@@ -95,6 +96,8 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
     if(bitesDisk(id) || eatsCpu(id))actor.stomp=createStomp(actor,id);
     return actor;
   });
+  const borerIndex=threats.findIndex(([id])=>id==='cpu-borer');
+  const drilling=createBorerDrilling(actors[borerIndex].root);
   const movementContacts=boardMovementContacts(solids,actors,state.enemies,crab.root);
   const walkLimits={x:[cx-stage.walkHalfWidth,cx+stage.walkHalfWidth],z:[-stage.walkHalfDepth,stage.walkHalfDepth]};
   const gripRotation=new T.Quaternion();
@@ -203,7 +206,10 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
   island.add(marker);
   let goal=state.goal??'disk',lastHud='',lastHit=-1,shove=null,intervals=state.enemies.map(e=>e.cycles);
   const bounds=new T.Box3(),size=new T.Vector3(),worldRotation=new T.Quaternion();
-  const hud=()=>`Секторы диска: ${state.sectors}/${DRIVE_CAPACITY}${state.sectors===0?' (диск разрушен)':''} · CPU: ${state.cpuChips}/8 · GPU: ${Math.floor(state.temperature)}%`;
+  function hud(){
+    const hint=borerHint(state.enemies[borerIndex]);
+    return `Секторы диска: ${state.sectors}/${DRIVE_CAPACITY}${state.sectors===0?' (диск разрушен)':''} · CPU: ${state.cpuChips}/8 · GPU: ${Math.floor(state.temperature)}%${hint?' · '+hint:''}`;
+  }
   const repaired=()=>state.fixed.length===nodes.length;
   const owns=id=>bag.items().some(item=>item.id===id);
   let guardianWaiting=false;
@@ -319,7 +325,10 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
     if(state.fixed.includes(n.id)){line('Проверка пройдена. Узел работает.');return}
     if(n.id!=='gpu' || miner.hp && !state.broken)line(n.fault);
     if(n.id==='disk')line('Исправных секторов: '+state.sectors+' из '+DRIVE_CAPACITY+'. Антивирус ловит зловреда. Перехвати похитителя до разрушения детали. После укладки сектора на плату у тебя ещё 10 секунд.');
-    if(n.id==='cpu')line('Целых блоков на четырёх ядрах: '+state.cpuChips+' из 8. Перехвати блок по пути или за 10 секунд, пока похититель его топчет.');
+    if(n.id==='cpu'){
+      line('Целых блоков на четырёх ядрах: '+state.cpuChips+' из 8. Один удар по Бурильщику остановит бур или вернёт унесённый блок. Других похитителей нужно отключить, пока они не разбили добычу.');
+      line('Даже если блоки уже разбиты, после боя диагностика восстановит все восемь.');
+    }
     if(n.id==='ram')line('Банки памяти в сети: '+state.ramBanks+' из 3.');
     if(n.id==='gpu'){
       if(state.broken)line(miner.hp?'Видеокарта развалилась. Отключи майнера, чтобы начать ремонт.':'Майнер отключён. Восстанови охлаждение видеокарты.');
@@ -369,6 +378,14 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
     if(!damageEnemy(state.enemies[i],amount))return false;
     const a=actors[i];a.fill.scale.x=Math.max(.001,state.enemies[i].hp/10);
     a.fill.position.x=(a.fill.scale.x-1)/2;
+    if(i===borerIndex && amount>0){
+      const borer=state.enemies[i],carrying=borer.carrying;
+      if(borer.hp && interruptBorer(state,borer)){
+        notify(carrying?'Блок возвращён в процессор!':'Бурение остановлено. Блок цел!');
+        a.parcel.visible=false;
+      }
+      drilling.stop();
+    }
     if(!state.enemies[i].hp){
       const e=state.enemies[i];a.root.visible=false;
       actors[i].scan?.cancel();
@@ -441,6 +458,7 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
       })):push(p,...boardHull(a,e));
       if(!shift)return;
       repelEnemy(state,e,shift,p.x-cx,p.z);
+      if(i===borerIndex)drilling.stop();
       melee[i].cancel();a.scan?.cancel();
       if(a.animateWorm)wormStrike.cancel();
       if(a.knuckles)ambushStrike.cancel();
@@ -545,7 +563,8 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         a.root.position.x-=(reach.side??1)*.42*dodge;
       }
       const {x,y,z}=a.root.position,dx=player.position.x-x,dz=player.position.z-z;
-      const near=!e.hold && !landing && !crushing && withinBoardMelee(dx,player.position.y-y,dz);
+      const braced=a.poseBorer && e.chipTarget!=null && phase%18>=5.03 && phase%18<6.35;
+      const near=!braced && !e.hold && !landing && !crushing && withinBoardMelee(dx,player.position.y-y,dz);
       a.inMelee=near && id!=='miner';
       a.crushing=crushing;
       let contact=false;
@@ -574,10 +593,11 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         if(crushing && id==='rootkit' && !e.hold){
           const turn=-a.root.rotation.y;
           a.root.rotation.y+=firstPose || chipAge>=1.91?turn:T.MathUtils.clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-10*dt,10*dt);
-        }else if(firstPose || (!crushing && !e.hold && (strike || aim || near || id==='rootkit' || facesDisk || chipping || scraping || traveled>.00001))){
+        }else if(firstPose || (!crushing && !e.hold && (braced || strike || aim || near || id==='rootkit' || facesDisk || chipping || scraping || traveled>.00001))){
           let yaw;
           if(ambush)yaw=ambush.yaw;
           else if(strike)yaw=strike.yaw;
+          else if(braced)yaw=0;
           else if(chipping || scraping || landing)yaw=Math.PI;
           else if(aim)yaw=Math.atan2(aim.x-cx-p.x,aim.z-p.z);
           else if(near)yaw=Math.atan2(dx,dz);
@@ -624,7 +644,11 @@ export function createComputerDefense({stage,island,box,player,camera,solids,has
         a.poseGhost(phase,stroke,reduced,progress);
         a.ghostPulse.update(progress,player.position,clear,landed,reduced);
       }else if(!a.poseRaider)a.body.position.y=id==='miner' || id==='worm'?0:Math.abs(walk)*.05;
-      a.poseBorer?.(phase,e.chipTarget!=null,walk,stroke,reduced);
+      if(a.poseBorer){
+        const progress=drillProgress(e);
+        a.poseBorer(phase,e.chipTarget!=null,walk,stroke,reduced,progress);
+        drilling.update(progress,progress*DRILL_SECONDS,Math.hypot(dx,dz),e.hold>0 || !dt,reduced);
+      }
       a.legs.forEach((leg,j)=>leg.rotation.x=walk*(j%2?.4:-.4));
       if(a.animateWorm){
         a.animateWorm(phase,reduced,T.MathUtils.smoothstep(phase%7,5.9,6.95));

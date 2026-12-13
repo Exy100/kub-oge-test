@@ -1,4 +1,4 @@
-import {buildCpuBorer} from './cpu-borer.js';
+import {buildCpuBorer} from './cpu-borer.js?v=2';
 import {buildRamGhost} from './ram-ghost.js?v=2';
 import {buildBootLocker} from './boot-locker.js?v=2';
 import * as T from '../vendor/three.module.js';

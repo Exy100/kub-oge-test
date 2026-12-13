@@ -214,18 +214,27 @@ export function buildCpuBorer(body,legs,reflections){
     legs.push(leg);
   }
 
-  function pose(time,working,walk,stroke,reduced){
+  function pose(time,working,walk,stroke,reduced,progress=null){
     const t=time%18;
     const drill=working?T.MathUtils.smoothstep(t,5.32,5.85)*(1-T.MathUtils.smoothstep(t,6.06,6.35)):0;
     const motion=reduced?0:1;
-    head.rotation.x=.24*drill+.03*walk;
+    const turns=(progress??0)*24*tau;
+    const vibration=motion*.009*Math.sin(turns*2);
+    head.rotation.x=.27*drill+.03*walk+vibration;
+    head.position.z=.085*drill+vibration;
+    body.position.x=vibration;
+    for(const [i,leg] of legs.entries()){
+      leg.position.x=(i?1:-1)*(.285+.045*drill)-vibration;
+      leg.rotation.y=(i?1:-1)*.17*drill;
+    }
     head.rotation.y=motion*.055*Math.sin(time*2)*(1-drill);
     light.material.color.setHex(drill>.4?0xfff5b4:0xffae26);
     arm.rotation.x=.07+.75*drill+.09*walk-stroke*.46*motion;
-    arm.rotation.y=-.52*drill;
+    arm.rotation.y=-.78*drill;
+    arm.position.x=.615-.06*drill;
     arm.position.z=.015+stroke*.39*motion;
     bit.position.set(0,-.17,.536-.234*drill);
-    bit.rotation.z=motion*(time*2.7+(working?T.MathUtils.smoothstep(t,5.30,6.42)*tau*3:0));
+    bit.rotation.z=motion*(turns+time*2.7+(working?T.MathUtils.smoothstep(t,5.30,6.42)*tau*3:0));
   }
   pose(0,false,0,0,false);
   return {carryArm,carryGrip,poseBorer:pose};
