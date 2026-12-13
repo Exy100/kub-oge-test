@@ -1,9 +1,10 @@
 import {buildAntiAV} from './anti-av.js';
+import {buildCpuVirus} from './cpu-virus.js';
 import {buildCpuBorer} from './cpu-borer.js?v=2';
 import {buildRamGhost} from './ram-ghost.js?v=2';
 import {buildBootLocker} from './boot-locker.js?v=2';
 import * as T from '../vendor/three.module.js';
-import {diskRaiderWorkshop} from './disk-raiders.js?v=21';
+import {diskRaiderWorkshop} from './disk-raiders.js?v=22';
 import {createWormBuilder} from './network-worm.js?v=2';
 import {buildMinerSnail} from './miner-snail.js?v=7';
 import {createResonanceLock} from './resonance-lock.js';
@@ -27,7 +28,7 @@ export function boardCreatures(island,snailFinish,reflections,caseMaterial){
       body.add(batch);
     }
   }
-  const buildWorm=createWormBuilder(reflections),buildRaider=diskRaiderWorkshop(reflections,caseMaterial);
+  const buildWorm=createWormBuilder(reflections),{buildRaider,virusPart}=diskRaiderWorkshop(reflections,caseMaterial);
   return function build(id,color,carriedTile,chewsDisk=false){
     const root=new T.Group(),body=new T.Group(),legs=[];
     root.name='board-'+id;root.add(body);island.add(root);
@@ -35,7 +36,7 @@ export function boardCreatures(island,snailFinish,reflections,caseMaterial){
     const crab=id==='cipher', snail=id==='miner',worm=id==='worm';
     const tall=!crab && !snail && !worm;
     const faceY=tall?1.18:.76;
-    let animateMiner,segments,animateWorm,poseLocker,poseGhost,poseGuard,poseBorer,carryArm,carryGrip;
+    let animateMiner,segments,animateWorm,poseLocker,poseGhost,poseGuard,poseBorer,poseCpuVirus,carryArm,carryGrip;
     const raider=chewsDisk?buildRaider(body,id):null;
     if(id==='ghost'){
       poseGhost=buildRamGhost(body,reflections);
@@ -47,6 +48,8 @@ export function boardCreatures(island,snailFinish,reflections,caseMaterial){
       ({pose:animateWorm,segments}=buildWorm(body));
     }else if(id==='cpu-guard'){
       poseGuard=buildAntiAV(body,reflections);
+    }else if(id==='cpu-virus'){
+      ({carryArm,carryGrip,poseCpuVirus}=buildCpuVirus(body,legs,virusPart));
     }else if(id==='cpu-borer'){
       ({carryArm,carryGrip,poseBorer}=buildCpuBorer(body,legs,reflections));
     }else if(!raider){
@@ -70,21 +73,13 @@ export function boardCreatures(island,snailFinish,reflections,caseMaterial){
       }
       block(ink,0,.72,.30,.47,.27,.07);
       for(let k=0;k<3;k++)block(color,-.13+k*.13,.73,.35,.06,.12,.05);
-      if(id==='cpu-virus'){
-        const card=block(cream,.58,.58,.39,.42,.47,.09);card.rotation.z=-.15;
-        block(color,.58,.59,.445,.25,.08,.04);
-      }
-      if(id==='cpu-virus')for(const s of [-1,1]){
-        const antenna=block(ink,s*.24,1.67,0,.065,.4,.065);antenna.rotation.z=-s*.35;
-        block(color,s*.31,1.89,0,.14,.14,.14);
-      }
       if(id==='cpu-cutter'){
         block(cream,.53,.67,.37,.12,.36,.48).rotation.z=.27;
         mesh(carryArm,cube,cream,-.03,-.23,.33,.12,.36,.48).rotation.z=-.27;
         carryGrip.position.set(0,-.47,.576);carryGrip.rotation.x=.97;
       }
     }
-    if(!raider && !snail && !worm && !poseGhost && !poseGuard && !poseBorer && !poseLocker){
+    if(!raider && !snail && !worm && !poseGhost && !poseGuard && !poseCpuVirus && !poseBorer && !poseLocker){
       block(ink,0,faceY+.015,.53,.78,.37,.19);
       for(const s of [-1,1]){
         const brow=block(ink,s*.22,faceY+.14,.65,.29,.09,.08);brow.rotation.z=s*.17;
@@ -99,13 +94,13 @@ export function boardCreatures(island,snailFinish,reflections,caseMaterial){
         mesh(leg,cube,color,s*.14,-.24,.07,.28,.17,.37);legs.push(leg);
       }
     }
-    if(!worm && !raider && !poseGhost && !poseGuard && !poseBorer)batchShell(body);
+    if(!worm && !raider && !poseGhost && !poseGuard && !poseCpuVirus && !poseBorer)batchShell(body);
     const parcel=raider?.parcel??(carriedTile?carriedTile.clone():block(gold,.55,.79,.54,.36,.34,.36));
     if(carriedTile){parcel.name='cpu-stolen-tile';body.add(parcel)}
     parcel.visible=false;
-    const hp=new T.Group();hp.position.y=poseGhost?2.46:worm?2.25:tall?2.2:1.96;root.add(hp);
+    const hp=new T.Group();hp.position.y=poseGhost?2.46:poseCpuVirus?2.38:worm?2.25:tall?2.2:1.96;root.add(hp);
     mesh(hp,cube,ink,0,0,0,1.05,.16,.08);
     const fill=mesh(hp,cube,0x7bd59a,0,0,.055,1,.10,.04);
-    return {root,body,legs,carryArm,carryGrip:raider?.carryGrip??carryGrip,poseLocker,poseGhost,poseGuard,poseBorer,animateWorm,segments,parcel,knuckles:raider?.knuckles,chipGrip:raider?.chipGrip,scraperTip:raider?.scraperTip,poseRaider:raider?.pose,scanner:raider?.scanner,hp,fill,animateMiner,lock:createResonanceLock(hp)};
+    return {root,body,legs,carryArm,carryGrip:raider?.carryGrip??carryGrip,poseLocker,poseGhost,poseGuard,poseBorer,poseCpuVirus,animateWorm,segments,parcel,knuckles:raider?.knuckles,chipGrip:raider?.chipGrip,scraperTip:raider?.scraperTip,poseRaider:raider?.pose,scanner:raider?.scanner,hp,fill,animateMiner,lock:createResonanceLock(hp)};
   };
 }

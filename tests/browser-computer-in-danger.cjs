@@ -771,6 +771,49 @@ const {chromium}=require('playwright');
               Math.abs(lowered.x)<.58 && Math.abs(lowered.z)<.67,
             stopped,lifted,reduced};
         },
+        cpuVirusRig(){
+          const state=stage.board,e=state.enemies.find(o=>o.id==='cpu-virus');
+          const root=island.getObjectByName('board-cpu-virus'),body=root.children[0];
+          const aerials=root.getObjectsByProperty('name','cpu-virus-antenna');
+          const boots=root.getObjectsByProperty('name','cpu-virus-boot');
+          const chip=root.getObjectByName('cpu-stolen-tile'),signal=root.getObjectByName('cpu-virus-signal');
+          const head=root.getObjectByName('cpu-virus-head'),shell=root.getObjectByName('cpu-virus-shell');
+          const coating=shell.material,eyes=root.getObjectByName('cpu-virus-eyes');
+          const textured=coating.map===island.getObjectByName('reader-lacquer').material.map &&
+            !!coating.bumpMap && !!root.getObjectByName('cpu-virus-glass').material.map;
+          player.position.set(stage.center,0,38);
+          state.crabTime=-100;state.crabReach=null;state.lostChips=[];state.cpuChips=8;
+          for(const other of state.enemies)other.hp=0;
+          Object.assign(e,{hp:10,hold:0,repel:null,chipTarget:7,clock:5.25,carrying:false,stompTime:0});
+          computer.tick(.02,true,false);
+          const idle=head.rotation.x,ready=signal.material.color.getHex();
+          const angles=aerials.map(a=>a.rotation.x);
+          for(let i=0;i<34;i++)computer.tick(.02,true,false);
+          const reach=head.rotation.x>idle+.13 && !chip.visible && aerials.length===2 &&
+            aerials.every((a,i)=>Math.abs(a.rotation.x-angles[i])>.20);
+          const bounds=mesh=>{
+            const relative=body.matrixWorld.clone().invert().multiply(mesh.matrixWorld);
+            if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+            return mesh.geometry.boundingBox.clone().applyMatrix4(relative);
+          };
+          for(let i=0;i<90;i++){
+            computer.tick(.01,true,false);
+            if(!chip.visible)continue;
+            root.updateWorldMatrix(true,true);
+            const tile=bounds(chip);
+            if(boots.some(boot=>bounds(boot).intersect(tile).getSize(new THREE.Vector3()).y>.008))
+              throw Error('CPU tile intersects a boot at '+e.clock);
+          }
+          const carrying=chip.visible && ready!==signal.material.color.getHex() && state.cpuChips===7;
+          const pose=()=>[head.rotation.x,eyes.position.x,...aerials.map(a=>a.rotation.x)].join();
+          const start=pose();e.hold=.4;computer.tick(.2,true,false);
+          const frozen=start===pose();
+          e.hold=0;computer.tick(.05,true,true);
+          const calm=pose();computer.tick(.05,true,true);
+          const reduced=calm===pose();
+          computer.scriptHit(()=>true,0,10,false);computer.tick(.01,true,false);
+          return {textured,reach,carrying,frozen,reduced,recovered:state.cpuChips===8 && !root.visible};
+        },
         stompCheck(id,plasticFragment){
           const state=stage.board,e=state.enemies.find(enemy=>enemy.id===id);
           const root=island.getObjectByName('board-'+id),cpu=id.startsWith('cpu');
@@ -1440,6 +1483,8 @@ const {chromium}=require('playwright');
     assert.deepEqual(await page.evaluate(()=>boardTest.borerRig()),
       {visible:true,sound:true,active:true,calm:true,recovered:true,interrupted:true,textured:true,drilling:true,stopped:true,lifted:true,reduced:true});
     await page.waitForFunction(()=>window.borerClip?.duration===5,null,{polling:50});
+    assert.deepEqual(await page.evaluate(()=>boardTest.cpuVirusRig()),
+      {textured:true,reach:true,carrying:true,frozen:true,reduced:true,recovered:true});
     for(const id of ['virus','virus-north','wiper','cipher','rootkit','logger','cpu-virus','cpu-cutter','cpu-borer']){
       for(const plastic of id.startsWith('cpu')?[false]:[true,false]){
         assert.deepEqual(await page.evaluate(args=>boardTest.stompCheck(...args),[id,plastic]),
