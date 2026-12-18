@@ -1,3 +1,4 @@
+import {pistonDrive} from './melee-reach.js';
 import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js?v=2';
 
@@ -75,7 +76,9 @@ export function buildBootLocker(body,reflections){
       face(side===1?eye.reverse():eye,0xff4841);
     }
   });
-  return function pose(stroke,clock,hasPulsed,reduced){
+  const thrust=pistonDrive(arms,[0,.77,.66],blue,[[-.52,1.01,0],[.52,1.01,0]]);
+  return function pose(stroke,clock,hasPulsed,reduced,reach){
+    arms.position.x=0;
     const phase=clock%5;
     const brace=T.MathUtils.smoothstep(phase,4.25,4.95);
     const recoil=hasPulsed?1-T.MathUtils.smoothstep(phase,0,.32):0;
@@ -85,5 +88,6 @@ export function buildBootLocker(body,reflections){
     arms.position.z=(stroke*1.35-.11*brace+.18*recoil)*motion;
     arms.position.y=(-stroke*.22+.07*brace)*motion;
     arms.rotation.z=(stroke*.39+.045*brace)*motion;
+    thrust(reach);
   };
 }

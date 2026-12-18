@@ -1,9 +1,10 @@
+import {pistonDrive} from './melee-reach.js';
 import * as T from '../vendor/three.module.js';
 import {keycap} from './logger-keycap.js?v=2';
 import {poseLogger,submitArm} from './logger-catch.js?v=4';
 import {paintedPart} from './painted-part.js?v=2';
 
-import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js?v=2';
+import {CLAW_CONTACT,CLAW_RECOVERY} from './cipher-strike.js?v=3';
 import {createCipherDisplay} from './cipher-display.js?v=2';
 import {diskFragment} from './fragment-stomp.js?v=6';
 import {buildRootkit} from './rootkit.js?v=4';
@@ -340,7 +341,11 @@ export function diskRaiderWorkshop(reflections,caseMaterial){
       pivot(arms[1],key?'logger-palm':'fragment-grip',.025,-.49,virus?.34:.225);
     const confirm=key?submitArm(body,arms[0],carryGrip,part):null;
     if(!crab)carryGrip.rotation.x=wiper?1.21:1.32;
-    function pose({stride,walking,time,age,reduced,strike,diskReady,grasp,lampTime,logger,shot}){
+    const punch=virus?pistonDrive(arms[0],[-.025,-.22,.78],0xb4eb64):null;
+    const claws=crab?arms.map((arm,i)=>pistonDrive(arm,[i?-.1:.1,0,1.0],0xa76dce)):null;
+    const down=new T.Vector3(0,-1,0),axis=new T.Vector3(),aim=new T.Quaternion();
+    const lateral=new T.Vector3(1,0,0),tilt=new T.Quaternion();
+    function pose({stride,walking,time,age,reduced,strike,diskReady,grasp,lampTime,logger,shot,melee}){
       for(const lamp of lamps)lamp.uniforms.time.value=reduced?0:lampTime;
       const carrying=age!=null;
       const prep=!reduced && !carrying && (((crab || wiper) && diskReady) || virus) && time%18<3?T.MathUtils.smoothstep(time%18,2.25,2.96):0;
@@ -365,7 +370,7 @@ export function diskRaiderWorkshop(reflections,caseMaterial){
           const side=i?1:-1;
           arms[i].rotation.y=-side*(.83*hook+.28*pull);
           arms[i].rotation.x+=.38*hook-.42*pull;
-          arms[i].position.z=.15+.24*hook;
+          arms[i].position.set(i?.79:-.79,.11,.15+.24*hook);
           arms[i].rotation.y=T.MathUtils.lerp(arms[i].rotation.y,-side*.38,grasp);
           arms[i].rotation.x*=1-grasp;
         }
@@ -387,6 +392,7 @@ export function diskRaiderWorkshop(reflections,caseMaterial){
         }else{
           for(const {finger,sign} of pincers)finger.rotation.z+=sign*(.20*pull-.45*prep*(1-ease(time%18,2.78,2.96)));
         }
+        claws.forEach((drive,i)=>drive(strike && (strike.side>0?1:0)===i?melee:null));
       }
       if(wiper){
         const phase=time%18,ease=T.MathUtils.smoothstep;
@@ -398,11 +404,31 @@ export function diskRaiderWorkshop(reflections,caseMaterial){
         // Draw in the ram as the upper arm swings over the low lip.
         crossheads[0].userData.setTravel(-.49-.27*extend+.24*dip*(1-extend));
         crossheads[1].userData.setTravel(-.45-.10*extend);
+        const ram=arms[0],slide=crossheads[0];
+        ram.rotation.y=0;
+        ram.rotation.x-=1.22*melee.wind;
+        if(melee.wind)slide.userData.setTravel(-.49+.17*melee.wind);
+        if(melee.extend){
+          // Point the existing pair of rods at the player, compensating for
+          // the forward offset of the teeth from the piston axis.
+          torso.worldToLocal(axis.copy(melee.target)).sub(ram.position);
+          const length=Math.sqrt(Math.max(1.08,axis.lengthSq()-.2*.2));
+          aim.setFromUnitVectors(down,axis.normalize());
+          aim.multiply(tilt.setFromAxisAngle(lateral,Math.atan2(.2,length)));
+          ram.quaternion.slerp(aim,melee.extend);
+          slide.userData.setTravel(T.MathUtils.lerp(slide.position.y,.83-length,melee.extend));
+        }
       }
       if(virus){
         arms[0].rotation.x=-.14-step*.18-.12*dip;
         arms[1].rotation.z=.12+.22*dip;
+        const wind=melee.wind;
+        arms[0].position.set(-.57-.12*wind,.23+.16*wind,.015-.22*wind);
+        arms[0].rotation.y=-.48*wind;
+        arms[0].rotation.x-=.54*wind;
+        head.rotation.x+=.16*wind;
         scanner.arm.quaternion.identity();
+        punch(melee);
         copyCard.visible=!reduced && carrying && age>.62 && age<1.92;
         if(copyCard.visible){
           const u=(age-.62)/1.30;

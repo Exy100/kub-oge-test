@@ -30,12 +30,14 @@ export function createCipherStrike(solids,onHit,onSnap){
       nextSide=-nextSide;nextAttack=clock+CLAW_RECOVERY+rest;
     }
     swing.age=clock-swing.start;
+    const facing=distance<PLAYER_RADIUS || dx*Math.sin(swing.yaw)+dz*Math.cos(swing.yaw)>=distance*.74;
+    swing.clear=near && facing && clearPath(position,player);
+    swing.hit=false;
     if(!swing.snapped && swing.age>=CLAW_CONTACT){
       swing.snapped=true;
-      const facing=distance<PLAYER_RADIUS || dx*Math.sin(swing.yaw)+dz*Math.cos(swing.yaw)>=distance*.74;
-      const landed=near && facing && clearPath(position,player);
-      onSnap(distance,landed);
-      if(landed)onHit();
+      swing.hit=swing.clear;
+      onSnap(distance,swing.hit);
+      if(swing.hit)onHit();
     }
     if(swing.age>=CLAW_RECOVERY)swing=null;
     return swing;

@@ -239,7 +239,7 @@ export function buildCpuCutter(body,legs,reflections){
     span(link,a,b);
   }
   const heated=new T.Color(0xffed8c);
-  function poseCutter({enemy,walk,progress,reduced,grasp}){
+  function poseCutter({enemy,walk,progress,reduced,grasp,melee}){
     const t=enemy.clock%18;
     const dock=enemy.chipTarget!=null && !enemy.repel;
     const work=dock?s(t,5.14,5.63)*(1-s(t,6.21,6.56)):0;
@@ -267,6 +267,15 @@ export function buildCpuCutter(body,legs,reflections){
       lerp(.689+bob,.367,cut)+motion*(.46*wind+.146*strike),
       lerp(.563+.071*step,.858,cut)+(.9*strike+.24*wind)*(reduced?.38:1));
     tool.rotation.set(-.088*(1-cut),-.48*(1-cut)+.48*strike,.12+.57*wind-.39*strike);
+    if(melee.extend){
+      // Roll the unguarded lower teeth forward. The two existing links
+      // follow the elbow and the motor, leaving the gripping arm free.
+      tool.rotation.x-=1.13*melee.extend;
+      body.worldToLocal(a.copy(melee.target));
+      a.sub(b.set(0,-.41,.064).applyQuaternion(tool.quaternion));
+      a.z=Math.max(.46,a.z);
+      tool.position.lerp(a,melee.extend);
+    }
     // Idle and powered turns share an angle at both ends of the cutting cycle.
     blade.rotation.z=motion*tau*(enemy.clock*.72+8*s(t,5.21,6.3)+4*s(progress,0,1.62));
     finish.rim.color.setHex(0xff8c24).lerp(heated,hot);
@@ -285,6 +294,7 @@ export function buildCpuCutter(body,legs,reflections){
     for(const finger of fingers)finger.rotation.x=-.83*idle+.74*open;
     thumb.rotation.z=.38*idle+2.24*open;
     elbow.position.set(-1.05-.09*wind,1.04-.098*cut,.16+.54*cut+.47*strike);
+    if(melee.extend)elbow.position.lerp(a.set(-.86,1.03,tool.position.z*.5),melee.extend);
     connect(0,hand,-.27);connect(1,tool,-.214);
     sparks.visible=!reduced && !enemy.hold && cut>.92 && t<6;
     if(sparks.visible){

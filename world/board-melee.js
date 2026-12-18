@@ -9,6 +9,13 @@ export function withinBoardMelee(dx,dy,dz){
   return withinMalwareReach(dx,dz) && Math.abs(dy)<1.8;
 }
 
+// Keep the barrier clear during its five-second pulse and recoil.
+// A swing already in progress can finish before the discharge.
+export function lockerCanSwing(clock,hasPulsed,swinging){
+  const phase=clock%5;
+  return (!hasPulsed || phase>=.38) && (swinging || phase<5-WINDUP-SETTLE);
+}
+
 export function createBoardMelee(){
   let start=null,contact=false,swung=false,ready=0;
   return {

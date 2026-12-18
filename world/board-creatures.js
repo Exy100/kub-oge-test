@@ -1,11 +1,11 @@
-import {buildCpuCutter} from './cpu-cutter.js';
+import {buildCpuCutter} from './cpu-cutter.js?v=2';
 import {buildAntiAV} from './anti-av.js';
-import {buildCpuVirus} from './cpu-virus.js';
-import {buildCpuBorer} from './cpu-borer.js?v=2';
+import {buildCpuVirus} from './cpu-virus.js?v=2';
+import {buildCpuBorer} from './cpu-borer.js?v=3';
 import {buildRamGhost} from './ram-ghost.js?v=2';
-import {buildBootLocker} from './boot-locker.js?v=2';
+import {buildBootLocker} from './boot-locker.js?v=3';
 import * as T from '../vendor/three.module.js';
-import {diskRaiderWorkshop} from './disk-raiders.js?v=23';
+import {diskRaiderWorkshop} from './disk-raiders.js?v=24';
 import {createWormBuilder} from './network-worm.js?v=2';
 import {buildMinerSnail} from './miner-snail.js?v=7';
 import {createResonanceLock} from './resonance-lock.js';

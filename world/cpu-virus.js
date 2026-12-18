@@ -1,3 +1,4 @@
+import {pistonDrive} from './melee-reach.js';
 import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js?v=2';
 
@@ -142,7 +143,9 @@ export function buildCpuVirus(body,legs,part){
       block(s*.044,-.29,.277,.221,.052,.034,fern,.007);
     });
   }
-  function poseCpuVirus({enemy,walk,stride,walking,stroke,grasp,reduced,crushing}){
+  const punch=pistonDrive(reader,[.044,-.32,.36],lime);
+  function poseCpuVirus({enemy,walk,stride,walking,stroke,grasp,reduced,crushing,melee}){
+    const wind=melee.wind;
     const phase=enemy.clock%18,target=enemy.chipTarget!=null;
     const t=reduced?0:enemy.clock+(enemy.stompTime??0);
     const reach=target && !reduced?T.MathUtils.smoothstep(phase,5.41,5.97)*(1-T.MathUtils.smoothstep(phase,6.06,6.57)):0;
@@ -156,17 +159,18 @@ export function buildCpuVirus(body,legs,part){
     head.rotation.set(.21*reach+look+.026*Math.sin(3*t),.105*Math.sin(2*t)*(1-reach),.048*walk);
     head.position.y=1.365-.022*reach;
     const blink=Math.max(0,1-Math.abs(t%3.63-3.4)*13);
-    eyes.scale.y=1-.92*blink-.06*reach;
+    eyes.scale.y=(1-.92*blink-.06*reach)*(1-.46*wind);
     eyes.position.x=.021*Math.sin(t*2.8);
     aerials.forEach((stem,i)=>{
       stem.rotation.x=.145*walk+.098*Math.sin(t*4.5+i)-.46*reach;
       stem.rotation.z=(i?1:-1)*(-.26+.066*Math.sin(t*3+i)+.31*reach);
     });
-    reader.rotation.x=-.14-.26*walk-.39*reach-.95*stroke;
-    reader.rotation.z=.115+.05*walk;
+    reader.position.set(.562+.12*wind,.917+.21*wind,.047-.21*wind);
+    reader.rotation.set(-.14-.26*walk-.39*reach-.95*stroke-.6*wind,-.4*wind,.115+.05*walk-.62*wind);
+    punch(melee);
     carryArm.rotation.x+=(.28*walk-.26*reach)*(1-grasp);
     carryArm.rotation.z=-.09-.17*reach;
-    signal.material.color.setHex(grasp>.5?0xffbc50:0x87ffb2);
+    signal.material.color.setHex(grasp>.5 || wind>.55?0xffbc50:0x87ffb2);
   }
   return {carryArm,carryGrip,poseCpuVirus};
 }

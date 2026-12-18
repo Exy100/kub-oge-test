@@ -1,3 +1,4 @@
+import {pistonDrive} from './melee-reach.js';
 import * as T from '../vendor/three.module.js';
 import {paintedPart} from './painted-part.js';
 
@@ -214,13 +215,15 @@ export function buildCpuBorer(body,legs,reflections){
     legs.push(leg);
   }
 
-  function pose(time,working,walk,stroke,reduced,progress=null){
+  const thrust=pistonDrive(arm,[0,-.17,1.336],amber);
+  function pose(time,working,walk,stroke,reduced,progress=null,melee){
+    const wind=melee?.wind??0;
     const t=time%18;
     const drill=working?T.MathUtils.smoothstep(t,5.32,5.85)*(1-T.MathUtils.smoothstep(t,6.06,6.35)):0;
     const motion=reduced?0:1;
     const turns=(progress??0)*24*tau;
     const vibration=motion*.009*Math.sin(turns*2);
-    head.rotation.x=.27*drill+.03*walk+vibration;
+    head.rotation.x=.14*wind+.27*drill+.03*walk+vibration;
     head.position.z=.085*drill+vibration;
     body.position.x=vibration;
     for(const [i,leg] of legs.entries()){
@@ -228,13 +231,15 @@ export function buildCpuBorer(body,legs,reflections){
       leg.rotation.y=(i?1:-1)*.17*drill;
     }
     head.rotation.y=motion*.055*Math.sin(time*2)*(1-drill);
-    light.material.color.setHex(drill>.4?0xfff5b4:0xffae26);
-    arm.rotation.x=.07+.75*drill+.09*walk-stroke*.46*motion;
+    light.material.color.setHex(drill>.4 || wind>.5?0xfff5b4:0xffae26);
+    arm.rotation.x=.07+.75*drill+.09*walk-stroke*.46*motion-.32*wind;
     arm.rotation.y=-.78*drill;
     arm.position.x=.615-.06*drill;
-    arm.position.z=.015+stroke*.39*motion;
+    arm.position.y=.935+.17*wind;
+    arm.position.z=.015+stroke*.39*motion-.27*wind;
+    thrust(melee);
     bit.position.set(0,-.17,.536-.234*drill);
-    bit.rotation.z=motion*(turns+time*2.7+(working?T.MathUtils.smoothstep(t,5.30,6.42)*tau*3:0));
+    bit.rotation.z=motion*(turns+time*2.7+tau*5*(melee?.spin??0)+(working?T.MathUtils.smoothstep(t,5.30,6.42)*tau*3:0));
   }
   pose(0,false,0,0,false);
   return {carryArm,carryGrip,poseBorer:pose};
