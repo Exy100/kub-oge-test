@@ -36,7 +36,8 @@ test('walls shield targets, thin obstacles stop the full hull and the island edg
 function raid(id,clock){
   const s=createBoardState(),e=s.enemies.find(enemy=>enemy.id===id);
   for(const enemy of s.enemies)enemy.hp=enemy===e?10:0;
-  s.crabTime=-100;e.clock=0;
+  if(id==='cpu-virus')stepBoard(s,90); // First approach after five patrol laps.
+  s.crabTime=-100;
   stepBoard(s,clock);
   assert.ok(e.carrying);
   const p=track(e);

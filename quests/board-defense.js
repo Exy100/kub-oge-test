@@ -50,10 +50,14 @@ const diskBites={
 export const bitesDisk=id=>Object.hasOwn(diskBites,id);
 export const BOARD_KEY='key.computer-in-danger';
 export const nodeFor=id=>nodes.find(n=>n.id===id);
+// One raid per twelve 18-second laps, staggered so the board loses roughly
+// one tile every 75 seconds. Stuns, drilling and stomping pause or slow the
+// existing local clock, so saving mid-patrol needs no extra countdown.
+const CPU_RAID_LAPS=12;
 const cpuRoutes={
-  'cpu-virus':{x:11,z:2.8,nx:1,nz:0,first:7,clock:0},
-  'cpu-cutter':{x:-11,z:3,nx:-1,nz:0,first:0,clock:12},
-  'cpu-borer':{x:-1,z:11,nx:0,nz:1,first:3,clock:7.5},
+  'cpu-virus':{x:11,z:2.8,nx:1,nz:0,first:7,clock:0,raidLap:5},
+  'cpu-cutter':{x:-11,z:3,nx:-1,nz:0,first:0,clock:12,raidLap:10},
+  'cpu-borer':{x:-1,z:11,nx:0,nz:1,first:3,clock:7.5,raidLap:1},
 };
 export const eatsCpu=id=>Object.hasOwn(cpuRoutes,id);
 const CPU_DROP=10.5;
@@ -172,9 +176,8 @@ function cpuTrack(e,n){
   const r=cpuRoutes[e.id],t=e.clock%18;
   const slot=chipOffset(e.chipTarget??r.first);
   let x,z;
-  if(t>=12 || e.chipTarget===null){
-    // A half-circle connects the outward and inward lanes without reversing
-    // in place. After the last theft, patrol the same ground outside the socket.
+  if(t>=12 || e.chipTarget==null){
+    // The outer loop reconnects to the approach at the start of each lap.
     const angle=t>=12?(t-12)*Math.PI/6:(t/4-1)*Math.PI;
     const side=2*Math.cos(angle),swing=Math.sin(angle);
     const out=(swing<0?1.3:3.4)*swing;
@@ -325,6 +328,17 @@ export function repelEnemy(s,e,push,startX,startZ){
   e.repel={...push,startX,startZ};
   e.hold=Math.max(e.hold,RECOVERY);
 }
+function cpuTarget(s,e,lap){
+  const {first,raidLap}=cpuRoutes[e.id];
+  if(lap%CPU_RAID_LAPS!==raidLap || s.fixed.includes('cpu'))return null;
+  for(let i=0;i<8;i++){
+    const target=(first-i+8)%8;
+    const claimed=s.enemies.some(other=>other!==e && other.hp && other.chipTarget===target);
+    if(!claimed && !s.lostChips.includes(target))return target;
+  }
+  return null;
+}
+
 function advanceEnemies(s,dt,onDiskBite){
   for(const e of s.enemies){
     if(!e.hp)continue;
@@ -337,15 +351,8 @@ function advanceEnemies(s,dt,onDiskBite){
     const old=e.clock;e.clock+=active;
     if(e.carrying)pauseRoute(e);
     if(eatsCpu(e.id)){
-      if(e.chipTarget===undefined || Math.floor(old/18)<Math.floor(e.clock/18)){
-        const first=cpuRoutes[e.id].first;
-        e.chipTarget=null;
-        for(let i=0;i<8;i++){
-          const target=(first-i+8)%8;
-          const claimed=s.enemies.some(other=>other!==e && other.hp && other.chipTarget===target);
-          if(!claimed && !s.lostChips.includes(target)){e.chipTarget=target;break}
-        }
-      }
+      const lap=Math.floor(e.clock/18);
+      if(e.chipTarget===undefined || Math.floor(old/18)<lap)e.chipTarget=cpuTarget(s,e,lap);
       const intact=e.chipTarget!=null && !s.fixed.includes('cpu') && !s.lostChips.includes(e.chipTarget);
       if(intact && e.id==='cpu-borer')advanceDrill(e,old);
       if(intact && Math.floor((old-PICKUP)/18)<Math.floor((e.clock-PICKUP)/18)){
