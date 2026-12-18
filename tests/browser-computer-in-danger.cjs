@@ -17,8 +17,14 @@ const {chromium}=require('playwright');
     page.on('console',m=>{if(/Shader Error|VALIDATE_STATUS/.test(m.text()))errors.push(m.text())});
     await page.addInitScript(()=>{
       requestAnimationFrame=()=>0;localStorage.setItem('kub.navigator.v1','27');
+      window.meleeClips={};
       const play=HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play=function(){
+        const cueName=this.src.match(/[/]((?:cpu-virus|virus|borer)-(?:swing|impact))[.]wav$/);
+        if(cueName){
+          window.meleeClips[cueName[1]]=this;
+          window.meleeSounds?.push(cueName[1]);
+        }
         const guardCue=this.src.match(/guard-([a-z]+)[.]wav$/);
         if(guardCue){
           window.guardSounds.push(guardCue[1]);
@@ -239,6 +245,22 @@ const {chromium}=require('playwright');
           const state=stage.board;
           const hp=()=>Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
           const result={};
+          // Check actual weapon vertices against the player box on the damage
+          // frame. A bounding box around both the shoulder and hand is too loose.
+          const weapons={virus:'reader-lacquer',wiper:'wiper-scraper',cipher:'cipher-pincer-tip',
+            locker:'locker-barrier','cpu-cutter':'cutter-disc','cpu-virus':'cpu-virus-card','cpu-borer':'borer-auger'};
+          const v=new THREE.Vector3();
+          function touches(root,name){
+            root.updateWorldMatrix(true,true);
+            return root.getObjectsByProperty('name',name).some(part=>{
+              const pos=part.geometry.attributes.position;
+              for(let i=0;i<pos.count;i++){
+                v.fromBufferAttribute(pos,i).applyMatrix4(part.matrixWorld).sub(player.position);
+                if(Math.abs(v.x)<=.3 && Math.abs(v.z)<=.3 && v.y>=0 && v.y<=1.7)return true;
+              }
+              return false;
+            });
+          }
           state.crabTime=-1000;
           for(const enemy of state.enemies){
             for(const e of state.enemies){e.hp=0;e.hold=0}
@@ -253,6 +275,9 @@ const {chromium}=require('playwright');
             if(enemy.id!=='miner')root.rotation.y=Math.PI;
             if(enemy.id==='wiper')window.scraperAudio=[];
             if(enemy.id==='cpu-cutter')window.cutterSounds=[];
+            const weapon=weapons[enemy.id.replace(/-north$/,'')];
+            let contact=false;
+            window.meleeSounds=[];
             const snail=enemy.id==='miner';
             const head=snail && root.getObjectByName('miner-optics').parent;
             for(let f=0;f<(snail?180:19);f++){
@@ -261,10 +286,12 @@ const {chromium}=require('playwright');
                 player.position.z=root.position.z;
                 player.position.x+=f<90?1.25:-1.25;
               }
+              const before=hp();
               computer.tick(.035,true,false);
+              if(hp()<before && weapon)contact=touches(root,weapon);
               if(snail && (head.position.x!==0 || head.position.z<.729 || head.position.z>.826))throw Error('Miner lunged at player');
             }
-            result[enemy.id]={hp:hp(),facing:Math.cos(root.rotation.y)*(enemy.id.endsWith('-north')?-1:1)};
+            result[enemy.id]={hp:hp(),sounds:window.meleeSounds,contact:weapon?contact:null,facing:Math.cos(root.rotation.y)*(enemy.id.endsWith('-north')?-1:1)};
           }
           return result;
         },
@@ -469,6 +496,21 @@ const {chromium}=require('playwright');
           player.position.copy(root.position);player.position.z+=distance;
           e.clock=4.98;computer.tick(.04,true,false);
           return computer.shoveVelocity(.35);
+        },
+        lockerPulse(id,height){
+          const state=stage.board;
+          for(const e of state.enemies)e.hp=0;
+          state.clock+=3;computer.tick(.01,true,false);playerReturn.reset();
+          const e=state.enemies.find(enemy=>enemy.id===id);
+          Object.assign(e,{hp:10,clock:4.68,hold:0});
+          computer.tick(0,true,false);computer.shoveVelocity(1);
+          const root=island.getObjectByName('board-'+id);
+          player.position.copy(root.position);
+          player.position.z+=id==='locker'?2.8:-2.8;player.position.y+=height;
+          window.lockerSounds=[];
+          for(let i=0;i<28;i++)computer.tick(.02,true,false);
+          const hp=Number(document.querySelector('#player-stability').getAttribute('aria-valuenow'));
+          return {hp,pushed:!!computer.shoveVelocity(.05),sounds:window.lockerSounds};
         },
         lockerAttack(id,reduced){
           const state=stage.board,enemy=state.enemies.find(e=>e.id===id);
@@ -1484,12 +1526,23 @@ const {chromium}=require('playwright');
         assert.equal(close[id].hp,10,'the miner only heats the GPU');
         continue;
       }
+      if(close[id].contact!==null)assert.ok(close[id].contact,id+' reaches the player at contact');
+      const prefix=({'cpu-borer':'borer','cpu-virus':'cpu-virus',virus:'virus','virus-north':'virus'})[id];
+      if(prefix)assert.deepEqual(close[id].sounds,[prefix+'-swing',prefix+'-impact'],id);
       assert.equal(close[id].hp,9,id+' damages player stability in the four-cell radius');
       assert.ok(close[id].facing>.95,id+' turns to face the player');
     }
     assert.deepEqual(await page.evaluate(()=>window.scraperAudio),['swing','hit']);
     assert.deepEqual(await page.evaluate(()=>window.cutterSounds),['swing','impact']);
     assert.deepEqual(await page.evaluate(()=>window.guardSounds),['bash','contact']);
+    await page.waitForFunction(()=>Object.keys(window.meleeClips).length===6 &&
+      Object.values(window.meleeClips).every(clip=>clip.duration>0),null,{polling:50});
+    for(const id of ['locker','locker-north']){
+      for(const height of [0,3]){
+        const result=await page.evaluate(([id,h])=>boardTest.lockerPulse(id,h),[id,height]);
+        assert.deepEqual(result,{hp:height?10:9,pushed:!height,sounds:[.74]},id+' pulse at height '+height);
+      }
+    }
     for(const [round,mode] of ['hit','reduced','cover','dodge','claw','defeat'].entries()){
       const fired=!['claw','defeat'].includes(mode),hit=mode==='hit' || mode==='reduced';
       const response=await page.evaluate(args=>boardTest.guardAttack(...args),[mode,mode==='reduced',round]);
